@@ -7,13 +7,15 @@ import { act, openApp, screen, waitFor, within } from '../utils/render'
 import { mock, server } from '../utils/server'
 
 const id = 'wo000000000'
+/** The details under the player, not the same words on the player's stats panel. */
+const DETAILS = "dl:not([aria-label='Playback stats']) dd"
 
 describe('Watch', () => {
   it('records the play and plays a saved copy at once', async () => {
     const { user, router } = openApp(`/watch/${id}`)
     expect(await screen.findByRole('heading', { level: 1, name: 'Building a bird box' })).toBeInTheDocument()
     expect(await screen.findByText('Saved on this server')).toBeInTheDocument()
-    expect(screen.getByText('1080p VP9 + AAC')).toBeInTheDocument()
+    expect(screen.getByText('1080p VP9 + AAC', { selector: DETAILS })).toBeInTheDocument()
     expect(screen.getByText(/^1K views · \d+ \w+ ago$/, { selector: 'dd' })).toBeInTheDocument()
     // jsdom has neither MediaSource nor native HLS, so the player says so, with Try again.
     const failed = await screen.findByRole('alert')
@@ -122,6 +124,17 @@ describe('Watch', () => {
     expect(screen.getByText('3 videos are already being fetched; try again when one finishes.')).toBeInTheDocument()
   })
 
+  it('shows playback stats over the picture with where it came from, how much is saved and how loud it is', async () => {
+    const { container } = openApp(`/watch/${id}`)
+    await screen.findByRole('group', { name: 'Building a bird box' })
+    const panel = await waitFor(() => { const p = container.querySelector<HTMLElement>("dl[aria-label='Playback stats']"); expect(p).not.toBeNull(); return p! })
+    expect(panel).toHaveTextContent('SourceYouTube, saved here')
+    expect(panel).toHaveTextContent('Saved412 MB, whole')
+    expect(panel).toHaveTextContent('Quality1080p VP9 + AAC')
+    expect(panel).toHaveTextContent('Loudness−13 LUFS, peak −0.4 dBFS')
+    expect(panel).toHaveTextContent('Sound gain−3 dB')   // the gain itself is strata-react's line
+  })
+
   it('says what was done to the sound, and plays at the server’s gain with Louder past 100%', async () => {
     openApp(`/watch/${id}`)
     expect(await screen.findByText(/^Lowered 3\.0\sdB to the usual level$/)).toBeInTheDocument()
@@ -132,7 +145,7 @@ describe('Watch', () => {
   it('keeps asking while the loudness of a whole copy is measured, and says so', async () => {
     mock.streams[id] = { ...streams.ready, loudness: { gain: null, measured: 0, integrated: null, peak: null, final: false } }
     openApp(`/watch/${id}`)
-    expect(await screen.findByText('Being measured')).toBeInTheDocument()
+    expect(await screen.findByText('Being measured', { selector: DETAILS })).toBeInTheDocument()
     mock.streams[id] = streams.ready
     expect(await screen.findByText(/^Lowered 3\.0\sdB to the usual level$/, {}, { timeout: 3000 })).toBeInTheDocument()
   })

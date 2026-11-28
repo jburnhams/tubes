@@ -145,10 +145,13 @@ def entry(video_id: str) -> Row | None:
 
 
 def status(video_id: str) -> Row:
-    """The state of a video's copy for the player: `{state, segments, seconds, complete, playable, error, formats}`. `state` is none, fetching, partial (the first seconds only), ready or failed."""
+    """The state of a video's copy for the player: `{state, segments, seconds, complete, playable, error, formats, bytes}`. `state` is none, fetching, partial (the first seconds only), ready or failed.
+    `bytes` is the copy's size on disk: counted in its folder while it is being fetched (the row holds 0 until the fetch ends), else the row's."""
     e = entry(video_id)
     if e is None:
-        return dict(state="none", segments=0, seconds=0.0, complete=False, playable=False, error=None, formats=None)
+        return dict(
+            state="none", segments=0, seconds=0.0, complete=False, playable=False, error=None, formats=None, bytes=0
+        )
     if e["state"] == "failed":
         p = dict(segments=0, seconds=0.0, complete=False)
     elif e["state"] == "fetching":
@@ -157,7 +160,8 @@ def status(video_id: str) -> Row:
         )  # what the player is given: an ended attempt's end and last segment held back (a retry may follow)
     else:
         p = read_playlist(video_id)
-    return dict(state=e["state"], **p, playable=p["segments"] > 0, error=e["error"], formats=e["formats"])
+    size = folder_bytes(folder(video_id)) if e["state"] == "fetching" else int(e["bytes"] or 0)
+    return dict(state=e["state"], **p, playable=p["segments"] > 0, error=e["error"], formats=e["formats"], bytes=size)
 
 
 def ready_ids() -> list[str]:

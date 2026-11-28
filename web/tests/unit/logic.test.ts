@@ -17,7 +17,7 @@ import { modesOf, shown, spanKindsOf, spansOf } from '../../src/watch/skip'
 import { defaultSettings, defaultShown, kindsFor, sampleSegments } from '../../src/mocks/fixtures'
 import { episodes } from '../../src/mocks/fixtures'
 import { fallbackThumbnail, isPlaceholder } from '../../src/watch/missing'
-import { savedText, settled, soundText, startAt, upNext, waitingText } from '../../src/watch/WatchScreen'
+import { savedText, settled, soundText, startAt, statsOf, upNext, waitingText } from '../../src/watch/WatchScreen'
 import { MAX_STEP, Seen } from '../../src/watch/progress'
 import { fromState } from '../../src/watch/from'
 import { describePasted, describeRelated, describeSuggestedBy, describeSuggestions, describeWatched, filterOf, groupChoices, placeOf } from '../../src/screens/SuggestionsScreen'
@@ -220,6 +220,28 @@ describe('the findings', () => {
     expect(soundText(streams.none.loudness)).toBe('Being measured')
     expect(soundText({ ...streams.none.loudness, final: true })).toBe('As it is')
     expect(soundText({ ...streams.ready.loudness, gain: 1.02 })).toBe('As it is: already at the usual level')
+  })
+
+  it("Watch's stats panel says where the video came from, how much is saved and how loud it measured", () => {
+    const nb = '\u00a0'
+    expect(statsOf('youtube', streams.ready, streams.ready, 606)).toEqual([
+      { label: 'Source', value: 'YouTube, saved here' },
+      { label: 'Saved', value: `412${nb}MB, whole` },
+      { label: 'Quality', value: '1080p VP9 + AAC' },
+      { label: 'Loudness', value: `\u221213${nb}LUFS, peak \u22120.4${nb}dBFS` },
+    ])
+    // A fetch that found its prefetched start here, part measured, then one with nothing here and nothing measured.
+    expect(statsOf('iplayer', streams.playable, streams.playable, 606).map(r => r.value)).toEqual([
+      'iPlayer, start prefetched here', `6.4${nb}MB, 0:12 of 10:06`, '1080p AV1 + AAC', `\u221225.2${nb}LUFS, peak \u22129.1${nb}dBFS so far`,
+    ])
+    // A quiet copy (above zero only in a test, but the sign is the formatter's) with no peak measured.
+    expect(statsOf('youtube', streams.ready, { ...streams.ready, loudness: { ...streams.ready.loudness, integrated: 1.5, peak: null } }, 606)[3])
+      .toEqual({ label: 'Loudness', value: `1.5${nb}LUFS` })
+    expect(statsOf('plex', streams.none, streams.none, null)).toEqual([
+      { label: 'Source', value: 'Plex, fetched now' },
+      { label: 'Saved', value: `0${nb}B, 0:00 so far` },
+      { label: 'Loudness', value: 'Being measured' },
+    ])
   })
 
   it('Settings checks every field before sending', () => {

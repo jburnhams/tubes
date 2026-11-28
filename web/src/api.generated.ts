@@ -1976,6 +1976,11 @@ export interface components {
         };
         /** Started */
         Started: {
+            /**
+             * Bytes
+             * @description The copy's size on this server so far, bytes (what the player's stats call Saved).
+             */
+            bytes: number;
             /** Complete */
             complete: boolean;
             /**
@@ -2013,6 +2018,11 @@ export interface components {
         };
         /** Stream */
         Stream: {
+            /**
+             * Bytes
+             * @description The copy's size on this server so far, bytes (what the player's stats call Saved).
+             */
+            bytes: number;
             /** Complete */
             complete: boolean;
             /** Error */

@@ -18,8 +18,10 @@ import type { Segment } from './src/api'
 import { defaultSettings, episodes, kindsFor, programme } from './src/mocks/fixtures'
 import { channelsEmpty, channelsError, channelsLoading, groupsEmpty, groupsError, groupsLoading, handlers, playFails, playLoading, shuffleError, streamIn, videoLoading, videosError, videosLaterPageError, videosLaterPageLoading, videosLoading, videosNone, withProgramme } from './src/mocks/handlers'
 
-/** Waits for the player's first frame, then holds it there: paused at 0:00. */
+/** Waits for the player's first frame, then holds it there: paused at 0:00. The stats panel's figures measured while playing (frame
+ *  rate, bitrate, buffer...: strata-react marks their rows `data-live`) differ on every run, so they are hidden; the rest of it is shot. */
 const firstFrame = async (page: Page) => {
+  await page.addStyleTag({ content: "[data-live] { display: none !important }" })
   await page.locator('video').evaluate(async (v: HTMLVideoElement) => {
     if (v.readyState < 2) await new Promise(done => v.addEventListener('loadeddata', done, { once: true }))
     v.pause()

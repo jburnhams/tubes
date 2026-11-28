@@ -25,7 +25,7 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Link, useParams } from 'react-router'
-import { Button, DataView, describeHttpError, HttpError, type Load, type MediaHeading, type MediaSpanData, MediaPlayer, type PlayerWarningEvent, type SpanOutcome, useAsyncAction, useLoad, usePlayerWarnings } from 'strata-react'
+import { Button, DataView, describeHttpError, format, HttpError, type Load, type MediaHeading, type MediaSpanData, type MediaStat, MediaPlayer, type PlayerWarningEvent, type SpanOutcome, useAsyncAction, useLoad, usePlayerWarnings } from 'strata-react'
 import { api, describeError, keys, paths, withBase, type Channel, type Segment, type SegmentKind, type Segments, type Stream, type Video, type VideoDetail } from '../api'
 import { attachStream, startingAt } from '../player'
 import { decodes } from '../decodes'
@@ -56,6 +56,29 @@ export function soundText(l: Stream['loudness']): string {
   const so = l.final ? '' : ' so far'
   if (Math.abs(db) < 0.5) return `As it is: already at the usual level${so}`
   return `${db > 0 ? 'Raised' : 'Lowered'} ${Math.abs(db).toFixed(1)}\u00a0dB to the usual level${so}`
+}
+
+const PLATFORMS: Record<VideoDetail['platform'], string> = { youtube: 'YouTube', iplayer: 'iPlayer', plex: 'Plex' }
+
+/** A figure with a minus sign, not a hyphen, and one decimal. */
+const signed = (n: number) => `${n < 0 ? '\u2212' : ''}${format.decimal(Math.abs(n))}`
+
+/** Tubes' own lines on the player's stats panel (strata-react's MediaPlayer `stats`, after what the browser measures): where the video
+ *  came from and whether this play found it on the server already (`started`, the play's answer: ready means the copy was here, a fetch
+ *  with segments means its prefetched start was), how much of it is saved, the formats fetched, and the copy's measured loudness. */
+export function statsOf(platform: VideoDetail['platform'], started: Stream, s: Stream, duration: number | null): MediaStat[] {
+  const from = started.state === 'ready' ? 'saved here' : started.segments > 0 ? 'start prefetched here' : 'fetched now'
+  const how = s.complete ? 'whole' : duration ? `${runningTime(s.seconds)} of ${runningTime(duration)}` : `${runningTime(s.seconds)} so far`
+  const l = s.loudness
+  const loud = l.integrated === null
+    ? soundText(l)
+    : `${signed(l.integrated)}\u00a0LUFS${l.peak === null ? '' : `, peak ${signed(l.peak)}\u00a0dBFS`}${l.final ? '' : ' so far'}`
+  return [
+    { label: 'Source', value: `${PLATFORMS[platform]}, ${from}` },
+    { label: 'Saved', value: `${format.bytes(s.bytes)}, ${how}` },
+    ...(s.formats ? [{ label: 'Quality', value: s.formats }] : []),
+    { label: 'Loudness', value: loud },
+  ]
 }
 
 /** What the frame says while the first seconds are on their way. */
@@ -89,8 +112,9 @@ export const RESUME_MARGIN = 10
  *  it picks up, with "Picked up at" and Start over over the picture for a few seconds. `heading` is the title and channel the player draws
  *  across the top of the picture while it is paused or the pointer moves (strata-react #329). `gain` is the copy's loudness normalisation
  *  (src/tubes/loudness.py): 100% on the player's volume is the same loudness for every video, the player glides to each new gain as a
- *  copy being fetched is measured again, and Louder takes it on to BOOST percent. */
-export function Player({ src, title, heading, segments, kinds, length, growing, playId, start, warning, gain }: { src: string; title: string; heading?: MediaHeading; segments: Segment[]; kinds: SegmentKind[]; length: number | null; growing?: string; playId: number; start: number; warning?: PlayerWarningEvent; gain?: number | null }) {
+ *  copy being fetched is measured again, and Louder takes it on to BOOST percent. `stats` are Tubes' lines on the player's stats panel,
+ *  shown with the heading (strata-react #414: resolution, frame rate, dropped frames, codecs, bitrate and the gain are measured there). */
+export function Player({ src, title, heading, segments, kinds, length, growing, playId, start, warning, gain, stats }: { src: string; title: string; heading?: MediaHeading; segments: Segment[]; kinds: SegmentKind[]; length: number | null; growing?: string; playId: number; start: number; warning?: PlayerWarningEvent; gain?: number | null; stats?: MediaStat[] }) {
   const box = useRef<HTMLDivElement>(null)
   // The <video> as a ref for the progress report, read when its effect runs (the player is in the page by then).
   const element = useMemo(() => ({ get current() { return box.current!.querySelector('video')! } }), [])
@@ -112,7 +136,7 @@ export function Player({ src, title, heading, segments, kinds, length, growing, 
   return (
     <div ref={box}>
       <MediaPlayer kind="video" label={title} sources={[{ src, title, duration: length ?? undefined }]} attach={attach} autoPlay growing={growing !== undefined ? { status: growing } : undefined}
-        spans={spans} spanKinds={spanKinds} onSpan={onSpan} warning={warning} gain={gain} boost={BOOST} heading={pause.due && breakNow?.url ? undefined : heading}
+        spans={spans} spanKinds={spanKinds} onSpan={onSpan} warning={warning} gain={gain} boost={BOOST} heading={pause.due && breakNow?.url ? undefined : heading} stats={pause.due && breakNow?.url ? undefined : stats}
         status={breakNow?.url && !pause.due ? <Button variant="ghost" size="sm" onClick={pause.start}>Break now · next in <span className="tabular-nums">{runningTime(pause.left)}</span></Button> : undefined}
         overlay={media => pause.due && breakNow?.url ? <BreakFrame url={breakNow.url} limitMinutes={breakNow.limit_minutes} onDone={pause.end} /> : picked && (
           <p role="status" className="absolute bottom-3 left-3 flex items-center gap-2 rounded-overlay border border-border bg-background px-3 py-1 type-body-sm text-foreground shadow-overlay">
@@ -204,7 +228,7 @@ function Stage({ v }: { v: VideoDetail }) {
       ) : s.playable ? (
         <Player src={withBase(paths.playlist(copy))} title={v.title} heading={headingOf(v, channel)} segments={skips.status === 'ready' ? skips.data.segments : NONE} kinds={skips.status === 'ready' ? skips.data.categories : NO_KINDS} length={v.duration}
           growing={s.complete ? undefined : savedText(s, v.duration)} playId={started!.play_id} start={startAt(started!.resume, s)}
-          warning={warning} gain={s.loudness.gain} />
+          warning={warning} gain={s.loudness.gain} stats={statsOf(v.platform, started!, s, v.duration)} />
       ) : (
         <Frame><p role="status" className="text-tube-base opacity-80">{waitingText(s)}</p></Frame>
       )}

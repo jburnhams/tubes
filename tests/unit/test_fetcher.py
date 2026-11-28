@@ -100,8 +100,15 @@ def test_a_fetch_in_the_background_succeeds_and_trims_the_cache(monkeypatch):
     assert not os.path.exists(
         os.path.join(cache.folder("aaaaaaaaaaa"), fetcher.INFO)
     )  # the saved probe goes when the fetch ends
-    assert cache.status("aaaaaaaaaaa") | dict() == dict(
-        state="ready", segments=2, seconds=8.0, complete=True, playable=True, error=None, formats="1080p AV1 + AAC"
+    assert cache.status("aaaaaaaaaaa") == dict(
+        state="ready",
+        segments=2,
+        seconds=8.0,
+        complete=True,
+        playable=True,
+        error=None,
+        formats="1080p AV1 + AAC",
+        bytes=cache.entry("aaaaaaaaaaa")["bytes"],
     )
     assert fetcher.running() == []
 
