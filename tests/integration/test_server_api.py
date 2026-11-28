@@ -77,7 +77,9 @@ def test_play_streams_while_it_fetches_then_plays_from_the_cache(client, fake_yt
         last_played=done["last_played"],
         loudness=done["loudness"],
     )
-    assert done["bytes"] >= playable["bytes"]
+    # Not `>= playable["bytes"]`: a reading while it fetches counts every file in the folder, and `finish` drops the
+    # prefix files (`drop_prefix`) before it records the size, so the final size can be smaller (CI: 594862, then 594438).
+    assert done["bytes"] > 0
     # Reading the status asked for its loudness to be measured (the conftest only notes it): measured now, the gain is final.
     from tubes import loudness
 

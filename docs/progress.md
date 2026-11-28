@@ -5,6 +5,7 @@
 - Asked for: strata-python 0.2.28 (PR #97) bounds every Postgres pool (2 idle, 30 at most, a 10 s wait) and has the shared server end a session left idle in a transaction for 2 min, after the reels People tab ran the server out of connections. Jonathan asked for every app on the shared database to take the same pool and the same database-free file links.
 - Audited: every route and job holds its session for a short block, none across a download or ffmpeg, so nothing changed. The HLS segment route makes one database read (`cache.entry`) per segment; it was left, since one player asks for a segment every few seconds, not hundreds at once.
 - `pyproject.toml`, `uv.lock`: `strata-python[db]>=0.2.28,<0.3` (locked at 0.2.29).
+- `tests/integration/test_server_api.py`: the streaming test no longer asserts that the final size is at least a size read while fetching. That reading counts the prefix files, which `finish` drops before recording the size; CI on this branch saw 594,862 bytes, then 594,438.
 
 ## 2026-11-28: Playback stats on the player
 
