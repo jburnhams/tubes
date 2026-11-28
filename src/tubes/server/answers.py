@@ -250,6 +250,7 @@ class Stream(Answer):
     playable: bool
     error: str | None
     formats: str | None
+    bytes: int = Field(description="The copy's size on this server so far, bytes (what the player's stats call Saved).")
     plays: int
     last_played: str | None
     loudness: Loudness

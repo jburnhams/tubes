@@ -1,5 +1,11 @@
 # Progress log
 
+## 2026-11-28: Playback stats on the player
+
+- Asked for: stats over the video while the overlay shows (the pointer moved), in a window as in full screen: frame rate, bitrate, codec, resolution, sound normalisation, source, size fetched, as much as possible in strata-react.
+- strata-react #415 (`MediaPlayer stats`, issue #414) measures what the browser and hls.js can say (resolution, the size drawn, frame rate and dropped frames, codecs, bitrate, the connection, buffer, bytes fetched by the player, the gain in dB) and shows the panel with the heading, so it fades 3 s into playing and comes back on a move.
+- Tubes adds its own lines (`statsOf` in `web/src/watch/WatchScreen.tsx`): Source (YouTube, iPlayer or Plex, and whether this play found the copy here, only its prefetched start, or fetched it now), Saved (the copy's size on this server and how much of it), Quality (the formats fetched) and Loudness (integrated LUFS and peak as measured, "so far" until whole). The stream status gained `bytes` (`cache.status`: counted in the folder while fetching, since the row holds 0 until the fetch ends). The panel is left off while a break's page is up.
+
 ## 2026-11-28: Every video at the same loudness
 
 - Asked for: normalise each video's loudness from its copy (average and peak), give the player a factor so 100% is that level without clipping, allow up to 200% behind an explicit step, and for a copy still downloading start careful and converge as more arrives; then (same morning) keep the figures with the video rather than the copy, and work out a starting value for every prefetched start.

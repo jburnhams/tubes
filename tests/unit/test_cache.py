@@ -99,15 +99,24 @@ def test_plan_evicts_failed_then_lowest_scores_down_to_ninety_percent():
 def test_status_files_and_playlist(monkeypatch):
     seed()
     assert cache.status("aaaaaaaaaaa") == dict(
-        state="none", segments=0, seconds=0.0, complete=False, playable=False, error=None, formats=None
+        state="none", segments=0, seconds=0.0, complete=False, playable=False, error=None, formats=None, bytes=0
     )
     cache.begin("aaaaaaaaaaa", iso(NOW))
     cache.set_formats("aaaaaaaaaaa", "1080p AV1 + AAC")
     assert cache.status("aaaaaaaaaaa")["state"] == "fetching" and cache.status("aaaaaaaaaaa")["playable"] is False
     write_playlist("aaaaaaaaaaa", 2, complete=False)
-    assert cache.status("aaaaaaaaaaa") == dict(
-        state="fetching", segments=2, seconds=8.0, complete=False, playable=True, error=None, formats="1080p AV1 + AAC"
+    fetching = cache.status("aaaaaaaaaaa")
+    assert fetching == dict(
+        state="fetching",
+        segments=2,
+        seconds=8.0,
+        complete=False,
+        playable=True,
+        error=None,
+        formats="1080p AV1 + AAC",
+        bytes=cache.folder_bytes(cache.folder("aaaaaaaaaaa")),
     )
+    assert fetching["bytes"] > 0  # counted in the folder while fetching: the row still says 0
     assert cache.file_path("aaaaaaaaaaa", "seg_00001.m4s").endswith("seg_00001.m4s")
     for bad in (
         "fetch.log",
@@ -122,7 +131,7 @@ def test_status_files_and_playlist(monkeypatch):
     cache.finish("aaaaaaaaaaa", iso(NOW))
     e = cache.entry("aaaaaaaaaaa")
     assert (e["state"], e["finished"], e["error"]) == ("ready", iso(NOW), None) and e["bytes"] > 3000
-    assert cache.status("aaaaaaaaaaa")["complete"] is True
+    assert cache.status("aaaaaaaaaaa")["complete"] is True and cache.status("aaaaaaaaaaa")["bytes"] == e["bytes"]
 
 
 def test_failed_fetch_keeps_its_reason_but_not_its_files(monkeypatch):
@@ -131,7 +140,14 @@ def test_failed_fetch_keeps_its_reason_but_not_its_files(monkeypatch):
     write_playlist("aaaaaaaaaaa", 1, complete=False)
     cache.finish("aaaaaaaaaaa", iso(NOW), error="Video unavailable")
     assert cache.status("aaaaaaaaaaa") == dict(
-        state="failed", segments=0, seconds=0.0, complete=False, playable=False, error="Video unavailable", formats=None
+        state="failed",
+        segments=0,
+        seconds=0.0,
+        complete=False,
+        playable=False,
+        error="Video unavailable",
+        formats=None,
+        bytes=0,
     )
     assert not os.path.exists(cache.folder("aaaaaaaaaaa"))
     cache.begin("aaaaaaaaaaa", iso(NOW))  # trying again clears the reason

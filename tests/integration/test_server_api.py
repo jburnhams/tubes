@@ -61,7 +61,7 @@ def test_play_streams_while_it_fetches_then_plays_from_the_cache(client, fake_yt
     first = client.post(f"/api/videos/{V}/play").json()
     assert first["state"] == "fetching"
     playable = wait_for(lambda: (s := client.get(f"/api/videos/{V}/stream").json())["playable"] and s)
-    assert playable["segments"] >= 1
+    assert playable["segments"] >= 1 and playable["bytes"] > 0  # the size so far, counted while it is fetched
 
     done = wait_for(lambda: (s := client.get(f"/api/videos/{V}/stream").json())["state"] == "ready" and s)
     assert done == dict(
@@ -72,10 +72,12 @@ def test_play_streams_while_it_fetches_then_plays_from_the_cache(client, fake_yt
         playable=True,
         error=None,
         formats="180p H.264 + AAC",
+        bytes=done["bytes"],
         plays=1,
         last_played=done["last_played"],
         loudness=done["loudness"],
     )
+    assert done["bytes"] >= playable["bytes"]
     # Reading the status asked for its loudness to be measured (the conftest only notes it): measured now, the gain is final.
     from tubes import loudness
 

@@ -155,14 +155,14 @@ export const libraryNew: LibraryStatus = { ...libraryEmpty, configured: true }
 
 /** Nothing measured yet: the player plays it as it is. */
 const unmeasured: Stream['loudness'] = { gain: null, measured: 0, integrated: null, peak: null, final: false }
-const none: Stream = { state: 'none', segments: 0, seconds: 0, complete: false, playable: false, error: null, formats: null, plays: 0, last_played: null, loudness: unmeasured }
+const none: Stream = { state: 'none', segments: 0, seconds: 0, complete: false, playable: false, error: null, formats: null, bytes: 0, plays: 0, last_played: null, loudness: unmeasured }
 
 /** What `/stream` answers for a video in each sample state. */
 export const streams = {
   none,
   fetching: { ...none, state: 'fetching', formats: '1080p AV1 + AAC', plays: 1, last_played: '2026-11-09T09:00:00+00:00' } as Stream,
-  playable: { ...none, state: 'fetching', segments: 3, seconds: 12, playable: true, formats: '1080p AV1 + AAC', plays: 1, last_played: '2026-11-09T09:00:00+00:00', loudness: { gain: 1.413, measured: 12, integrated: -25.2, peak: -9.1, final: false } } as Stream,
-  ready: { ...none, state: 'ready', segments: 152, seconds: 606, complete: true, playable: true, formats: '1080p VP9 + AAC', plays: 4, last_played: '2026-11-09T09:00:00+00:00', loudness: { gain: 0.708, measured: 606, integrated: -13, peak: -0.4, final: true } } as Stream,
+  playable: { ...none, state: 'fetching', segments: 3, seconds: 12, bytes: 6_400_000, playable: true, formats: '1080p AV1 + AAC', plays: 1, last_played: '2026-11-09T09:00:00+00:00', loudness: { gain: 1.413, measured: 12, integrated: -25.2, peak: -9.1, final: false } } as Stream,
+  ready: { ...none, state: 'ready', segments: 152, seconds: 606, bytes: 412_000_000, complete: true, playable: true, formats: '1080p VP9 + AAC', plays: 4, last_played: '2026-11-09T09:00:00+00:00', loudness: { gain: 0.708, measured: 606, integrated: -13, peak: -0.4, final: true } } as Stream,
   failed: { ...none, state: 'failed', error: 'Video unavailable. This video is private.', formats: null, plays: 1, last_played: '2026-11-09T09:00:00+00:00' } as Stream,
 }
 
