@@ -22,7 +22,7 @@ tubes = "tubes.cli:main"
 [dependency-groups]
 dev = [
     "strata-python[dev]",   # ruff, pyright, ty, httpx and the pytest plugins (cov, randomly, timeout, xdist) at the versions strata-check expects
-    "hypothesis>=6",
+    "hypothesis>=6.170.19",
     "diff-cover>=9",
 ]
 
