@@ -33,7 +33,7 @@ import { decodes } from '../decodes'
 import { Avatar, RowsSkeleton, VideoRow, useChannelsById } from './cards'
 import { countFor, iplayerText, runningTime, viewsAndAge } from './format'
 import { FromHere, fromState, useArrivedFrom } from './from'
-import { useWatchReport } from './progress'
+import { Seen, useWatchReport } from './progress'
 import { BreakFrame, useBreak } from './break'
 import { reportMissing, useHidden } from './missing'
 import { spanKindsOf, spansOf } from './skip'
@@ -117,16 +117,16 @@ export const RESUME_MARGIN = 10
  *  (src/tubes/loudness.py): 100% on the player's volume is the same loudness for every video, the player glides to each new gain as a
  *  copy being fetched is measured again, and Louder takes it on to BOOST percent. `stats` are Tubes' lines on the player's stats panel,
  *  shown with the heading (strata-react #414: resolution, frame rate, dropped frames, codecs, bitrate and the gain are measured there). */
-export function Player({ src, title, heading, segments, kinds, length, growing, playId, start, warning, gain, platform, started, copy, recoveries = 0, onRecover, onGaveUp }: { src: string; title: string; heading?: MediaHeading; segments: Segment[]; kinds: SegmentKind[]; length: number | null; growing?: string; playId: number; start: number; warning?: PlayerWarningEvent; gain?: number | null; platform: VideoDetail['platform']; started: Stream; copy: Stream; recoveries?: number; onRecover: (time: number, saw: { buffered: [number, number][]; readyState: number }) => void; onGaveUp: () => void }) {
+export function Player({ src, title, heading, segments, kinds, length, growing, playId, start, warning, gain, platform, started, copy, recoveries = 0, onRecover, onGaveUp, seen }: { src: string; title: string; heading?: MediaHeading; segments: Segment[]; kinds: SegmentKind[]; length: number | null; growing?: string; playId: number; start: number; warning?: PlayerWarningEvent; gain?: number | null; platform: VideoDetail['platform']; started: Stream; copy: Stream; recoveries?: number; onRecover: (time: number, saw: { buffered: [number, number][]; readyState: number }) => void; onGaveUp: (time: number) => void; seen: Seen }) {
   const box = useRef<HTMLDivElement>(null)
   // The <video> as a ref for the progress report, read when its effect runs (the player is in the page by then).
   const element = useMemo(() => ({ get current() { return box.current!.querySelector('video')! } }), [])
-  const seen = useWatchReport(element, playId)
+  useWatchReport(element, playId, seen)
   // Stuck with the copy ahead of the playhead: Stage rebuilds this player (a new `key`) starting just before the place (stall.ts).
   const video = useCallback(() => box.current!.querySelector('video'), [])
   const { time, verdict } = useStallWatch(video, copy, recoveries, onRecover)
   const gaveUp = verdict === 'stalled' && recoveries >= MAX_RECOVERIES
-  useEffect(() => { if (gaveUp) onGaveUp() }, [gaveUp, onGaveUp])
+  useEffect(() => { if (gaveUp) onGaveUp(time) }, [gaveUp, onGaveUp, time])
   const stats = useMemo(() => statsOf(platform, started, copy, length, playbackOf(started, copy, time, verdict, recoveries)), [platform, started, copy, length, time, verdict, recoveries])
   const [from] = useState(start)                              // the first answer's: a later stream status does not move the picture
   const attach = useMemo(() => startingAt(attachStream, from), [from])
@@ -212,16 +212,17 @@ function Stage({ v }: { v: VideoDetail }) {
   const started = play.status === 'ready' ? play.data : undefined
   const s = !started ? undefined : stream.status === 'ready' ? stream.data : started
   // A stalled player is rebuilt from just before where it stood (stall.ts): `n` rebuilds so far, `at` the place (null before the first).
+  const seen = useMemo(() => new Seen(), [started?.play_id])   // one count per play, kept across rebuilds of the player
   const [rebuilt, setRebuilt] = useState<{ n: number; at: number | null }>({ n: 0, at: null })
   const recover = useCallback((time: number, saw: { buffered: [number, number][]; readyState: number }) => {
     setRebuilt(r => ({ n: r.n + 1, at: Math.max(0, time - BACK_UP) }))
     void api.stall(copy, { position: time, buffered: saw.buffered, ready_state: saw.readyState, seconds: s!.seconds, complete: s!.complete, attempt: rebuilt.n + 1 }).catch(() => undefined)
     void queryClient.invalidateQueries({ queryKey: keys.stream(copy) })
   }, [queryClient, copy, rebuilt.n, s])
-  const gaveUp = useCallback(() => warn({
+  const gaveUp = useCallback((time: number) => warn({
     title: 'Playback keeps stalling',
     description: 'The video is on this server but the player cannot carry on from here.',
-    action: { label: 'Try again', onPress: () => setRebuilt(r => ({ n: 0, at: r.at })) },
+    action: { label: 'Try again', onPress: () => setRebuilt({ n: 0, at: Math.max(0, time - BACK_UP) }) },
   }), [warn])
   const failed = s?.state === 'failed'
   useEffect(() => { if (failed) reportMissing(v.id) }, [failed, v.id])
@@ -249,7 +250,7 @@ function Stage({ v }: { v: VideoDetail }) {
       ) : s.playable ? (
         <Player key={rebuilt.n} src={withBase(paths.playlist(copy))} title={v.title} heading={headingOf(v, channel)} segments={skips.status === 'ready' ? skips.data.segments : NONE} kinds={skips.status === 'ready' ? skips.data.categories : NO_KINDS} length={v.duration}
           growing={s.complete ? undefined : savedText(s, v.duration)} playId={started!.play_id} start={rebuilt.at ?? startAt(started!.resume, s)}
-          warning={warning} gain={s.loudness.gain} platform={v.platform} started={started!} copy={s} recoveries={rebuilt.n} onRecover={recover} onGaveUp={gaveUp} />
+          warning={warning} gain={s.loudness.gain} platform={v.platform} started={started!} copy={s} recoveries={rebuilt.n} onRecover={recover} onGaveUp={gaveUp} seen={seen} />
       ) : (
         <Frame><p role="status" className="text-tube-base opacity-80">{waitingText(s)}</p></Frame>
       )}

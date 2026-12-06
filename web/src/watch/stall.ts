@@ -61,7 +61,7 @@ export function verdictOf(stuckMs: number, time: number, copy: Pick<Stream, 'sec
  *  `recoveries` how many times the player was rebuilt. */
 export function playbackOf(started: Stream, s: Stream, time: number, verdict: Verdict, recoveries: number): string {
   const again = recoveries ? ` (rebuilt ${recoveries} ${recoveries === 1 ? 'time' : 'times'})` : ''
-  if (verdict === 'stalled') return `Stalled: reconnecting${again}`
+  if (verdict === 'stalled') return recoveries >= MAX_RECOVERIES ? `Stalled: stopped trying${again}` : `Stalled: reconnecting${again}`
   if (verdict === 'waiting') return `Waiting for the download to catch up${again}`
   if (verdict === 'buffering') return `Buffering${again}`
   if (s.complete) return `Playing the saved copy${again}`

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { streams } from '../../src/mocks/fixtures'
 import { statsOf } from '../../src/watch/WatchScreen'
-import { StallWatch, STALL_MS, copyAhead, playbackOf, verdictOf } from '../../src/watch/stall'
+import { MAX_RECOVERIES, StallWatch, STALL_MS, copyAhead, playbackOf, verdictOf } from '../../src/watch/stall'
 
 const sample = (time: number, now: number, over: { paused?: boolean; ended?: boolean } = {}) => ({ time, now, paused: false, ended: false, ...over })
 
@@ -59,6 +59,7 @@ describe('playbackOf', () => {
   it('names a wait, a stall and the rebuilds', () => {
     expect(playbackOf(prefetched, prefetched, 24, 'waiting', 0)).toBe('Waiting for the download to catch up')
     expect(playbackOf(prefetched, prefetched, 24, 'buffering', 0)).toBe('Buffering')
+    expect(playbackOf(prefetched, prefetched, 24, 'stalled', MAX_RECOVERIES)).toBe(`Stalled: stopped trying (rebuilt 5${nb}times)`)
     expect(playbackOf(prefetched, prefetched, 24, 'stalled', 1)).toBe(`Stalled: reconnecting (rebuilt 1${nb}time)`)
     expect(playbackOf(prefetched, { ...prefetched, seconds: 90 }, 40, 'moving', 2)).toBe(`Playing while it downloads (rebuilt 2${nb}times)`)
   })
