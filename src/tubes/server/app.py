@@ -35,6 +35,7 @@ API (JSON):
   GET  /api/channel-views?limit=&after=   a page of visits to channel pages, newest first, with where each came from: {items, has_more}
   POST /api/channels/{id}/views {source, detail}   someone opened the channel's page, and from where
   GET  /api/videos/{id}/stream             the stream status: {state, segments, seconds, complete, playable, error, formats, plays, last_played}
+  POST /api/videos/{id}/stall              the player stalled with the copy ahead of it: what it saw, for the log (204)
   GET  /api/media/{id}/{file}              the HLS playlist, init segment and segments (only those names; the playlist is never cached while it grows)
   GET  /api/cache                          use, limit and every cached video with its score
   PUT  /api/cache/{id} {pinned}            pin or unpin a copy
@@ -68,6 +69,7 @@ Errors are raised, not caught in routes: web.add_error_handlers answers them as 
 import os
 import platform
 import shutil
+import sys
 from collections.abc import Sequence
 from typing import Any
 
@@ -186,6 +188,18 @@ class ProgressIn(BaseModel):
     position: float | None = Field(default=None, ge=0)
     watched: float | None = Field(default=None, ge=0)
     length: float | None = Field(default=None, ge=0)
+
+
+class StallIn(BaseModel):
+    """What the player saw when it gave up waiting: kept in the server's log so a stall can be explained afterwards (the page's own recovery is stall.ts)."""
+
+    position: float = Field(ge=0)
+    buffered: list[tuple[float, float]] = Field(default_factory=lambda: list[tuple[float, float]](), max_length=20)
+    ready_state: int = Field(ge=0, le=4)
+    seconds: float = Field(ge=0)  # how much of the copy the server listed at that moment
+    complete: bool
+    attempt: int = Field(ge=1, le=100)  # which recovery this was (1 = the first)
+    error: str | None = Field(default=None, max_length=300)  # the engine's last error, if it said one
 
 
 def system_status():
@@ -463,6 +477,19 @@ def create_app(recover: bool = True) -> FastAPI:
     def post_progress(play_id: int, b: ProgressIn):
         """How a play is going: the page reports it while it plays, on pause and end, and as it is left (POST, so a closing page can send it)."""
         return viewing.report(play_id, b.position, b.watched, b.length)
+
+    @app.post("/api/videos/{video_id}/stall", status_code=204)
+    def post_stall(video_id: str, b: StallIn):
+        """The player stalled with the copy ahead of it and is reconnecting: write what it saw to the log (journalctl) beside the copy's own state."""
+        e = cache.entry(video_id)
+        print(
+            f"tubes: playback of {video_id} stalled at {b.position:.1f}s (recovery {b.attempt}); player buffered {b.buffered}, "
+            f"readyState {b.ready_state}, error {b.error!r}; server listed {b.seconds:.1f}s, complete {b.complete}, "
+            f"copy {e['state'] if e else 'none'}, prefix {cache.prefix(video_id)}",
+            file=sys.stderr,
+            flush=True,
+        )
+        return Response(status_code=204)
 
     @app.get("/api/plays", responses=answer(A.PlayPage))
     def get_plays(

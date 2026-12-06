@@ -855,6 +855,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/videos/{video_id}/stall": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Post Stall
+         * @description The player stalled with the copy ahead of it and is reconnecting: write what it saw to the log (journalctl) beside the copy's own state.
+         */
+        post: operations["post_stall_api_videos__video_id__stall_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/videos/{video_id}/stream": {
         parameters: {
             query?: never;
@@ -1973,6 +1993,29 @@ export interface components {
             refresh: components["schemas"]["Refreshed"];
             /** Source */
             source: string;
+        };
+        /**
+         * StallIn
+         * @description What the player saw when it gave up waiting: kept in the server's log so a stall can be explained afterwards (the page's own recovery is stall.ts).
+         */
+        StallIn: {
+            /** Attempt */
+            attempt: number;
+            /** Buffered */
+            buffered?: [
+                number,
+                number
+            ][];
+            /** Complete */
+            complete: boolean;
+            /** Error */
+            error?: string | null;
+            /** Position */
+            position: number;
+            /** Ready State */
+            ready_state: number;
+            /** Seconds */
+            seconds: number;
         };
         /** Started */
         Started: {
@@ -4065,6 +4108,39 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Segments"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    post_stall_api_videos__video_id__stall_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                video_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StallIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

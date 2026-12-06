@@ -3123,6 +3123,76 @@
     "title": "SourceRemoved",
     "type": "object"
    },
+   "StallIn": {
+    "description": "What the player saw when it gave up waiting: kept in the server's log so a stall can be explained afterwards (the page's own recovery is stall.ts).",
+    "properties": {
+     "attempt": {
+      "maximum": 100.0,
+      "minimum": 1.0,
+      "title": "Attempt",
+      "type": "integer"
+     },
+     "buffered": {
+      "items": {
+       "maxItems": 2,
+       "minItems": 2,
+       "prefixItems": [
+        {
+         "type": "number"
+        },
+        {
+         "type": "number"
+        }
+       ],
+       "type": "array"
+      },
+      "maxItems": 20,
+      "title": "Buffered",
+      "type": "array"
+     },
+     "complete": {
+      "title": "Complete",
+      "type": "boolean"
+     },
+     "error": {
+      "anyOf": [
+       {
+        "maxLength": 300,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Error"
+     },
+     "position": {
+      "minimum": 0.0,
+      "title": "Position",
+      "type": "number"
+     },
+     "ready_state": {
+      "maximum": 4.0,
+      "minimum": 0.0,
+      "title": "Ready State",
+      "type": "integer"
+     },
+     "seconds": {
+      "minimum": 0.0,
+      "title": "Seconds",
+      "type": "number"
+     }
+    },
+    "required": [
+     "position",
+     "ready_state",
+     "seconds",
+     "complete",
+     "attempt"
+    ],
+    "title": "StallIn",
+    "type": "object"
+   },
    "Started": {
     "properties": {
      "bytes": {
@@ -7058,6 +7128,49 @@
      }
     },
     "summary": "Get Segments"
+   }
+  },
+  "/api/videos/{video_id}/stall": {
+   "post": {
+    "description": "The player stalled with the copy ahead of it and is reconnecting: write what it saw to the log (journalctl) beside the copy's own state.",
+    "operationId": "post_stall_api_videos__video_id__stall_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "video_id",
+      "required": true,
+      "schema": {
+       "title": "Video Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/StallIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Post Stall"
    }
   },
   "/api/videos/{video_id}/stream": {

@@ -344,4 +344,34 @@ describe('Watch a Plex film', () => {
     await waitFor(() => expect(mock.plays).toEqual([id]))
     expect(mock.decodes).toEqual([null])
   })
+
+  it('rebuilds a player that stands still with the copy ahead of it, reports each stall, and gives up with Try again', async () => {
+    // jsdom's <video> never plays, so say it is playing and let the clock run (only the interval and the date, so requests still answer).
+    const paused = vi.spyOn(HTMLMediaElement.prototype, 'paused', 'get').mockReturnValue(false)
+    mock.streams[id] = { ...streams.playable, seconds: 90 }
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] })
+    try {
+      openApp(`/watch/${id}`)
+      await screen.findByRole('group', { name: 'Building a bird box' })
+      for (let i = 0; i < 60 && mock.stalls.length < 5; i++) await act(async () => { await vi.advanceTimersByTimeAsync(1000) })
+      expect(mock.stalls.map(s => s.report.attempt)).toEqual([1, 2, 3, 4, 5])
+      expect(mock.stalls[0]).toMatchObject({ id, report: { position: 0, seconds: 90, complete: false } })
+      for (let i = 0; i < 12; i++) await act(async () => { await vi.advanceTimersByTimeAsync(1000) })
+      expect(await screen.findByText('Playback keeps stalling')).toBeInTheDocument()
+      expect(mock.stalls).toHaveLength(5)                    // it stopped there
+      // Try again on that notice starts the count over.
+      const notice = (await screen.findByText('Playback keeps stalling')).closest('div')!.parentElement!
+      await act(async () => { within(notice).getByRole('button', { name: 'Try again' }).click() })
+      for (let i = 0; i < 30 && mock.stalls.length < 6; i++) await act(async () => { await vi.advanceTimersByTimeAsync(1000) })
+      expect(mock.stalls[5].report.attempt).toBe(1)
+      // A report that cannot be sent is dropped: the player is rebuilt all the same.
+      server.use(http.post('*/api/videos/:id/stall', () => HttpResponse.error()))
+      for (let i = 0; i < 30; i++) await act(async () => { await vi.advanceTimersByTimeAsync(1000) })
+      expect(mock.stalls).toHaveLength(6)
+      expect(screen.getByRole('group', { name: 'Building a bird box' })).toBeInTheDocument()
+    } finally {
+      vi.useRealTimers()
+      paused.mockRestore()
+    }
+  })
 })

@@ -1,5 +1,12 @@
 # Progress log
 
+## 2026-12-06: A stall after the prefetched start no longer lasts
+
+- Reported: twice, a play ran through its prefetched start and then stood still although the rest of the video was being fetched (or was already fetched). The server's logs were not reachable from the cloud session, so the cause is not confirmed; the nearest suspects are the player's hold on the prefix's playlist and init segment while the whole fetch rewrites the same names (cache.py's notes), and a fetch that restarts without the prefix's formats. What the change does instead is make a stall short and leave evidence.
+- `web/src/watch/stall.ts` (new): once a second the page reads the `<video>`. Standing still for 6 s with the server's copy more than 2 s past the playhead (or whole) is a stall, and `Stage` rebuilds the player (`key`) from 1 s before where it stood, up to 5 times, then warns with Try again. Standing still at the end of what is fetched is only "waiting for the download". Each rebuild is reported by `POST /api/videos/{id}/stall` (`StallIn`), which writes the playhead, the buffered ranges, `readyState`, what the server listed, the copy's state and prefix to the server's log (`journalctl --user -u tubes.service`): read those lines first next time.
+- The stats panel gains a live Playback row (`playbackOf`): playing the prefetched start, moving on from it, playing while it downloads, playing the saved copy, buffering, waiting for the download to catch up, stalled: reconnecting, with how many times the player was rebuilt.
+- Tests: `web/tests/unit/stall.test.ts` (timing, verdicts, wording), `web/tests/integration/Stall.test.tsx` (the hook against a fake `<video>` and fake timers), `tests/unit/test_server.py` (the report). Not tested: a real hls.js stall in Chrome.
+
 ## 2026-11-28: The shared database's bounded pool
 
 - Asked for: strata-python 0.2.28 (PR #97) bounds every Postgres pool (2 idle, 30 at most, a 10 s wait) and has the shared server end a session left idle in a transaction for 2 min, after the reels People tab ran the server out of connections. Jonathan asked for every app on the shared database to take the same pool and the same database-free file links.

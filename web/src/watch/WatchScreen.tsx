@@ -19,6 +19,7 @@
 // watched videos first, then a shuffle of the library. Every so many minutes of playing, a break may pause it
 // and show another page over the picture until that page says it is done (break.tsx, Admin > Settings > Breaks);
 // Break now under the player takes the next one at once, and counts down the playing time to it.
+// A player that stands still with the copy ahead of it is rebuilt from where it stood, and its stats panel says what it is doing (stall.ts).
 // Every video plays at the same loudness: the server measures each copy (src/tubes/loudness.py, again as a copy being fetched doubles)
 // and the stream status carries the gain, which the player applies so 100% is that level; the status is polled until the measurement is
 // final, so a copy that has just arrived whole still gets its last gain. Louder beside the volume goes on to 200%.
@@ -37,6 +38,7 @@ import { BreakFrame, useBreak } from './break'
 import { reportMissing, useHidden } from './missing'
 import { spanKindsOf, spansOf } from './skip'
 import { trouble } from './Shown'
+import { BACK_UP, MAX_RECOVERIES, playbackOf, useStallWatch } from './stall'
 
 /** How often the copy's progress is read while it is still arriving. */
 export const POLL_MS = 1000
@@ -66,7 +68,7 @@ const signed = (n: number) => `${n < 0 ? '\u2212' : ''}${format.decimal(Math.abs
 /** Tubes' own lines on the player's stats panel (strata-react's MediaPlayer `stats`, after what the browser measures): where the video
  *  came from and whether this play found it on the server already (`started`, the play's answer: ready means the copy was here, a fetch
  *  with segments means its prefetched start was), how much of it is saved, the formats fetched, and the copy's measured loudness. */
-export function statsOf(platform: VideoDetail['platform'], started: Stream, s: Stream, duration: number | null): MediaStat[] {
+export function statsOf(platform: VideoDetail['platform'], started: Stream, s: Stream, duration: number | null, playback?: string): MediaStat[] {
   const from = started.state === 'ready' ? 'saved here' : started.segments > 0 ? 'start prefetched here' : 'fetched now'
   const how = s.complete ? 'whole' : duration ? `${runningTime(s.seconds)} of ${runningTime(duration)}` : `${runningTime(s.seconds)} so far`
   const l = s.loudness
@@ -74,6 +76,7 @@ export function statsOf(platform: VideoDetail['platform'], started: Stream, s: S
     ? soundText(l)
     : `${signed(l.integrated)}\u00a0LUFS${l.peak === null ? '' : `, peak ${signed(l.peak)}\u00a0dBFS`}${l.final ? '' : ' so far'}`
   return [
+    ...(playback ? [{ label: 'Playback', value: playback, live: true }] : []),
     { label: 'Source', value: `${PLATFORMS[platform]}, ${from}` },
     { label: 'Saved', value: `${format.bytes(s.bytes)}, ${how}` },
     ...(s.formats ? [{ label: 'Quality', value: s.formats }] : []),
@@ -114,14 +117,20 @@ export const RESUME_MARGIN = 10
  *  (src/tubes/loudness.py): 100% on the player's volume is the same loudness for every video, the player glides to each new gain as a
  *  copy being fetched is measured again, and Louder takes it on to BOOST percent. `stats` are Tubes' lines on the player's stats panel,
  *  shown with the heading (strata-react #414: resolution, frame rate, dropped frames, codecs, bitrate and the gain are measured there). */
-export function Player({ src, title, heading, segments, kinds, length, growing, playId, start, warning, gain, stats }: { src: string; title: string; heading?: MediaHeading; segments: Segment[]; kinds: SegmentKind[]; length: number | null; growing?: string; playId: number; start: number; warning?: PlayerWarningEvent; gain?: number | null; stats?: MediaStat[] }) {
+export function Player({ src, title, heading, segments, kinds, length, growing, playId, start, warning, gain, platform, started, copy, recoveries = 0, onRecover, onGaveUp }: { src: string; title: string; heading?: MediaHeading; segments: Segment[]; kinds: SegmentKind[]; length: number | null; growing?: string; playId: number; start: number; warning?: PlayerWarningEvent; gain?: number | null; platform: VideoDetail['platform']; started: Stream; copy: Stream; recoveries?: number; onRecover: (time: number, saw: { buffered: [number, number][]; readyState: number }) => void; onGaveUp: () => void }) {
   const box = useRef<HTMLDivElement>(null)
   // The <video> as a ref for the progress report, read when its effect runs (the player is in the page by then).
   const element = useMemo(() => ({ get current() { return box.current!.querySelector('video')! } }), [])
   const seen = useWatchReport(element, playId)
+  // Stuck with the copy ahead of the playhead: Stage rebuilds this player (a new `key`) starting just before the place (stall.ts).
+  const video = useCallback(() => box.current!.querySelector('video'), [])
+  const { time, verdict } = useStallWatch(video, copy, recoveries, onRecover)
+  const gaveUp = verdict === 'stalled' && recoveries >= MAX_RECOVERIES
+  useEffect(() => { if (gaveUp) onGaveUp() }, [gaveUp, onGaveUp])
+  const stats = useMemo(() => statsOf(platform, started, copy, length, playbackOf(started, copy, time, verdict, recoveries)), [platform, started, copy, length, time, verdict, recoveries])
   const [from] = useState(start)                              // the first answer's: a later stream status does not move the picture
   const attach = useMemo(() => startingAt(attachStream, from), [from])
-  const [picked, setPicked] = useState(from > 0)
+  const [picked, setPicked] = useState(from > 0 && recoveries === 0)      // a rebuilt player carries on without saying so
   useEffect(() => {
     if (!picked) return
     const timer = setTimeout(() => setPicked(false), PICKED_MS)
@@ -202,6 +211,18 @@ function Stage({ v }: { v: VideoDetail }) {
   }, [skipMessage, skipReadFailed, warn, queryClient, v.id])
   const started = play.status === 'ready' ? play.data : undefined
   const s = !started ? undefined : stream.status === 'ready' ? stream.data : started
+  // A stalled player is rebuilt from just before where it stood (stall.ts): `n` rebuilds so far, `at` the place (null before the first).
+  const [rebuilt, setRebuilt] = useState<{ n: number; at: number | null }>({ n: 0, at: null })
+  const recover = useCallback((time: number, saw: { buffered: [number, number][]; readyState: number }) => {
+    setRebuilt(r => ({ n: r.n + 1, at: Math.max(0, time - BACK_UP) }))
+    void api.stall(copy, { position: time, buffered: saw.buffered, ready_state: saw.readyState, seconds: s!.seconds, complete: s!.complete, attempt: rebuilt.n + 1 }).catch(() => undefined)
+    void queryClient.invalidateQueries({ queryKey: keys.stream(copy) })
+  }, [queryClient, copy, rebuilt.n, s])
+  const gaveUp = useCallback(() => warn({
+    title: 'Playback keeps stalling',
+    description: 'The video is on this server but the player cannot carry on from here.',
+    action: { label: 'Try again', onPress: () => setRebuilt(r => ({ n: 0, at: r.at })) },
+  }), [warn])
   const failed = s?.state === 'failed'
   useEffect(() => { if (failed) reportMissing(v.id) }, [failed, v.id])
   // A fetch that worked tells the server the video is there after all (it clears `gone`): read the video again so this page agrees.
@@ -226,9 +247,9 @@ function Stage({ v }: { v: VideoDetail }) {
           </div>
         </Frame>
       ) : s.playable ? (
-        <Player src={withBase(paths.playlist(copy))} title={v.title} heading={headingOf(v, channel)} segments={skips.status === 'ready' ? skips.data.segments : NONE} kinds={skips.status === 'ready' ? skips.data.categories : NO_KINDS} length={v.duration}
-          growing={s.complete ? undefined : savedText(s, v.duration)} playId={started!.play_id} start={startAt(started!.resume, s)}
-          warning={warning} gain={s.loudness.gain} stats={statsOf(v.platform, started!, s, v.duration)} />
+        <Player key={rebuilt.n} src={withBase(paths.playlist(copy))} title={v.title} heading={headingOf(v, channel)} segments={skips.status === 'ready' ? skips.data.segments : NONE} kinds={skips.status === 'ready' ? skips.data.categories : NO_KINDS} length={v.duration}
+          growing={s.complete ? undefined : savedText(s, v.duration)} playId={started!.play_id} start={rebuilt.at ?? startAt(started!.resume, s)}
+          warning={warning} gain={s.loudness.gain} platform={v.platform} started={started!} copy={s} recoveries={rebuilt.n} onRecover={recover} onGaveUp={gaveUp} />
       ) : (
         <Frame><p role="status" className="text-tube-base opacity-80">{waitingText(s)}</p></Frame>
       )}

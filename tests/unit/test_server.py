@@ -648,3 +648,13 @@ def test_a_fetch_from_a_prefix_serves_the_prefixes_init_segment(client):
     assert client.get("/api/media/aaaaaaaaaaa/init.mp4").content == b"i"
     assert client.get("/api/media/aaaaaaaaaaa/prefix.json").status_code == 404
     assert client.get("/api/media/aaaaaaaaaaa/index.m3u8").text.count("seg_") == 3
+
+
+def test_a_stall_the_player_reports_goes_to_the_log(client, capsys):
+    seed()
+    body = dict(position=23.5, buffered=[[0, 24.0]], ready_state=2, seconds=90.0, complete=False, attempt=1)
+    r = client.post("/api/videos/aaaaaaaaaaa/stall", json=body)
+    assert r.status_code == 204 and r.content == b""
+    err = capsys.readouterr().err
+    assert "playback of aaaaaaaaaaa stalled at 23.5s (recovery 1)" in err and "copy none" in err
+    assert client.post("/api/videos/aaaaaaaaaaa/stall", json=dict(body, attempt=0)).status_code == 422
