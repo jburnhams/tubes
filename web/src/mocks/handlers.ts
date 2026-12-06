@@ -8,7 +8,7 @@
 // `states: { error: [videosError] }` in the visual config.
 import { delay, http, HttpResponse } from 'msw'
 import { testcardPlaylist, testcardSegment } from './testcard'
-import { cursorOf, cursorOfRow, paths, type ChannelVisit, type Play, type CacheItem, type Channel, type From, type Progress, type HistorySource, type Pasted, type Settings, type ShownFilters, type Stream, type Suggestion, type SuggestionGroup, type SuggestionSummary, type SyncJob, type Video, type VideoPage, type PlexItem } from '../api'
+import { cursorOf, cursorOfRow, paths, type ChannelVisit, type Play, type CacheItem, type Channel, type From, type Progress, type HistorySource, type Pasted, type Settings, type ShownFilters, type StallReport, type Stream, type Suggestion, type SuggestionGroup, type SuggestionSummary, type SyncJob, type Video, type VideoPage, type PlexItem } from '../api'
 import { cacheItems, channelHistory, channels, groupMembers, groups, defaultSettings, defaultShown, kindsFor, sampleSegments, episodes, programme, historyDays, historySources, historyStats, library, libraryNew, longChannel, pasteable, quotaNoKey, quotaSpent, quotaUnused, quotaUsage, relatedStatus, report, streams, suggestionGroups, suggestions, syncJobs, systemStatus, systemTrouble, tile, unfinished, videos, plays, manyPlays, playSummary, playSummaryEmpty, channelVisits, plexFilm, plexGenres, plexRatings, plexStatus, plexTitles } from './fixtures'
 
 /** GET /api/break from the settings, as src/tubes/server/app.py `get_break` makes it. */
@@ -27,6 +27,8 @@ export const mock = {
   resume: {} as Record<string, number>,
   /** Each progress report: the play's number (from 1, in `plays` order) and what it said. */
   reports: [] as { play: number; report: Progress }[],
+  /** Each stall the player reported. */
+  stalls: [] as { id: string; report: StallReport }[],
   /** Each visit to a channel's page, and where from. */
   channelViews: [] as { id: string; from: From | null }[],
   /** Continue watching. Empty unless a test or story fills it (`continuing`). */
@@ -66,6 +68,7 @@ export function resetMock() {
   mock.playsFrom = []
   mock.resume = {}
   mock.reports = []
+  mock.stalls = []
   mock.channelViews = []
   mock.unfinished = []
   mock.streams = {}
@@ -291,6 +294,10 @@ export const handlers = [
     mock.reports.push({ play: Number(params.id), report })
     const share = report.length ? report.watched / report.length : 0
     return HttpResponse.json({ outcome: !report.watched ? 'none' : share >= 0.9 ? 'full' : share >= 0.1 ? 'partial' : 'short' })
+  }),
+  http.post(at('/api/videos/:id/stall'), async ({ params, request }) => {
+    mock.stalls.push({ id: String(params.id), report: (await request.json()) as StallReport })
+    return new HttpResponse(null, { status: 204 })
   }),
   http.post(at('/api/channels/:id/views'), async ({ params, request }) => {
     const body = (await request.json()) as Partial<From>

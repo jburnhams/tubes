@@ -11,7 +11,7 @@
 // cheap and the server only moves `watched` up, so a report too many does no harm; a failed one is
 // dropped, as the next carries everything again.
 import { useQueryClient } from '@tanstack/react-query'
-import { useEffect, useRef, type RefObject } from 'react'
+import { useEffect, type RefObject } from 'react'
 import { api, keys } from '../api'
 
 /** The longest step between two time updates that still counts as playing (a 2x speed, a slow tab). */
@@ -55,10 +55,10 @@ const finite = (n: number) => (Number.isFinite(n) && n > 0 ? n : null)
 
 /**
  * Reports the play `playId` of the video in `ref` (see the file's notes). Returns the `Seen` it counts with,
- * so the player can mark the parts it skips.
+ * so the player can mark the parts it skips. `seen` is the count, kept by the page, for a player that is rebuilt during one play
+ * (the server keeps the highest `watched` it was told, so a fresh count would hide everything seen before the rebuild).
  */
-export function useWatchReport(ref: RefObject<HTMLVideoElement | null>, playId: number): Seen {
-  const seen = useRef(new Seen()).current
+export function useWatchReport(ref: RefObject<HTMLVideoElement | null>, playId: number, seen: Seen): Seen {
   const queryClient = useQueryClient()
   useEffect(() => {
     const video = ref.current!                                             // the effect runs once the <video> is in the page

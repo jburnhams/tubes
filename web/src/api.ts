@@ -131,6 +131,9 @@ export type VideoPage = Schema<'VideoPage'>
 /** `GET /api/videos/{id}/stream`: how far the copy has got. `state` none means there is no copy and no fetch. */
 export type Stream = Schema<'Stream'>
 
+/** What the player saw when it stalled (`POST /api/videos/{id}/stall`). */
+export type StallReport = Schema<'StallIn'>
+
 export type CacheItem = Schema<'CacheItem'>
 
 /** `GET /api/cache`. Sizes are bytes; eviction starts above `high` and stops under `low`. */
@@ -277,6 +280,7 @@ export const paths = {
   channelViews: (id: string) => `/api/channels/${encodeURIComponent(id)}/views`,
   play: (id: string) => `/api/videos/${encodeURIComponent(id)}/play`,
   stream: (id: string) => `/api/videos/${encodeURIComponent(id)}/stream`,
+  stall: (id: string) => `/api/videos/${encodeURIComponent(id)}/stall`,
   segments: (id: string) => `/api/videos/${encodeURIComponent(id)}/segments`,
   skipping: '/api/skipping',
   break: '/api/break',
@@ -405,6 +409,8 @@ export const api = {
   channelVisits: (after: string | undefined, signal?: AbortSignal) => fetchJson<ChannelVisitPage>(withBase(after ? `${paths.channelVisits}?after=${encodeURIComponent(after)}` : paths.channelVisits), { signal }),
   channelView: (id: string, from?: From | null) => callJson<{ id: number }>(withBase(paths.channelViews(id)), send('POST', (from ?? {}) satisfies In<'FromIn'>)),
   stream: (id: string) => fetchJson<Stream>(withBase(paths.stream(id))),
+  /** The player stalled with the copy ahead of it: tell the server what it saw (kept in its log; a failed report is dropped). */
+  stall: async (id: string, r: StallReport) => { await fetch(withBase(paths.stall(id)), { ...send('POST', r satisfies In<'StallIn'>), keepalive: true }) },
   segments: (id: string) => fetchJson<Segments>(withBase(paths.segments(id))),
   skipping: () => fetchJson<SegmentKind[]>(withBase(paths.skipping)),
   break: () => fetchJson<Break>(withBase(paths.break)),
