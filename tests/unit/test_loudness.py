@@ -98,21 +98,39 @@ def test_a_long_file_is_sampled_from_windows_across_it_and_a_short_one_whole():
         assert "-ss" not in whole and whole.count("-i") == 1
 
 
+class FakeSampler:
+    """Stands in for the sampling ffmpeg: ends with `code` having said `text`, or never ends (`hangs`) until killed."""
+
+    def __init__(self, code=0, text="", hangs=False):
+        self.returncode, self.text, self.hangs, self.killed = code, text, hangs, False
+
+    def communicate(self, timeout=None):
+        if self.hangs and not self.killed:
+            raise subprocess.TimeoutExpired("ffmpeg", timeout or 0)
+        return None, self.text.encode()
+
+    def kill(self):
+        self.killed = True
+
+
 def test_the_sampled_loudness_is_read_or_not_known(monkeypatch):
-    def answers(code, text):
-        monkeypatch.setattr(
-            subprocess, "run", lambda *a, **k: subprocess.CompletedProcess(a, code, stderr=text.encode())
-        )
-        return loudness.sample("U", "H: 1", 5400, "anull")
+    def answers(proc):
+        monkeypatch.setattr(subprocess, "Popen", lambda *a, **k: proc)
+        given: list[object] = []
+        found = loudness.sample("U", "H: 1", 5400, "anull", given.append)
+        assert given == [proc]
+        return found
 
-    assert answers(0, SUMMARY) == -23.4
-    assert answers(1, SUMMARY) is None
-    assert answers(0, "nothing") is None
+    assert answers(FakeSampler(0, SUMMARY)) == -23.4
+    assert answers(FakeSampler(1, SUMMARY)) is None
+    assert answers(FakeSampler(0, "nothing")) is None
+    hung = FakeSampler(hangs=True)
+    assert answers(hung) is None and hung.killed
 
-    def hangs(*a, **k):
-        raise subprocess.TimeoutExpired("ffmpeg", 60)
+    def missing(*a, **k):
+        raise FileNotFoundError("ffmpeg")
 
-    monkeypatch.setattr(subprocess, "run", hangs)
+    monkeypatch.setattr(subprocess, "Popen", missing)
     assert loudness.sample("U", "H: 1", 5400, "anull") is None
 
 

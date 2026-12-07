@@ -271,15 +271,30 @@ def sample_command(url: str, headers: str, duration: float | None, filters: str)
     return [*head, *inputs, "-filter_complex", graph, "-map", "[out]", "-f", "null", "-"]
 
 
-def sample(url: str, headers: str, duration: float | None, filters: str) -> float | None:
-    """Roughly how loud a file is (LUFS) before it is fetched (`sample_command`), or None when that cannot be told."""
+def sample(
+    url: str,
+    headers: str,
+    duration: float | None,
+    filters: str,
+    started: Callable[[subprocess.Popen[bytes]], None] | None = None,
+) -> float | None:
+    """Roughly how loud a file is (LUFS) before it is fetched (`sample_command`), or None when that cannot be told. `started` is given
+    the ffmpeg process, so the fetch it is for can stop it."""
     try:
-        done = subprocess.run(  # noqa: S603 (the configured ffmpeg)
-            sample_command(url, headers, duration, filters), capture_output=True, timeout=SAMPLE_TIMEOUT, check=False
+        proc = subprocess.Popen(  # noqa: S603 (the configured ffmpeg)
+            sample_command(url, headers, duration, filters), stdout=subprocess.DEVNULL, stderr=subprocess.PIPE
         )
-    except (OSError, subprocess.TimeoutExpired):
+    except OSError:
         return None
-    found = parse(done.stderr.decode("utf8", "replace")) if done.returncode == 0 else None
+    if started:
+        started(proc)
+    try:
+        err = proc.communicate(timeout=SAMPLE_TIMEOUT)[1]
+    except subprocess.TimeoutExpired:
+        proc.kill()
+        proc.communicate()
+        return None
+    found = parse(err.decode("utf8", "replace")) if proc.returncode == 0 else None
     return found[0] if found else None
 
 

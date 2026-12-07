@@ -379,6 +379,30 @@ def test_a_plex_fetch_runs_ffmpeg_on_the_file(fake_plex, monkeypatch):
     )
 
 
+def test_sampling_is_the_jobs_while_it_runs_and_off_with_even_loudness(fake_plex, monkeypatch):
+    job = fetcher.Job("plex-101")
+    seen = []
+
+    class Proc:
+        pid = 0
+
+        def poll(self):
+            return 0
+
+    def sample(url, headers, duration, filters, started):
+        started(Proc())
+        seen.append(len(job.procs))
+        job.cancelled = True
+        started(Proc())  # one started after the job was stopped is stopped too
+        return -26.0
+
+    monkeypatch.setattr(fetcher.loudness, "sample", sample)
+    assert fetcher.sampled(job, "U", 5400) == -26.0 and seen == [1] and job.procs == []
+    assert fetcher.sampled(job, "U", 5400) is None  # cancelled: not asked
+    monkeypatch.setenv("TUBES_LOUDNESS_ON", "false")
+    assert fetcher.sampled(fetcher.Job("plex-101"), "U", 5400) is None and len(seen) == 1
+
+
 def fake_scaler(monkeypatch):
     """ffmpeg as a stand-in (unit tests run no other processes): writes the picture it was given, and records how it was asked."""
     import subprocess

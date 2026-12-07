@@ -624,6 +624,26 @@ def _run_iplayer(job: Job, url: str) -> None:
     whole_after(job)
 
 
+def sampled(job: Job, url: str, duration: float | None) -> float | None:
+    """The file's loudness for `sound`, sampled before it is fetched; None when videos are not being evened out (`loudness_on`) or it
+    cannot be told. The sampling ffmpeg is the job's while it runs, so stopping the job stops it."""
+    if settings.get("loudness_on") != "true" or job.cancelled:
+        return None
+    mine: list[subprocess.Popen[bytes]] = []
+
+    def started(proc: subprocess.Popen[bytes]) -> None:
+        mine.append(proc)
+        job.procs.append(proc)
+        if job.cancelled:
+            job.stop()
+
+    try:
+        return loudness.sample(url, plex.headers(), duration, MIX, started)
+    finally:
+        for proc in mine:  # the fetch's outcome is read from the processes left (direct_pipeline)
+            job.procs.remove(proc)
+
+
 def _run_plex(job: Job, url: str) -> None:
     """As `_run`, for a Plex file: ffmpeg alone, reading it from Plex (see `plex_command`); what it does to the file is the copy's formats."""
     error = None
@@ -641,7 +661,7 @@ def _run_plex(job: Job, url: str) -> None:
             job.video_id,
             f"{c['video'] or '?'} {'copied' if copy else 'converted to H.264'}, {c['audio'] or '?'} converted to stereo AAC (Plex {c['container'] or 'file'})",
         )
-        level = loudness.sample(url, plex.headers(), r[0] if r else None, MIX)
+        level = sampled(job, url, r[0] if r else None)
         cmd = plex_command(url, c["video"], native, settings.get_int("max_height"), hdr=bool(r and r[1]), level=level)
         if not job.cancelled:
             error = attempts(job, lambda: direct_pipeline(job, url, r[0] if r else None, cmd))
