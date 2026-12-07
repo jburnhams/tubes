@@ -1,21 +1,23 @@
-"""How loud each copy is, and the gain that brings it to the same loudness as the others without clipping.
+"""How loud each copy is, and the gain that brings its average to the same loudness as every other.
 
 The player plays every video at `gain` times its own level (strata-react's MediaPlayer `gain`, through Web Audio with a limiter), so 100%
-on its volume is the same loudness whatever the video: a quiet one is raised, a loud one brought down. The gain comes from two figures
-ffmpeg's `ebur128` filter measures from the copy's own segments: the integrated loudness (EBU R 128, in LUFS: the average a listener
-hears, with silence gated out) and the sample peak (dBFS). Brought down, a video is simply brought to the target (`loudness_target`,
-default -16 LUFS, the level most streaming services and podcasts aim for); raised, it stops where its loudest peak would reach
-`CEILING_DB`, so normalising never clips. Measured (2026-11-28, a cloud machine, one thread): ten minutes of Opus in a 1080p copy took
+on its volume is the same loudness whatever the video: a quiet one is raised, a loud one brought down. The gain comes from the integrated
+loudness (EBU R 128, in LUFS: the average a listener hears, with silence gated out) that ffmpeg's `ebur128` filter measures from the
+copy's own segments: it is simply the target (`loudness_target`, default -16 LUFS, the level most streaming services and podcasts aim
+for) less that, a raise being at most `MAX_RAISE_DB`. Peaks do not hold a raise back: those it pushes over full scale are the player's
+limiter's to hold, so one bang in a quiet film no longer leaves the whole film quiet. Measured on a film at -32 LUFS (2026-12-07):
+raised 16 dB and limited, it comes out at -16.3, and Chromium's limiter lets nothing past full scale up to a 20 dB raise with its
+threshold at -3 dBFS. The sample peak is measured and kept too, to show. (A Plex file's sound is also mixed, levelled and compressed as
+it is converted: fetcher.sound, from `sample`.) Measured (2026-11-28, a cloud machine, one thread): ten minutes of Opus in a 1080p copy took
 about 4.5 s, nearly all of it decoding, so a whole hour is under half a minute; with true peak instead of sample peak it took half as
 long again, for a difference the ceiling's 1 dB covers.
 
 A copy still being fetched is measured as it grows: first once `MIN_SECONDS` are on disk (a whole copy shorter than that is measured whole) (before that the gain is 1, the video as it
 is), then each time what is on disk has doubled, and once more when it is whole, so the measuring costs at most about twice one pass
-over the whole copy. What has not arrived yet may be louder, so until the copy is whole a raise is held back twice: a cap that starts at
-`FIRST_CAP_DB` and grows with each doubling of what was measured (to `MAX_RAISE_DB`), and room left under the ceiling for peaks not seen
-yet, `UNSEEN_MARGIN_DB` times the share of the video still to come. Bringing a video down needs no such care. Each new measurement
-changes the gain the player is given with the stream's status (it polls that each second while the copy arrives, and until the
-measurement is final), and the player glides to it. The limiter in the player catches what a measurement could not foresee.
+over the whole copy. What has not arrived yet may be louder than what has, so until the copy is whole a raise is held back by a cap that
+starts at `FIRST_CAP_DB` and grows with each doubling of what was measured (to `MAX_RAISE_DB`). Bringing a video down needs no such
+care. Each new measurement changes the gain the player is given with the stream's status (it polls that each second while the copy
+arrives, and until the measurement is final), and the player glides to it; the whole copy's gain is final.
 
 The figures are kept in the database by copy (the `loudness` table), not in the copy's folder, so they outlive eviction: a copy fetched
 again plays at its final level from its first second, and is not measured again. A prefetched start (prefetch.py) is measured as soon as
@@ -35,14 +37,15 @@ from tubes import cache, db, settings
 from tubes.db import Row
 
 MIN_SECONDS = 10.0  # less than this says too little about a video's level: it plays as it is
-CEILING_DB = -1.0  # a raise stops where the loudest peak would reach this (dBFS)
-MAX_RAISE_DB = 12.0  # never more than four times as loud
+MAX_RAISE_DB = 20.0  # never more than ten times the level
 FIRST_CAP_DB = 3.0  # the most a copy measured from its first MIN_SECONDS is raised, growing by RAISE_PER_DOUBLING for each doubling
 RAISE_PER_DOUBLING = 3.0
-UNSEEN_MARGIN_DB = 3.0  # room kept for peaks not heard yet, times the share of the video still to come
 SILENT_LUFS = -70.0  # ebur128's floor: no sound worth measuring
 MAX_MEASURING = 2
 TIMEOUT = 600
+SAMPLES = 12  # windows of SAMPLE_SECONDS spread over a file say its loudness within 1 dB, in about 3 s on the LAN (measured on films)
+SAMPLE_SECONDS = 10
+SAMPLE_TIMEOUT = 60
 
 _lock = threading.Lock()
 _measuring: set[str] = set()
@@ -86,37 +89,30 @@ def keep(video_id: str, m: Row) -> None:
         )
 
 
-def gain_db(m: Row | None, duration: float | None, target: float) -> float | None:
-    """The gain in dB for a measurement, or None to play the copy as it is (not measured, or not enough of it yet). `duration` is the
-    video's whole length when known (the share still to come leaves room for its peaks)."""
+def gain_db(m: Row | None, target: float) -> float | None:
+    """The gain in dB for a measurement, or None to play the copy as it is (not measured, or not enough of it yet)."""
     if m is None or m.get("error") or (float(m["seconds"]) < MIN_SECONDS and not m["complete"]):
         return None
-    integrated, peak = m.get("integrated"), m.get("peak")
+    integrated = m.get("integrated")
     if integrated is None or float(integrated) <= SILENT_LUFS:
         return 0.0
     want = target - float(integrated)
-    if want <= 0:
-        return round(want, 2)  # brought down: never clips, needs no care
-    headroom = CEILING_DB - (float(peak) if peak is not None else CEILING_DB)
     cap = MAX_RAISE_DB
     if not m["complete"]:
-        seconds = float(m["seconds"])
-        unseen = 1.0 if not duration else min(max(1 - seconds / duration, 0.0), 1.0)
-        headroom -= UNSEEN_MARGIN_DB * unseen
-        cap = min(MAX_RAISE_DB, FIRST_CAP_DB + RAISE_PER_DOUBLING * math.log2(seconds / MIN_SECONDS))
-    return round(min(want, max(headroom, 0.0), cap), 2)
+        cap = min(MAX_RAISE_DB, FIRST_CAP_DB + RAISE_PER_DOUBLING * math.log2(float(m["seconds"]) / MIN_SECONDS))
+    return round(min(want, cap), 2)
 
 
 def factor(db: float | None) -> float | None:
     return None if db is None else round(10 ** (db / 20), 3)
 
 
-def status(video_id: str, duration: float | None) -> Row:
+def status(video_id: str) -> Row:
     """What the player is given: `{gain, measured, integrated, peak, final}`. `gain` is a factor (None: as it is); `final` once a whole
     copy has been measured (or could not be), so the player can stop asking."""
     m = read(video_id)
     on = settings.get("loudness_on") == "true"
-    db = gain_db(m, duration, settings.get_float("loudness_target")) if on else None
+    db = gain_db(m, settings.get_float("loudness_target")) if on else None
     return dict(
         gain=factor(db),
         measured=float(m["seconds"]) if m else 0.0,
@@ -255,6 +251,51 @@ def measure(video_id: str) -> Row | None:
         m["integrated"], m["peak"] = found
     keep(video_id, m)
     return m
+
+
+def sample_command(url: str, headers: str, duration: float | None, filters: str) -> list[str]:
+    """ffmpeg measuring the loudness of a remote file's first sound, after `filters`, from SAMPLES windows of it joined together (a
+    file too short for that, or of unknown length, from its first ten minutes)."""
+    if duration and duration > 2 * SAMPLES * SAMPLE_SECONDS:
+        windows = [
+            ["-ss", str(round(duration * (i + 0.5) / SAMPLES - SAMPLE_SECONDS / 2, 1)), "-t", str(SAMPLE_SECONDS)]
+            for i in range(SAMPLES)
+        ]
+    else:
+        windows = [["-t", "600"]]
+    inputs = [a for w in windows for a in [*w, "-headers", headers, "-i", url]]
+    graph = "".join(f"[{i}:a:0]{filters}[a{i}];" for i in range(len(windows)))
+    graph += "".join(f"[a{i}]" for i in range(len(windows)))
+    graph += f"concat=n={len(windows)}:v=0:a=1,ebur128=framelog=verbose[out]"
+    head = [settings.get("ffmpeg"), "-hide_banner", "-nostats", "-nostdin"]
+    return [*head, *inputs, "-filter_complex", graph, "-map", "[out]", "-f", "null", "-"]
+
+
+def sample(
+    url: str,
+    headers: str,
+    duration: float | None,
+    filters: str,
+    started: Callable[[subprocess.Popen[bytes]], None] | None = None,
+) -> float | None:
+    """Roughly how loud a file is (LUFS) before it is fetched (`sample_command`), or None when that cannot be told. `started` is given
+    the ffmpeg process, so the fetch it is for can stop it."""
+    try:
+        proc = subprocess.Popen(  # noqa: S603 (the configured ffmpeg)
+            sample_command(url, headers, duration, filters), stdout=subprocess.DEVNULL, stderr=subprocess.PIPE
+        )
+    except OSError:
+        return None
+    if started:
+        started(proc)
+    try:
+        err = proc.communicate(timeout=SAMPLE_TIMEOUT)[1]
+    except subprocess.TimeoutExpired:
+        proc.kill()
+        proc.communicate()
+        return None
+    found = parse(err.decode("utf8", "replace")) if proc.returncode == 0 else None
+    return found[0] if found else None
 
 
 def measure_all(say: Callable[[str], None] = print) -> int:

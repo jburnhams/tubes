@@ -25,7 +25,7 @@ asked for its best muxed HLS stream instead (720p at most, as of 2026-11), so a 
 
 Plex films and episodes (plex.py) are read by ffmpeg straight from the Plex server (the file's part address, token included, on this
 machine only). Plex never transcodes; what has to change is changed here (`plex_command`): the sound always becomes stereo AAC (Chrome
-plays neither DTS nor AC-3), the video is copied when it is H.264, else converted to H.264 no taller than `max_height` (HDR tone-mapped),
+plays neither DTS nor AC-3), mixed for clear speech, levelled and with its range narrowed (`sound`), the video is copied when it is H.264, else converted to H.264 no taller than `max_height` (HDR tone-mapped),
 unless the browser said it plays the file's own video (`plex_copy`: the player sends what MediaCapabilities says it decodes), when a
 second copy, `<id>~native`, keeps it (4K HEVC HDR as it is). Measured on the LAN (2026-11-14): the first segment 0.3 s after the start
 when copied, 2.7 s when a 4K HEVC episode is converted to 1080p H.264 (about 4 times real time); a whole copied film at the link's 117 MB/s.
@@ -296,11 +296,45 @@ def plex_copy(video_id: str, decodes: Iterable[str] | None = None) -> str:
     return video_id
 
 
+# What a Plex file's sound goes through as it is converted (measured on 5.1 and stereo films, 2026-12-07). Films are mixed for a cinema: the
+# dialogue is in the centre channel, the gap between quiet speech and loud effects is far wider than a room at home wants (a 5.1 film
+# measured 15 LU of range, 8 after this), and one film's whole level may be 16 dB under another's.
+# - MIX: any layout is read as 5.1 (stereo stays in the front pair, mono lands in the centre) and mixed to stereo with the centre 3 dB over
+#   the front pair, 6 dB more than the standard mix gives it, and the surrounds 3 dB under; stereo goes through unchanged; the LFE is
+#   dropped.
+# - The file is then brought to LEVEL_LUFS, from the loudness sampled before the fetch (loudness.sample), so every film meets the
+#   compressor at the same level: a gentle one (2.5:1 above -21 dBFS) brings the loud parts towards the speech, then 7 dB of make-up gain
+#   and a limiter at -1.5 dBFS. It comes out near -15 LUFS; loudness.py measures the whole result and gives the player the last step.
+MIX = "aformat=channel_layouts=5.1,pan=stereo|FL=FL+1.414*FC+0.707*BL|FR=FR+1.414*FC+0.707*BR"
+LEVEL_LUFS = -16.0
+LEVEL_RANGE_DB = (-12.0, 24.0)  # the most a file is brought down or up before the compressor
+
+
+def sound(level: float | None) -> str:
+    """The audio filters for a file whose mix is `level` LUFS loud (None, not known: taken as already at LEVEL_LUFS)."""
+    low, high = LEVEL_RANGE_DB
+    gain = 0.0 if level is None else min(max(LEVEL_LUFS - level, low), high)
+    return ",".join(
+        [
+            MIX,
+            f"volume={gain:.1f}dB",
+            "acompressor=threshold=-21dB:ratio=2.5:attack=20:release=300:knee=6:makeup=7dB",
+            "alimiter=limit=-1.5dB:level=false:attack=5:release=100",
+        ]
+    )
+
+
 def plex_command(
-    url: str, codec: str | None, native: bool, max_height: int, hdr: bool = False, out_name: str = cache.PLAYLIST
+    url: str,
+    codec: str | None,
+    native: bool,
+    max_height: int,
+    hdr: bool = False,
+    out_name: str = cache.PLAYLIST,
+    level: float | None = None,
 ) -> list[str]:
     """ffmpeg reading a Plex file (`url`, plex.file_url) into growing fMP4 HLS: its first video and first sound. The sound becomes stereo
-    AAC unless it is already AAC (Chrome plays neither DTS nor AC-3); the video is copied when it is H.264 or the copy is `native` (HEVC is
+    AAC through `sound(level)` (Chrome plays neither DTS nor AC-3); the video is copied when it is H.264 or the copy is `native` (HEVC is
     tagged `hvc1`, which Chrome needs in MP4), else converted here to H.264 no taller than `max_height` (an HDR file tone-mapped to SDR)."""
     copy = native or codec == "h264"
     if copy:
@@ -343,10 +377,12 @@ def plex_command(
         "-map",
         "0:a:0",
         *video,
+        "-af",
+        sound(level),
         "-c:a",
         "aac",
-        "-ac",
-        "2",
+        "-ar",
+        "48000",
         "-b:a",
         "192k",
         "-f",
@@ -588,6 +624,26 @@ def _run_iplayer(job: Job, url: str) -> None:
     whole_after(job)
 
 
+def sampled(job: Job, url: str, duration: float | None) -> float | None:
+    """The file's loudness for `sound`, sampled before it is fetched; None when videos are not being evened out (`loudness_on`) or it
+    cannot be told. The sampling ffmpeg is the job's while it runs, so stopping the job stops it."""
+    if settings.get("loudness_on") != "true" or job.cancelled:
+        return None
+    mine: list[subprocess.Popen[bytes]] = []
+
+    def started(proc: subprocess.Popen[bytes]) -> None:
+        mine.append(proc)
+        job.procs.append(proc)
+        if job.cancelled:
+            job.stop()
+
+    try:
+        return loudness.sample(url, plex.headers(), duration, MIX, started)
+    finally:
+        for proc in mine:  # the fetch's outcome is read from the processes left (direct_pipeline)
+            job.procs.remove(proc)
+
+
 def _run_plex(job: Job, url: str) -> None:
     """As `_run`, for a Plex file: ffmpeg alone, reading it from Plex (see `plex_command`); what it does to the file is the copy's formats."""
     error = None
@@ -603,9 +659,10 @@ def _run_plex(job: Job, url: str) -> None:
         copy = native or c["video"] == "h264"
         cache.set_formats(
             job.video_id,
-            f"{c['video'] or '?'} {'copied' if copy else 'converted to H.264'}, {c['audio'] or '?'} {'copied' if c['audio'] == 'aac' else 'converted to AAC'} (Plex {c['container'] or 'file'})",
+            f"{c['video'] or '?'} {'copied' if copy else 'converted to H.264'}, {c['audio'] or '?'} converted to stereo AAC (Plex {c['container'] or 'file'})",
         )
-        cmd = plex_command(url, c["video"], native, settings.get_int("max_height"), hdr=bool(r and r[1]))
+        level = sampled(job, url, r[0] if r else None)
+        cmd = plex_command(url, c["video"], native, settings.get_int("max_height"), hdr=bool(r and r[1]), level=level)
         if not job.cancelled:
             error = attempts(job, lambda: direct_pipeline(job, url, r[0] if r else None, cmd))
     except plex.PlexError as e:

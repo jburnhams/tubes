@@ -12,7 +12,7 @@
 // `npm run test:visual` builds both and compares; `npm run test:visual:update` writes new
 // baselines. Look at a diff in tests/visual/output/ before accepting it.
 import type { Page } from 'playwright'
-import { defineVisualConfig } from 'strata-react/visual'
+import { defineVisualConfig, releaseSpeech } from 'strata-react/visual'
 import { http, HttpResponse } from 'msw'
 import type { Segment } from './src/api'
 import { defaultSettings, episodes, kindsFor, programme } from './src/mocks/fixtures'
@@ -114,8 +114,9 @@ export default defineVisualConfig({
           // The two-second test card can run to its end (the player then says it waits for more) before it is held, and how far it got
           // depends on the machine: hold it, wait until the player stops waiting, and hold it again.
           growing: { handlers: streamIn('playable'), setup: async page => { await firstFrame(page); await page.getByText('Waiting for more to be made', { exact: false }).waitFor({ state: 'hidden' }); await firstFrame(page) } },
-          // An automatic part reached while playing (the player acts only then): skipped, with Undo over the picture.
-          skipped: { handlers: [partsAt([{ category: 'sponsor', start: 0.5, end: 1.5, action: 'skip' }])], setup: async page => { await firstFrame(page); await seekTo(page, 0.3); await page.getByRole('button', { name: 'Play', exact: true }).click(); await page.getByText('Skipped sponsor').waitFor(); await page.getByRole('button', { name: 'Pause', exact: true }).click(); await page.mouse.move(0, 0); await seekTo(page, 1.5) } },
+          // An automatic part reached while playing (the player acts only then): skipped, with Undo over the picture. strata-visual
+          // holds play() unsettled unless released.
+          skipped: { handlers: [partsAt([{ category: 'sponsor', start: 0.5, end: 1.5, action: 'skip' }])], setup: async page => { await firstFrame(page); await seekTo(page, 0.3); await releaseSpeech(page); await page.getByRole('button', { name: 'Play', exact: true }).click(); await page.getByText('Skipped sponsor').waitFor(); await page.getByRole('button', { name: 'Pause', exact: true }).click(); await page.mouse.move(0, 0); await seekTo(page, 1.5) } },
           // The parts to skip could not be read: the video plays as it is, with Try again.
           'parts-unread': { handlers: [http.get('*/api/videos/:id/segments', () => new HttpResponse(null, { status: 503 }))], setup: async page => { await firstFrame(page); await page.getByText(/could not be read/).waitFor() } },
           fetching: streamIn('fetching'),

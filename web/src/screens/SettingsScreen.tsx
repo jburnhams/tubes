@@ -155,8 +155,8 @@ export function SettingsForm({ current }: { current: Settings }) {
 
       <fieldset className="grid gap-5">
         <legend className="mb-4 type-heading">Sound</legend>
-        <Checkbox label="Play every video at the same loudness" detail="Each copy is measured on this server. A quiet video is raised only as far as its loudest moment allows, so nothing clips; 100% on the player is this level, and Louder goes on to 200%." checked={even} onCheckedChange={setEven} />
-        <Field label="Loudness" hint="Lower leaves more room to raise quiet videos without reaching their peaks.">
+        <Checkbox label="Play every video at the same loudness" detail="Each copy is measured on this server. A quiet video is raised to it, with brief loud moments held back so nothing clips; 100% on the player is this level, and Louder goes on to 200%." checked={even} onCheckedChange={setEven} />
+        <Field label="Loudness" hint="Lower means loud moments are held back less often.">
           <NativeSelect value={f.loudness_target} onChange={set('loudness_target')} disabled={!even}>
             {/* A level set another way (`tubes set loudness_target -17`) is offered too, so the form never changes it unasked. */}
             {(loudnessTargets.some(t => t.value === f.loudness_target) ? loudnessTargets : [...loudnessTargets, { value: f.loudness_target, label: `${f.loudness_target} LUFS` }]).map(t => <option key={t.value} value={t.value}>{t.label}</option>)}
