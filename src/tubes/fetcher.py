@@ -25,7 +25,7 @@ asked for its best muxed HLS stream instead (720p at most, as of 2026-11), so a 
 
 Plex films and episodes (plex.py) are read by ffmpeg straight from the Plex server (the file's part address, token included, on this
 machine only). Plex never transcodes; what has to change is changed here (`plex_command`): the sound always becomes stereo AAC (Chrome
-plays neither DTS nor AC-3), the video is copied when it is H.264, else converted to H.264 no taller than `max_height` (HDR tone-mapped),
+plays neither DTS nor AC-3), mixed for clear speech and with its range narrowed (`SOUND`), the video is copied when it is H.264, else converted to H.264 no taller than `max_height` (HDR tone-mapped),
 unless the browser said it plays the file's own video (`plex_copy`: the player sends what MediaCapabilities says it decodes), when a
 second copy, `<id>~native`, keeps it (4K HEVC HDR as it is). Measured on the LAN (2026-11-14): the first segment 0.3 s after the start
 when copied, 2.7 s when a 4K HEVC episode is converted to 1080p H.264 (about 4 times real time); a whole copied film at the link's 117 MB/s.
@@ -296,11 +296,28 @@ def plex_copy(video_id: str, decodes: Iterable[str] | None = None) -> str:
     return video_id
 
 
+# What a Plex file's sound goes through as it is converted (measured on 5.1 and stereo films, 2026-12-07). Films are mixed for a cinema: the
+# dialogue is in the centre channel and the gap between quiet speech and loud effects is far wider than a room at home wants (a 5.1 film
+# measured 15 LU of range, 8 after this), and ffmpeg's own mix to stereo peaked at +4 dBFS, which left loudness.py no room to raise it.
+# - Any layout is read as 5.1 (stereo stays in the front pair, mono lands in the centre) and mixed to stereo with the centre 3 dB over the
+#   front pair, 6 dB more than the standard mix gives it, and the surrounds 3 dB under; stereo goes through unchanged; the LFE is dropped.
+# - A gentle compressor (2.5:1 above -21 dBFS) brings the loud parts towards the speech, then 7 dB of make-up gain and a limiter at
+#   -1.5 dBFS. A cinema mix comes out near the loudness target; loudness.py measures the result and gives the player the last step.
+SOUND = ",".join(
+    [
+        "aformat=channel_layouts=5.1",
+        "pan=stereo|FL=FL+1.414*FC+0.707*BL|FR=FR+1.414*FC+0.707*BR",
+        "acompressor=threshold=-21dB:ratio=2.5:attack=20:release=300:knee=6:makeup=7dB",
+        "alimiter=limit=-1.5dB:level=false:attack=5:release=100",
+    ]
+)
+
+
 def plex_command(
     url: str, codec: str | None, native: bool, max_height: int, hdr: bool = False, out_name: str = cache.PLAYLIST
 ) -> list[str]:
     """ffmpeg reading a Plex file (`url`, plex.file_url) into growing fMP4 HLS: its first video and first sound. The sound becomes stereo
-    AAC unless it is already AAC (Chrome plays neither DTS nor AC-3); the video is copied when it is H.264 or the copy is `native` (HEVC is
+    AAC through `SOUND` (Chrome plays neither DTS nor AC-3); the video is copied when it is H.264 or the copy is `native` (HEVC is
     tagged `hvc1`, which Chrome needs in MP4), else converted here to H.264 no taller than `max_height` (an HDR file tone-mapped to SDR)."""
     copy = native or codec == "h264"
     if copy:
@@ -343,10 +360,12 @@ def plex_command(
         "-map",
         "0:a:0",
         *video,
+        "-af",
+        SOUND,
         "-c:a",
         "aac",
-        "-ac",
-        "2",
+        "-ar",
+        "48000",
         "-b:a",
         "192k",
         "-f",
@@ -603,7 +622,7 @@ def _run_plex(job: Job, url: str) -> None:
         copy = native or c["video"] == "h264"
         cache.set_formats(
             job.video_id,
-            f"{c['video'] or '?'} {'copied' if copy else 'converted to H.264'}, {c['audio'] or '?'} {'copied' if c['audio'] == 'aac' else 'converted to AAC'} (Plex {c['container'] or 'file'})",
+            f"{c['video'] or '?'} {'copied' if copy else 'converted to H.264'}, {c['audio'] or '?'} converted to stereo AAC (Plex {c['container'] or 'file'})",
         )
         cmd = plex_command(url, c["video"], native, settings.get_int("max_height"), hdr=bool(r and r[1]))
         if not job.cancelled:

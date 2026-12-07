@@ -30,11 +30,11 @@ def test_a_whole_copy_is_raised_to_the_target_while_its_peaks_allow():
     assert (
         loudness.gain_db(m(integrated=-26, peak=-12), 60, TARGET) == 10.0
     )  # 10 dB short, 11 dB of room under the ceiling
-    assert loudness.gain_db(m(integrated=-26, peak=-5), 60, TARGET) == 4.0  # peaks reach -1 dBFS first
+    assert loudness.gain_db(m(integrated=-26, peak=-5), 60, TARGET) == 10.0  # the limiter holds the 4 dB over
+    assert loudness.gain_db(m(integrated=-30, peak=-1), 60, TARGET) == loudness.LIMITER_ROOM_DB  # no further into it
     assert loudness.gain_db(m(integrated=-40, peak=-30), 60, TARGET) == loudness.MAX_RAISE_DB  # never more than 12 dB
-    assert (
-        loudness.gain_db(m(integrated=-20, peak=0.0), 60, TARGET) == 0.0
-    )  # peaks already at full scale: left as it is
+    assert loudness.gain_db(m(integrated=-20.5, peak=2.8), 60, TARGET) == 2.2  # one loud bang over full scale
+    assert loudness.gain_db(m(integrated=-30, peak=6.0), 60, TARGET) == 0.0  # far past it: left as it is
     assert loudness.factor(10.0) == pytest.approx(3.162, abs=0.001)
 
 
@@ -64,7 +64,7 @@ def test_a_partial_copy_keeps_room_for_peaks_still_to_come():
     assert loudness.gain_db(m(integrated=-30, peak=-7, seconds=360, complete=False), 3600, TARGET) == 3.3
     # The length not known: all of it counts as still to come.
     assert loudness.gain_db(m(integrated=-30, peak=-7, seconds=360, complete=False), None, TARGET) == 3.0
-    assert loudness.gain_db(m(integrated=-30, peak=-7, seconds=3600), 3600, TARGET) == 6.0
+    assert loudness.gain_db(m(integrated=-30, peak=-7, seconds=3600), 3600, TARGET) == 12.0
 
 
 def test_a_whole_copy_shorter_than_the_minimum_is_still_normalised():

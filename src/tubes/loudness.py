@@ -4,8 +4,9 @@ The player plays every video at `gain` times its own level (strata-react's Media
 on its volume is the same loudness whatever the video: a quiet one is raised, a loud one brought down. The gain comes from two figures
 ffmpeg's `ebur128` filter measures from the copy's own segments: the integrated loudness (EBU R 128, in LUFS: the average a listener
 hears, with silence gated out) and the sample peak (dBFS). Brought down, a video is simply brought to the target (`loudness_target`,
-default -16 LUFS, the level most streaming services and podcasts aim for); raised, it stops where its loudest peak would reach
-`CEILING_DB`, so normalising never clips. Measured (2026-11-28, a cloud machine, one thread): ten minutes of Opus in a 1080p copy took
+default -16 LUFS, the level most streaming services and podcasts aim for); raised, a whole copy may take its loudest peaks up to
+`LIMITER_ROOM_DB` past `CEILING_DB`, where the player's limiter holds them: one bang in an otherwise quiet film would otherwise stop it
+being raised at all. (A Plex file's sound is also mixed and compressed as it is converted: fetcher.SOUND.) Measured (2026-11-28, a cloud machine, one thread): ten minutes of Opus in a 1080p copy took
 about 4.5 s, nearly all of it decoding, so a whole hour is under half a minute; with true peak instead of sample peak it took half as
 long again, for a difference the ceiling's 1 dB covers.
 
@@ -13,7 +14,7 @@ A copy still being fetched is measured as it grows: first once `MIN_SECONDS` are
 is), then each time what is on disk has doubled, and once more when it is whole, so the measuring costs at most about twice one pass
 over the whole copy. What has not arrived yet may be louder, so until the copy is whole a raise is held back twice: a cap that starts at
 `FIRST_CAP_DB` and grows with each doubling of what was measured (to `MAX_RAISE_DB`), and room left under the ceiling for peaks not seen
-yet, `UNSEEN_MARGIN_DB` times the share of the video still to come. Bringing a video down needs no such care. Each new measurement
+yet, `UNSEEN_MARGIN_DB` times the share of the video still to come (and none of the limiter's room). Bringing a video down needs no such care. Each new measurement
 changes the gain the player is given with the stream's status (it polls that each second while the copy arrives, and until the
 measurement is final), and the player glides to it. The limiter in the player catches what a measurement could not foresee.
 
@@ -35,7 +36,8 @@ from tubes import cache, db, settings
 from tubes.db import Row
 
 MIN_SECONDS = 10.0  # less than this says too little about a video's level: it plays as it is
-CEILING_DB = -1.0  # a raise stops where the loudest peak would reach this (dBFS)
+CEILING_DB = -1.0  # the player's limiter holds everything under this (dBFS; strata-react's LIMIT_DB)
+LIMITER_ROOM_DB = 6.0  # how far past it a whole copy's raise may push the loudest peak, for the limiter to hold
 MAX_RAISE_DB = 12.0  # never more than four times as loud
 FIRST_CAP_DB = 3.0  # the most a copy measured from its first MIN_SECONDS is raised, growing by RAISE_PER_DOUBLING for each doubling
 RAISE_PER_DOUBLING = 3.0
@@ -104,6 +106,8 @@ def gain_db(m: Row | None, duration: float | None, target: float) -> float | Non
         unseen = 1.0 if not duration else min(max(1 - seconds / duration, 0.0), 1.0)
         headroom -= UNSEEN_MARGIN_DB * unseen
         cap = min(MAX_RAISE_DB, FIRST_CAP_DB + RAISE_PER_DOUBLING * math.log2(seconds / MIN_SECONDS))
+    else:
+        headroom += LIMITER_ROOM_DB
     return round(min(want, max(headroom, 0.0), cap), 2)
 
 
