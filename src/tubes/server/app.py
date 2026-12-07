@@ -239,9 +239,7 @@ def create_app(recover: bool = True) -> FastAPI:
     def stream(video_id: str) -> Row:
         # Reading the status is what measures a copy's loudness as it grows (loudness.ensure: in the background, when there is enough new).
         loudness.ensure(video_id)
-        v = library.video(fetcher.base_id(video_id))
-        duration = float(v["duration"]) if v and v.get("duration") else None
-        return dict(cache.status(video_id), **cache.plays(video_id), loudness=loudness.status(video_id, duration))
+        return dict(cache.status(video_id), **cache.plays(video_id), loudness=loudness.status(video_id))
 
     @app.get("/api/system", responses=answer(A.SystemStatus))
     def get_system():

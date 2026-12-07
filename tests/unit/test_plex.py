@@ -327,7 +327,10 @@ def test_which_copy_and_how_it_is_made(fake_plex):
         and native[native.index("-c:a") + 1] == "aac"
     )
     plain = fetcher.plex_command("U", "h264", False, 1080)
-    assert plain[plain.index("-af") + 1] == fetcher.SOUND and "-ac" not in plain
+    assert plain[plain.index("-af") + 1] == fetcher.sound(None) and "-ac" not in plain
+    quiet = fetcher.plex_command("U", "h264", False, 1080, level=-32.0)
+    assert "volume=16.0dB" in quiet[quiet.index("-af") + 1]
+    assert "volume=24.0dB" in fetcher.sound(-60) and "volume=-12.0dB" in fetcher.sound(0)
     assert plain[plain.index("-c:v") + 1] == "copy" and "-tag:v" not in plain
     made = fetcher.plex_command("U", "mpeg4", False, 720)
     assert (
@@ -357,14 +360,17 @@ def test_a_plex_fetch_runs_ffmpeg_on_the_file(fake_plex, monkeypatch):
         ran.append((url, command))
         return None
 
+    sampled = []
     monkeypatch.setattr(fetcher, "direct_pipeline", pipeline)
     monkeypatch.setattr(fetcher.cache, "evict", lambda *a, **k: None)
+    monkeypatch.setattr(fetcher.loudness, "sample", lambda url, *a: sampled.append(url) or -26.0)
     fetcher.start("plex-101", "Harbour Lights", "Films", background=False)
     st = fetcher.cache.entry("plex-101")
     assert (
         st["formats"] == "mpeg4 converted to H.264, eac3 converted to stereo AAC (Plex mkv)"
         and ran[0][1][ran[0][1].index("-c:v") + 1] == "libx264"
     )
+    assert sampled == [ran[0][0]] and "volume=10.0dB" in ran[0][1][ran[0][1].index("-af") + 1]
     fake_plex.drop(101)
     fetcher.start("plex-101", "Harbour Lights", "Films", background=False)
     assert (

@@ -20,55 +20,42 @@ def m(seconds=60.0, integrated=-26.0, peak=-12.0, complete=True, **kw):
 
 
 def test_nothing_measured_or_too_little_plays_as_it_is():
-    assert loudness.gain_db(None, 600, TARGET) is None
-    assert loudness.gain_db(m(seconds=8, complete=False), 600, TARGET) is None
-    assert loudness.gain_db(m(error="no sound"), 600, TARGET) is None
+    assert loudness.gain_db(None, TARGET) is None
+    assert loudness.gain_db(m(seconds=8, complete=False), TARGET) is None
+    assert loudness.gain_db(m(error="no sound"), TARGET) is None
     assert loudness.factor(None) is None
 
 
-def test_a_whole_copy_is_raised_to_the_target_while_its_peaks_allow():
-    assert (
-        loudness.gain_db(m(integrated=-26, peak=-12), 60, TARGET) == 10.0
-    )  # 10 dB short, 11 dB of room under the ceiling
-    assert loudness.gain_db(m(integrated=-26, peak=-5), 60, TARGET) == 10.0  # the limiter holds the 4 dB over
-    assert loudness.gain_db(m(integrated=-30, peak=-1), 60, TARGET) == loudness.LIMITER_ROOM_DB  # no further into it
-    assert loudness.gain_db(m(integrated=-40, peak=-30), 60, TARGET) == loudness.MAX_RAISE_DB  # never more than 12 dB
-    assert loudness.gain_db(m(integrated=-20.5, peak=2.8), 60, TARGET) == 2.2  # one loud bang over full scale
-    assert loudness.gain_db(m(integrated=-30, peak=6.0), 60, TARGET) == 0.0  # far past it: left as it is
+def test_a_whole_copy_is_raised_to_the_target_whatever_its_peaks():
+    assert loudness.gain_db(m(integrated=-26, peak=-12), TARGET) == 10.0
+    assert loudness.gain_db(m(integrated=-20.5, peak=2.8), TARGET) == 4.5  # the player's limiter holds the bang
+    assert loudness.gain_db(m(integrated=-32, peak=-7.4), TARGET) == 16.0
+    assert loudness.gain_db(m(integrated=-50, peak=-30), TARGET) == loudness.MAX_RAISE_DB  # never more than 20 dB
     assert loudness.factor(10.0) == pytest.approx(3.162, abs=0.001)
 
 
 def test_a_loud_copy_is_brought_down_whatever_its_peaks():
-    assert loudness.gain_db(m(integrated=-9, peak=0.5), 60, TARGET) == -7.0
-    assert loudness.gain_db(m(integrated=-9, peak=0.5, seconds=10, complete=False), 3600, TARGET) == -7.0
+    assert loudness.gain_db(m(integrated=-9, peak=0.5), TARGET) == -7.0
+    assert loudness.gain_db(m(integrated=-9, peak=0.5, seconds=10, complete=False), TARGET) == -7.0
     assert loudness.factor(-6.0) == pytest.approx(0.501, abs=0.001)
 
 
 def test_silence_is_left_alone():
-    assert loudness.gain_db(m(integrated=None, peak=None), 60, TARGET) == 0.0
+    assert loudness.gain_db(m(integrated=None, peak=None), TARGET) == 0.0
 
 
 def test_a_partial_copy_is_raised_carefully_and_less_so_as_more_arrives():
-    """A quiet hour-long video (-30 LUFS, quiet peaks) as it downloads: 3 dB at 10 s, more at each doubling, the whole 12 dB once it is whole."""
+    """A quiet hour-long video (-30 LUFS, quiet peaks) as it downloads: 3 dB at 10 s, more at each doubling, up to the 14 dB it is short."""
     seen = [
-        loudness.gain_db(m(integrated=-30, peak=-25, seconds=s, complete=False), 3600, TARGET)
-        for s in (10, 20, 40, 80, 3000)
+        loudness.gain_db(m(integrated=-30, peak=-25, seconds=s, complete=False), TARGET) for s in (10, 20, 40, 80, 3000)
     ]
-    assert seen == [3.0, 6.0, 9.0, 12.0, 12.0]
-    assert loudness.gain_db(m(integrated=-30, peak=-25, seconds=3600), 3600, TARGET) == 12.0
+    assert seen == [3.0, 6.0, 9.0, 12.0, 14.0]
+    assert loudness.gain_db(m(integrated=-30, peak=-25, seconds=3600), TARGET) == 14.0
     assert seen == sorted(seen)
 
 
-def test_a_partial_copy_keeps_room_for_peaks_still_to_come():
-    # 6 dB under the ceiling so far; with nine tenths of the video to come, 2.7 dB of that is kept back.
-    assert loudness.gain_db(m(integrated=-30, peak=-7, seconds=360, complete=False), 3600, TARGET) == 3.3
-    # The length not known: all of it counts as still to come.
-    assert loudness.gain_db(m(integrated=-30, peak=-7, seconds=360, complete=False), None, TARGET) == 3.0
-    assert loudness.gain_db(m(integrated=-30, peak=-7, seconds=3600), 3600, TARGET) == 12.0
-
-
 def test_a_whole_copy_shorter_than_the_minimum_is_still_normalised():
-    assert loudness.gain_db(m(seconds=6, integrated=-20, peak=-10), 6, TARGET) == 4.0
+    assert loudness.gain_db(m(seconds=6, integrated=-20, peak=-10), TARGET) == 4.0
 
 
 # --- ffmpeg's summary -----------------------------------------------------------------------------------------------------------
@@ -95,6 +82,38 @@ def test_parse():
 
 
 # --- measuring a copy -----------------------------------------------------------------------------------------------------------
+
+
+# --- sampling a file before it is fetched -------------------------------------------------------------------------------------
+
+
+def test_a_long_file_is_sampled_from_windows_across_it_and_a_short_one_whole():
+    cmd = loudness.sample_command("U", "H: 1", 5400, "anull")
+    starts = [float(cmd[i + 1]) for i, a in enumerate(cmd) if a == "-ss"]
+    assert len(starts) == loudness.SAMPLES == cmd.count("-i") and starts == sorted(starts)
+    assert starts[0] == 220 and starts[-1] == 5170
+    assert f"concat=n={loudness.SAMPLES}" in cmd[cmd.index("-filter_complex") + 1]
+    for duration in (100, None):
+        whole = loudness.sample_command("U", "H: 1", duration, "anull")
+        assert "-ss" not in whole and whole.count("-i") == 1
+
+
+def test_the_sampled_loudness_is_read_or_not_known(monkeypatch):
+    def answers(code, text):
+        monkeypatch.setattr(
+            subprocess, "run", lambda *a, **k: subprocess.CompletedProcess(a, code, stderr=text.encode())
+        )
+        return loudness.sample("U", "H: 1", 5400, "anull")
+
+    assert answers(0, SUMMARY) == -23.4
+    assert answers(1, SUMMARY) is None
+    assert answers(0, "nothing") is None
+
+    def hangs(*a, **k):
+        raise subprocess.TimeoutExpired("ffmpeg", 60)
+
+    monkeypatch.setattr(subprocess, "run", hangs)
+    assert loudness.sample("U", "H: 1", 5400, "anull") is None
 
 
 # --- measuring a copy, against a stand-in ffmpeg (tests/integration/test_loudness.py runs the real one) -------------------------
@@ -191,9 +210,7 @@ def test_a_whole_copy_is_measured_and_its_gain_given(monkeypatch, ffmpeg):
         -26,
         -12,
     )
-    assert loudness.status(VID, 12) == dict(
-        gain=loudness.factor(10.0), measured=12, integrated=-26, peak=-12, final=True
-    )
+    assert loudness.status(VID) == dict(gain=loudness.factor(10.0), measured=12, integrated=-26, peak=-12, final=True)
     assert loudness.ensure(VID) is False and len(ffmpeg.runs) == 1  # final: never measured again
 
 
@@ -204,15 +221,15 @@ def test_a_copy_being_fetched_is_measured_again_as_it_doubles(monkeypatch, ffmpe
     first = loudness.read(VID)
     assert first is not None and first["complete"] is False and first["seconds"] == cache.status(VID)["seconds"] == 14
     # 14 dB short of the target, but this early a raise is capped: 3 dB at 10 s, 4.46 at 14 s.
-    assert loudness.status(VID, 40)["gain"] == loudness.factor(4.46) and loudness.status(VID, 40)["final"] is False
+    assert loudness.status(VID)["gain"] == loudness.factor(4.46) and loudness.status(VID)["final"] is False
     assert loudness.wanted(VID) is False and loudness.ensure(VID) is False  # not doubled yet
     with db.connect() as con:
         con.execute("UPDATE copies SET state = 'ready' WHERE video_id = ?", (VID,))
     with open(os.path.join(cache.folder(VID), cache.PLAYLIST), "a", encoding="utf8") as f:
         f.write("".join(f"#EXTINF:2.000000,\nseg_{i:05d}.m4s\n" for i in range(7, 20)) + "#EXT-X-ENDLIST\n")
     assert loudness.wanted(VID) is True and loudness.ensure(VID) is True
-    whole = loudness.status(VID, 40)
-    assert (whole["measured"], whole["final"], whole["gain"]) == (40, True, loudness.factor(loudness.MAX_RAISE_DB))
+    whole = loudness.status(VID)
+    assert (whole["measured"], whole["final"], whole["gain"]) == (40, True, loudness.factor(14.0))
     assert len(ffmpeg.runs) == 2
 
 
@@ -220,7 +237,7 @@ def test_a_copy_without_sound_is_final_with_no_gain(ffmpeg):
     make_copy(VID, 12, integrated=None)
     r = loudness.measure(VID)
     assert r is not None and r["complete"] is True and r["error"] == "Stream map '0:a:0' matches no streams."
-    assert loudness.status(VID, 12) == dict(gain=None, measured=12, integrated=None, peak=None, final=True)
+    assert loudness.status(VID) == dict(gain=None, measured=12, integrated=None, peak=None, final=True)
 
 
 def test_ffmpeg_that_says_nothing_is_kept_as_an_error(monkeypatch, ffmpeg):
@@ -246,18 +263,18 @@ def test_the_figures_outlive_the_copy(monkeypatch, ffmpeg):
     make_copy(VID, 12)
     run_now(monkeypatch)
     assert loudness.ensure(VID) is True
-    gain = loudness.status(VID, 12)["gain"]
+    gain = loudness.status(VID)["gain"]
     cache.forget([VID])  # evicted
     assert not os.path.isdir(cache.folder(VID))
     make_copy(VID, 12)  # fetched again
-    assert loudness.wanted(VID) is False and loudness.status(VID, 12)["gain"] == gain and len(ffmpeg.runs) == 1
+    assert loudness.wanted(VID) is False and loudness.status(VID)["gain"] == gain and len(ffmpeg.runs) == 1
 
 
 def test_a_prefetched_start_is_measured_when_it_is_kept(monkeypatch):
     make_copy(VID, 40, state="partial", segments=10)  # the first 20 s, kept with no end
     run_now(monkeypatch)
     assert loudness.ensure(VID) is True
-    s = loudness.status(VID, 40)
+    s = loudness.status(VID)
     # A raise this early is held to 6 dB (3, and 3 more for having twice the minimum), however quiet the start.
     assert (s["measured"], s["final"], s["gain"]) == (20, False, loudness.factor(6.0))
 
@@ -268,7 +285,7 @@ def test_nothing_is_measured_while_too_little_is_there_or_normalising_is_off(mon
     make_copy("bbbbbbbbbbb", 12)
     monkeypatch.setenv("TUBES_LOUDNESS_ON", "false")
     assert loudness.wanted("bbbbbbbbbbb") is True and loudness.ensure("bbbbbbbbbbb") is False
-    assert loudness.status("bbbbbbbbbbb", 12)["gain"] is None and ffmpeg.runs == []
+    assert loudness.status("bbbbbbbbbbb")["gain"] is None and ffmpeg.runs == []
 
 
 def test_one_measurement_per_copy_and_at_most_two_at_once(monkeypatch):
@@ -325,13 +342,13 @@ def test_the_stream_status_measures_the_copy_and_gives_the_player_its_gain():
     assert len(loudness.START.started) == 1  # type: ignore[attr-defined]  (conftest only notes it)
     loudness.START.started[0]()  # type: ignore[attr-defined]
     s = client.get(f"/api/videos/{VID}/stream").json()["loudness"]
-    assert s["final"] is True and s["gain"] == loudness.factor(loudness.MAX_RAISE_DB) and s["measured"] == 12
+    assert s["final"] is True and s["gain"] == loudness.factor(14.0) and s["measured"] == 12
 
 
 @pytest.mark.parametrize("on", ["true", "false"])
 def test_status_without_a_copy(on, monkeypatch):
     monkeypatch.setenv("TUBES_LOUDNESS_ON", on)
-    s = loudness.status(VID, None)
+    s = loudness.status(VID)
     assert s == dict(gain=None, measured=0.0, integrated=None, peak=None, final=on == "false")
     assert loudness.ensure(VID) is False
     assert settings.get("loudness_on") == on
