@@ -1,6 +1,6 @@
 // The break schedule, as the form edits it: the same `YYYY-MM-DD=minutes` text the server keeps in the setting break_schedule and reads in
 // src/tubes/breaks.py, whose rules these functions repeat for the form (the server alone decides what a break really waits: GET /api/break).
-// A day is a `Row`: its minutes stay the text that was typed (so "1." on the way to "1.5" is not mangled) and are checked by `entryProblem`
+// A day is a `Row`: its minutes stay the text that was typed (so "1." on the way to "1.5" is not mangled) and are checked by `scheduleProblem`
 // before saving. Dates stay ISO strings, which sort as text, so no time zone enters into it; days are counted from UTC midnights for the same reason.
 
 export type Row = { date: string; minutes: string }
