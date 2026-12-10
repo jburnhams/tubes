@@ -208,7 +208,18 @@ export const withBase = (u: string) => (u.startsWith('/') ? BASE + u : u)
 export const PAGE_SIZE = 24
 
 /** What a list of videos is filtered by: a channel, words in the title, or neither. */
-export interface VideoFilter { channel?: string; group?: string; q?: string }
+export interface VideoFilter {
+  channel?: string; group?: string; q?: string
+  /** Narrowings, each an option of the search page (watch/SearchScreen.tsx); the server ignores an unknown one. */
+  source?: string; length?: string; when?: When; sort?: string; kind?: string; language?: string; captions?: boolean; hd?: boolean; watched?: string; saved?: boolean
+}
+
+/** How lately an upload must be; sent as the server's `since`. */
+export type When = 'day' | 'week' | 'month' | 'year'
+const DAYS: Record<When, number> = { day: 1, week: 7, month: 30, year: 365 }
+
+/** The time an upload must be at or after for `when`, as the server's `since` (ISO, so it sorts as text like `published`). */
+export const sinceFor = (when: When, now = new Date()) => new Date(now.getTime() - DAYS[when] * 864e5).toISOString().replace(/\.\d+Z$/, 'Z')
 
 /** The cursor that asks for the videos after this one (the server orders by date, then id). */
 export const cursorOf = (v: Pick<Video, 'published' | 'id'>) => `${v.published}|${v.id}`
@@ -219,6 +230,9 @@ export function videosUrl(filter: VideoFilter, after: string | undefined, limit 
   if (filter.channel) q.set('channel', filter.channel)
   if (filter.group) q.set('group', filter.group)
   if (filter.q?.trim()) q.set('q', filter.q.trim())
+  for (const k of ['source', 'length', 'sort', 'kind', 'language', 'watched'] as const) if (filter[k]) q.set(k, filter[k])
+  for (const k of ['captions', 'hd', 'saved'] as const) if (filter[k]) q.set(k, 'true')
+  if (filter.when) q.set('since', sinceFor(filter.when))
   if (after) q.set('after', after)
   q.set('limit', String(limit))
   return `${paths.videos}?${q}`
@@ -317,7 +331,7 @@ export const keys = {
   groups: ['groups'],
   group: (id: string) => ['groups', id],
   videos: ['videos'],
-  list: (filter: VideoFilter) => ['videos', 'list', filter.channel ?? '', filter.group ?? '', filter.q?.trim() ?? ''],
+  list: (filter: VideoFilter) => ['videos', 'list', filter.channel ?? '', filter.group ?? '', filter.q?.trim() ?? '', JSON.stringify({ ...filter, q: undefined, channel: undefined, group: undefined })],
   shuffle: ['videos', 'shuffle'],
   continueWatching: ['videos', 'continue'],
   plays: (f: PlayFilter) => ['viewing', 'plays', f.outcome ?? '', f.source ?? ''],

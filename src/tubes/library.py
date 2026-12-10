@@ -234,6 +234,26 @@ def cursor(v: Mapping[str, Any]) -> str:
     return f"{v['published']}|{v['id']}"
 
 
+LENGTHS: dict[str, tuple[int, int | None]] = {
+    "short": (0, 240),
+    "medium": (240, 1200),
+    "long": (1200, None),
+}  # seconds: under 4 min, 4 to 20, 20 and over
+
+
+SORTS: dict[
+    str, tuple[str, str]
+] = {  # name: (the sort key as SQL on the alias `{}`, direction); unknown views or length go last both ways
+    "new": ("{}.published", "DESC"),
+    "old": ("{}.published", "ASC"),
+    "views": ("COALESCE({}.views, -1)", "DESC"),
+    "longest": ("COALESCE({}.duration, -1)", "DESC"),
+    "shortest": ("COALESCE({}.duration, 1e12)", "ASC"),
+}
+SOURCES = ("youtube", "iplayer", "plex")
+KINDS = ("video", "episode", "film")
+
+
 def videos(
     channel_id: str | None = None,
     search: str | None = None,
@@ -241,11 +261,27 @@ def videos(
     limit: int = 24,
     now: str | None = None,
     group_id: int | None = None,
+    source: str | None = None,
+    length: str | None = None,
+    since: str | None = None,
+    sort: str | None = None,
+    kind: str | None = None,
+    language: str | None = None,
+    captions: bool = False,
+    hd: bool = False,
+    watched: str | None = None,
+    saved: bool = False,
 ) -> Row:
-    """One page of videos, newest first: `{videos, has_more}`. `search` matches words in the title, in any order; `after` is a cursor. A channel's
-    videos (`channel_id`) are all of them, clips and promos too (whole_channel). `group_id`
-    keeps to a group's videos (groups.py), those that represent it best first, so the ones that may picture it are at the top; a cursor then
-    says which video to read on from (its place is its score), and one that has left the group ends the list."""
+    """One page of videos, newest first: `{videos, has_more}`. `search` matches words in the title, in any order; `after` is a cursor (the
+    last video's `published|id`, whatever the sort: a sort other than new reads the key from the video). A channel's videos (`channel_id`) are
+    all of them, clips and promos too (whole_channel). `group_id` keeps to a group's videos (groups.py), those that represent it best first
+    (unless a `sort` is chosen), so the ones that may picture it are at the top; a cursor then says which video to read on from (its place is
+    its score), and one that has left the group ends the list.
+
+    The search page narrows by `source` (SOURCES), `length` (LENGTHS; a video of unknown length is in none), `since` (an ISO time: uploaded at or
+    after it), `kind` (KINDS), `language` (a base code, `en`: `en-GB` counts, as in the Admin filter; a video without one takes its channel's),
+    `captions` (the uploader added them), `hd` (720 lines or more), `watched` (`unseen`: never played to the end; `seen`: played to the end) and
+    `saved` (a copy is kept here, ready to play at once); and orders by `sort` (SORTS)."""
     ok, args = whole_channel(now) if channel_id else shown(now)
     where = [ok]
     if channel_id:
@@ -254,20 +290,58 @@ def videos(
     if group_id is not None:
         where.append("m.group_id = ?")
         args.append(group_id)
+    if source in SOURCES:
+        where.append("v.platform = ?")
+        args.append(source)
+    if length in LENGTHS:
+        low, high = LENGTHS[length]
+        where.append("v.duration >= ?")
+        args.append(low)
+        if high is not None:
+            where.append("v.duration < ?")
+            args.append(high)
+    if since:
+        where.append("v.published >= ?")
+        args.append(since)
+    if kind in KINDS:
+        where.append("v.kind = ?")
+        args.append(kind)
+    if language:
+        where.append(f"({LANGUAGE} = ? OR {LANGUAGE} LIKE ?)")
+        args += [language, language + "-%"]
+    if captions:
+        where.append("v.captions = ?")
+        args.append(True)
+    if hd:
+        where.append("v.height >= 720")
+    if watched in ("unseen", "seen"):
+        done = "v.id IN (SELECT p.video_id FROM plays p WHERE p.outcome = 'full')"
+        where.append(done if watched == "seen" else f"NOT {done}")
+    if saved:
+        where.append("k.state = 'ready'")
     for word in (search or "").split():
         where.append("LOWER(v.title) LIKE LOWER(?) ESCAPE '\\'")
         args.append("%" + word.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%")
+    key, way = SORTS.get(sort or "", SORTS["new"]) if sort else ("", "")
     if after:
         published, _, vid = after.rpartition("|")
-        if group_id is not None:
+        if group_id is not None and not sort:
             place = "(SELECT a.score FROM video_group_members a WHERE a.group_id = ? AND a.video_id = ?)"
             where.append(f"(m.score < {place} OR (m.score = {place} AND v.id > ?))")
             args += [group_id, vid, group_id, vid, vid]
+        elif sort and sort != "new":
+            op = "<" if way == "DESC" else ">"
+            place = f"(SELECT {key.format('a')} FROM videos a WHERE a.id = ?)"
+            where.append(f"({key.format('v')} {op} {place} OR ({key.format('v')} = {place} AND v.id {op} ?))")
+            args += [vid, vid, vid]
         else:
             where.append("(v.published < ? OR (v.published = ? AND v.id < ?))")
             args += [published, published, vid]
     grouped = "JOIN video_group_members m ON m.video_id = v.id" if group_id is not None else ""
-    order = "m.score DESC, v.id" if group_id is not None else "v.published DESC, v.id DESC"  # as groups.py ranks them
+    if sort:
+        order = f"{key.format('v')} {way}, v.id {way}"  # as groups.py ranks them when no sort is chosen
+    else:
+        order = "m.score DESC, v.id" if group_id is not None else "v.published DESC, v.id DESC"
     sql = f"""SELECT {VIDEO_COLUMNS} FROM videos v {grouped} LEFT JOIN channels c ON c.id = v.channel_id LEFT JOIN copies k ON k.video_id = v.id
               WHERE {" AND ".join(where)} ORDER BY {order} LIMIT ?"""
     with db.connect() as con:

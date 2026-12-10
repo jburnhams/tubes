@@ -153,7 +153,15 @@ const at = (path: string) => `*${path}`
 const down = () => new HttpResponse(null, { status: 503, statusText: 'Service Unavailable' })
 const refused = (detail: string, status = 400) => HttpResponse.json({ detail }, { status })
 
-/** Serves `GET /api/videos?channel=&q=&after=&limit=` from a list, as library.videos does: newest first, words in any order, after a cursor. */
+const SORTS: Record<string, (a: Video, b: Video) => number> = {      // as library.SORTS; the sample has no unknown views or lengths worth ordering
+  old: (a, b) => cursorOf(a).localeCompare(cursorOf(b)),
+  views: (a, b) => (b.views ?? -1) - (a.views ?? -1),
+  longest: (a, b) => (b.duration ?? -1) - (a.duration ?? -1),
+  shortest: (a, b) => (a.duration ?? 1e12) - (b.duration ?? 1e12),
+}
+const LENGTHS: Record<string, [number, number]> = { short: [0, 240], medium: [240, 1200], long: [1200, Infinity] }   // as library.LENGTHS
+
+/** Serves `GET /api/videos?channel=&q=&after=&limit=` (and source, length, since, sort, saved; not kind, language, captions, hd or watched, which the sample rows carry nothing for) from a list, as library.videos does: newest first, words in any order, after a cursor. */
 export function videoPage(url: string, list: Video[]): VideoPage {
   const p = new URL(url).searchParams
   const words = (p.get('q') ?? '').toLowerCase().split(/\s+/).filter(Boolean)
@@ -168,7 +176,13 @@ export function videoPage(url: string, list: Video[]): VideoPage {
   const rest = list
     .filter(v => !p.get('channel') || v.channel_id === p.get('channel'))
     .filter(v => words.every(w => v.title.toLowerCase().includes(w)))
+    .filter(v => !p.get('source') || v.platform === p.get('source'))
+    .filter(v => !p.get('length') || (v.duration != null && v.duration >= LENGTHS[p.get('length')!][0] && v.duration < LENGTHS[p.get('length')!][1]))
+    .filter(v => !p.get('since') || v.published >= p.get('since')!)
+    .filter(v => !p.get('saved') || v.cache_state === 'ready')
     .filter(v => !after || cursorOf(v) < after)
+  const sort = p.get('sort')
+  if (sort && sort !== 'new') rest.sort(SORTS[sort])
   return { videos: rest.slice(0, limit), has_more: rest.length > limit }
 }
 

@@ -5,6 +5,7 @@ import { Home, Layers, Menu, Search, Settings, Tv } from 'lucide-react'
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { Link, NavLink, Outlet, useNavigate, useSearchParams } from 'react-router'
 import { useReconcile } from './missing'
+import { FILTER_PARAMS } from './SearchScreen'
 
 export function Mark() {
   return (
@@ -21,7 +22,10 @@ export function SearchBox() {
   const navigate = useNavigate()
   const onSubmit = (e: FormEvent) => {
     e.preventDefault()
-    if (q.trim()) navigate(`/search?${new URLSearchParams({ q: q.trim() })}`)
+    if (!q.trim()) return
+    const next = new URLSearchParams({ q: q.trim() })                 // a new search on the search page keeps its filters
+    for (const k of FILTER_PARAMS) if (params.get(k)) next.set(k, params.get(k)!)
+    navigate(`/search?${next}`)
   }
   return (
     <form role="search" onSubmit={onSubmit} className="flex min-w-0 flex-1 justify-center">

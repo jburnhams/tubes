@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { videos } from '../../src/mocks/fixtures'
 import { videosError, videosFrom } from '../../src/mocks/handlers'
-import { openApp, screen, within } from '../utils/render'
+import { openApp, screen, waitFor, within } from '../utils/render'
 import { server } from '../utils/server'
 
 describe('Search', () => {
@@ -42,5 +42,39 @@ describe('Search', () => {
     server.use(videosError)
     openApp('/search?q=moon')
     expect(await screen.findByRole('alert')).toHaveTextContent('The server could not answer (503)')
+  })
+
+  it('narrows by channel, order and the more filters, all held in the URL', async () => {
+    const { user, router } = openApp('/search?q=a')
+    const list = () => screen.findByRole('list', { name: 'Videos matching “a”' })
+    const all = within(await list()).getAllByRole('link').length
+    await user.selectOptions(await screen.findByRole('combobox', { name: 'Channel' }), 'UCworkshop00000000000001')
+    await waitFor(() => expect(router.state.location.search).toContain('channel='))
+    expect(within(await list()).getAllByRole('link').length).toBeLessThan(all)
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Order' }), 'views')
+    expect(router.state.location.search).toContain('sort=views')
+    await user.click(screen.getByRole('button', { name: 'More filters' }))
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Length' }), 'short')
+    expect(await screen.findByText('No titles match')).toBeInTheDocument()   // the sample has none under four minutes
+    expect(screen.getByRole('button', { name: 'More filters (1)', hidden: true })).toBeInTheDocument()
+    await user.click(screen.getByRole('switch', { name: 'Captions only' }))
+    expect(router.state.location.search).toContain('captions=1')
+    await user.click(screen.getByRole('switch', { name: 'Captions only' }))
+    expect(router.state.location.search).not.toContain('captions')
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Length' }), 'Any length')
+    expect(router.state.location.search).not.toContain('length')
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Kind' }), 'film')
+    await user.click(screen.getByRole('switch', { name: 'Captions only' }))
+    await user.click(screen.getByRole('button', { name: 'Clear these' }))
+    expect(router.state.location.search).not.toMatch(/length|captions/)
+  })
+
+  it('keeps the filters when searching again, and ignores a value it does not offer', async () => {
+    const { user, router } = openApp('/search?q=moon&sort=views&source=nonsense')
+    await user.clear(screen.getByRole('searchbox', { name: 'Search titles' }))
+    await user.type(screen.getByRole('searchbox', { name: 'Search titles' }), 'bird')
+    await user.click(screen.getByRole('button', { name: 'Search' }))
+    expect(router.state.location.search).toBe('?q=bird&sort=views&source=nonsense')
+    expect(await screen.findByRole('link', { name: /Building a bird box/ })).toBeInTheDocument()   // `source=nonsense` is no filter
   })
 })
