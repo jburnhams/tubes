@@ -14,7 +14,7 @@ export function isDate(iso: string): boolean {
   return /^\d{4}-\d{2}-\d{2}$/.test(iso) && !Number.isNaN(t) && new Date(t).toISOString().startsWith(iso)
 }
 
-/** What is wrong with a day and its minutes, in the form's words, or undefined. */
+/** What is wrong with a day, or with minutes, in the form's words, or undefined. */
 export function dayProblem(date: string): string | undefined {
   return isDate(date) ? undefined : 'Choose the day this takes effect.'
 }
