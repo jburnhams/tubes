@@ -1,5 +1,13 @@
 # Progress log
 
+## 2026-12-10: Filters and orders on the search page
+
+- Asked for: filters on the search results, as many as possible, the main ones channel and group, the least common behind a nested dropdown, plus sorting by views and length.
+- `GET /api/videos` takes `source`, `length` (short under 4 min, medium to 20, long), `since` (the web turns Today, This week, This month, This year into it), `kind`, `language` (a base code, `en-GB` counts, a video without one takes its channel's), `captions`, `hd` (720 lines up), `watched` (`unseen`/`seen`: played to the end or not), `saved` (a copy is kept here) and `sort` (`new`, `old`, `views`, `longest`, `shortest`; unknown views or length go last both ways), beside `channel`, `group` and `q`. All of them apply on top of `library.shown()`. `library.videos` keeps the cursor as `published|id` for every sort: a sort other than new reads the key of the last video from the database, so a page at a time still reads each video once (`tests/unit/test_library.py`).
+- `web/src/watch/FilterBar.tsx` (new): Channel, Group and Order in a row, then a More filters popover (source, length, uploaded, kind, language, watched, and switches for captions, HD, saved here). Every choice is in the URL, a stale value is ignored, and a new search keeps them. It is a stand-in for a strata-react `FilterBar` (see strata-react's issue) and goes when that lands.
+- Not filtered on: dubbed audio and caption languages (the Data API does not list them), see the 2026-11-12 notes on the Shown videos filters. The sample rows the mock server answers from carry no kind, language, captions or height, so those four are tested on the server only.
+- Baselines: every search shot moves (the filter row adds 128 px above the results); a new Filtered story. `home--rail-folded--phone--light` also differed in a run on another Chromium build and was left as it was.
+
 ## 2026-12-06: A stall after the prefetched start no longer lasts
 
 - Reported: twice, a play ran through its prefetched start and then stood still although the rest of the video was being fetched (or was already fetched). The server's logs were not reachable from the cloud session, so the cause is not confirmed; the nearest suspects are the player's hold on the prefix's playlist and init segment while the whole fetch rewrites the same names (cache.py's notes), and a fetch that restarts without the prefix's formats. What the change does instead is make a stall short and leave evidence.

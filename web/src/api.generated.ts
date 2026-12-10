@@ -3900,6 +3900,16 @@ export interface operations {
                 after?: string | null;
                 limit?: number;
                 group?: number | null;
+                source?: ("youtube" | "iplayer" | "plex") | null;
+                length?: ("short" | "medium" | "long") | null;
+                since?: string | null;
+                sort?: ("new" | "old" | "views" | "longest" | "shortest") | null;
+                kind?: ("video" | "episode" | "film") | null;
+                language?: string | null;
+                captions?: boolean;
+                hd?: boolean;
+                watched?: ("unseen" | "seen") | null;
+                saved?: boolean;
             };
             header?: never;
             path?: never;
