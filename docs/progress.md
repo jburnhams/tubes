@@ -1,5 +1,11 @@
 # Progress log
 
+## 2026-12-10: The time between breaks can change by date
+
+- Asked for: a variable time between breaks. `break_minutes` stays the base; the new setting `break_schedule` is a list of (date, minutes) entries (`YYYY-MM-DD=minutes`, comma-joined, normalised to date order with one a day, a later entry for a day overriding). `src/tubes/breaks.py` works out today's value: in a straight line by day between the entries either side of today, the nearest entry's value before the first and after the last, the base with none. `GET /api/break` sends that as `minutes` (the server's own date), so the Watch page and `break.tsx` did not change.
+- Admin > Settings > Breaks gains "Change by date" (`ScheduleEditor` in `SettingsScreen.tsx`, helpers in `web/src/breakSchedule.ts`): the listed days with their minutes editable and a Remove each, and a Day + Minutes pair with Set day (a day already listed has its minutes replaced). Changes are saved with Save breaks, with the sentence "Today that is N minutes". Changing a listed day's date is Remove then Set day.
+- Tests: `tests/unit/test_breaks.py`, `test_server.py` (setting and `/api/break`), `web/tests/unit/breakSchedule.test.ts`, `web/tests/integration/Break.test.tsx`; story `BreaksScheduled` (its entries lie in the past so the picture does not change with the date).
+
 ## 2026-12-06: A stall after the prefetched start no longer lasts
 
 - Reported: twice, a play ran through its prefetched start and then stood still although the rest of the video was being fetched (or was already fetched). The server's logs were not reachable from the cloud session, so the cause is not confirmed; the nearest suspects are the player's hold on the prefix's playlist and init segment while the whole fetch rewrites the same names (cache.py's notes), and a fetch that restarts without the prefix's formats. What the change does instead is make a stall short and leave evidence.

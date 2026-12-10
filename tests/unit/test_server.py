@@ -1,3 +1,4 @@
+import datetime as dt
 import os
 import threading
 
@@ -658,3 +659,21 @@ def test_a_stall_the_player_reports_goes_to_the_log(client, capsys):
     err = capsys.readouterr().err
     assert "playback of aaaaaaaaaaa stalled at 23.5s (recovery 1)" in err and "copy none" in err
     assert client.post("/api/videos/aaaaaaaaaaa/stall", json=dict(body, attempt=0)).status_code == 422
+
+
+def test_break_minutes_follow_the_schedule(client):
+    today = dt.date.today()
+    day = lambda n: (today + dt.timedelta(days=n)).isoformat()
+    r = client.put("/api/settings", json=dict(break_schedule=f"{day(10)}=10,{day(-10)}=30,{day(10)}=20"))
+    assert r.status_code == 200
+    assert client.get("/api/settings").json()["break_schedule"] == f"{day(-10)}=30,{day(10)}=20"
+    assert client.get("/api/break").json()["minutes"] == 25  # halfway between the two days
+    client.put("/api/settings", json=dict(break_schedule=f"{day(5)}=12"))
+    assert client.get("/api/break").json()["minutes"] == 12  # one entry: fixed
+    client.put("/api/settings", json=dict(break_schedule=""))
+    assert client.get("/api/break").json()["minutes"] == 20  # none: the base
+
+
+def test_break_schedule_must_be_dates_and_minutes(client):
+    assert client.put("/api/settings", json=dict(break_schedule="soon=5")).status_code in (400, 422)
+    assert client.get("/api/settings").json()["break_schedule"] == ""

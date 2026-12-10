@@ -24,10 +24,13 @@
   loudness_on, loudness_target   whether each video plays at the same loudness (loudness.py: measured from the copy, then raised or
                    brought down by the player, never raised past where it would clip; default on), and that loudness in LUFS (default
                    -16; -5 to -40). 100% on the player's volume is that level; Louder takes it on to 200%.
-  break_on, break_url, break_minutes, break_limit_minutes   a break (GET /api/break, the Watch page's break.ts): with `break_on` true and a page at `break_url` (an
+  break_on, break_url, break_minutes, break_limit_minutes, break_schedule   a break (GET /api/break, the Watch page's break.ts): with `break_on` true and a page at `break_url` (an
                    http(s) link, or a path on this server such as `/other-app/page`), the watching side pauses the video after every
                    `break_minutes` of playing (default 20, counted in each browser across videos) and shows the page over it, until the
-                   page says it is done or `break_limit_minutes` pass (default 10). Off by default.
+                   page says it is done or `break_limit_minutes` pass (default 10). Off by default. `break_schedule` varies the time between breaks
+                   by date: `YYYY-MM-DD=minutes` entries joined by commas (one a day, sorted), the minutes moving in a straight line by day
+                   between entries and holding the nearest entry's value before the first and after the last; empty: `break_minutes`
+                   always (breaks.py).
 
 The file handling, the order (environment, then the file, then the default), validation and the API's shape come from strata-python's
 `Settings`; this module only declares them. Every setting can be overridden by `TUBES_<KEY>` in the environment (handy for tests and one-off
@@ -50,6 +53,8 @@ from strata_python.settings import (
     positive,
     whole_between,
 )
+
+from tubes import breaks
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 DEFAULT_DATA_DIR = os.path.join(REPO, "data")
@@ -127,6 +132,7 @@ SETTINGS = Settings(
         Setting("break_url", default="", normalise=page_url),
         Setting("break_minutes", default="20", normalise=number_between(1, 1440)),
         Setting("break_limit_minutes", default="10", normalise=number_between(1, 240)),
+        Setting("break_schedule", default="", normalise=breaks.normalise),
         *(Setting(f"skip_{c}", default=mode, choices=SKIP_MODES) for c, mode in SKIP_DEFAULTS.items()),
     ],
     numbers=True,

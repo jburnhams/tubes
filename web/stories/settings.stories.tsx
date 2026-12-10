@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { saveSettingsFails, settingsError, settingsLoading, shownError, shownLoading, shownSet } from '../src/mocks/handlers'
+import { breaksScheduled, saveSettingsFails, settingsError, settingsLoading, shownError, shownLoading, shownSet } from '../src/mocks/handlers'
 import { AppAt } from './app-at'
 
 const meta = {
@@ -21,6 +21,8 @@ export const ShownVideosError: Story = { render: () => <AppAt route="/admin/sett
 export const Skipping: Story = { render: () => <AppAt route="/admin/settings?tab=skipping" /> }
 /** A break every 20 minutes of playing, as a new server has it: off, with no page yet. */
 export const Breaks: Story = { render: () => <AppAt route="/admin/settings?tab=breaks" /> }
+/** Days listed: the time between breaks eases from one to the next. */
+export const BreaksScheduled: Story = { render: () => <AppAt route="/admin/settings?tab=breaks" />, beforeEach: ({ msw }) => msw.use(breaksScheduled) }
 export const Appearance: Story = { render: () => <AppAt route="/admin/settings?tab=appearance" /> }
 export const Loading: Story = { beforeEach: ({ msw }) => msw.use(settingsLoading) }
 export const ServerError: Story = { beforeEach: ({ msw }) => msw.use(settingsError) }

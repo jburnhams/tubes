@@ -424,6 +424,10 @@ export const quotaIsSpent = http.get(at(paths.quota), () => HttpResponse.json(qu
 export const quotaNothingYet = http.get(at(paths.quota), () => HttpResponse.json(quotaUnused))
 export const quotaWithoutKey = http.get(at(paths.quota), () => HttpResponse.json(quotaNoKey))
 
+/** Breaks on, with a schedule that lies in the past (so the sentence about today does not change with the date): 40 minutes a day from
+ *  the start of 2025, easing to 15 by the end of that spring. */
+export const breaksScheduled = http.get(at(paths.settings), () =>
+  HttpResponse.json({ ...mock.settings, break_on: 'true', break_url: '/games/play', break_schedule: '2025-01-01=40,2025-03-01=25,2025-06-01=15' }))
 export const settingsLoading = http.get(at(paths.settings), () => delay('infinite'))
 export const settingsError = http.get(at(paths.settings), down)
 export const saveSettingsFails = http.put(at(paths.settings), down)

@@ -941,7 +941,7 @@ export interface components {
             limit_minutes: number;
             /**
              * Minutes
-             * @description Minutes of playing between two breaks, counted in each browser across videos.
+             * @description Minutes of playing between two breaks today (break_minutes, or what break_schedule gives for today), counted in each browser across videos.
              */
             minutes: number;
             /**
@@ -2306,6 +2306,8 @@ export interface components {
             break_minutes: number;
             /** Break On */
             break_on: string;
+            /** Break Schedule */
+            break_schedule: string;
             /** Break Url */
             break_url: string;
             /** Cache Dir */

@@ -18,7 +18,8 @@
 // Appearance is Strata's ColorSchemeChoice.
 import { useQueryClient } from '@tanstack/react-query'
 import { useState, type FormEvent } from 'react'
-import { AsyncButton, Checkbox, ChoiceGroup, ColorSchemeChoice, DataView, EmptyState, Field, Input, NativeSelect, PageHeader, Skeleton, Tabs, format, useAsyncAction, useLoad, type Choice } from 'strata-react'
+import { AsyncButton, Button, Checkbox, ChoiceGroup, ColorSchemeChoice, DataView, EmptyState, Field, Input, NativeSelect, PageHeader, RowAction, Skeleton, Tabs, format, useAsyncAction, useLoad, type Choice } from 'strata-react'
+import { effectiveMinutes, entryProblem, formatSchedule, parseSchedule, removeDay, setDay, type Entry } from '../breakSchedule'
 import { api, describeError, folderProblem, keys, numberProblem, type SegmentKind, type Settings, type ShownFilters, type SkipMode, type StreamFilter } from '../api'
 
 const tabs = [
@@ -402,9 +403,10 @@ export function BreaksForm({ current }: { current: Settings }) {
   const queryClient = useQueryClient()
   const [f, setF] = useState<BreakFields>({ on: current.break_on === 'true', url: current.break_url, minutes: String(current.break_minutes), limit: String(current.break_limit_minutes) })
   const [problems, setProblems] = useState<ReturnType<typeof breakProblems>>({})
+  const [schedule, setSchedule] = useState<Entry[]>(() => parseSchedule(current.break_schedule))
   const set = (k: 'url' | 'minutes' | 'limit') => (e: { target: { value: string } }) => setF(old => ({ ...old, [k]: e.target.value }))
   const save = useAsyncAction(async () => {
-    await api.saveSettings({ break_on: f.on ? 'true' : 'false', break_url: f.url.trim(), break_minutes: Number(f.minutes), break_limit_minutes: Number(f.limit) })
+    await api.saveSettings({ break_on: f.on ? 'true' : 'false', break_url: f.url.trim(), break_minutes: Number(f.minutes), break_limit_minutes: Number(f.limit), break_schedule: formatSchedule(schedule) })
     await Promise.all([keys.settings, keys.break].map(queryKey => queryClient.invalidateQueries({ queryKey })))
   }, { describeError })
   const onSubmit = (e: FormEvent) => {
@@ -431,6 +433,7 @@ export function BreaksForm({ current }: { current: Settings }) {
           <Input value={f.limit} onChange={set('limit')} inputMode="decimal" autoComplete="off" />
         </Field>
       </fieldset>
+      <ScheduleEditor base={f.minutes} entries={schedule} onChange={setSchedule} />
       <p className="type-body-sm text-muted-foreground">
         The page ends the break by sending <code>{"{ type: 'tubes:done' }"}</code> to its parent with <code>postMessage</code>. There is no close button. A page on another server must allow being shown in a frame.
       </p>
@@ -439,6 +442,61 @@ export function BreaksForm({ current }: { current: Settings }) {
         {save.phase === 'error' && <p className="type-body-sm text-danger">{save.error} The breaks were not changed.</p>}
       </div>
     </form>
+  )
+}
+
+/** The days the time between breaks changes on: each is a day and the minutes from then, with a straight line between one and the next. Changes
+ *  stay in the form until Save breaks, so a removal needs no undo here. Adding a day that is already listed sets its minutes. */
+function ScheduleEditor({ base, entries, onChange }: { base: string; entries: Entry[]; onChange: (e: Entry[]) => void }) {
+  const [date, setDate] = useState('')
+  const [minutes, setMinutes] = useState('')
+  const [problem, setProblem] = useState<string>()
+  const today = new Date().toLocaleDateString('en-CA') // YYYY-MM-DD in the browser's own day, as the server uses its own
+  const baseNumber = Number(base)
+  const now = effectiveMinutes(Number.isFinite(baseNumber) ? baseNumber : 20, entries, today)
+  const add = () => {
+    const found = entryProblem(date, minutes)
+    setProblem(found)
+    if (found) return
+    onChange(setDay(entries, date, Number(minutes.trim())))
+    setDate('')
+    setMinutes('')
+  }
+  return (
+    <fieldset className="grid gap-4">
+      <legend className="mb-2 type-heading">Change by date</legend>
+      <p className="type-body-sm text-muted-foreground">
+        The minutes above are used on every day unless days are listed here. From the first day listed the time moves in a straight line to the next day's, and holds the first day's before it and the last day's after it. Today that is {format.decimal(Math.round(now * 10) / 10)}&nbsp;minutes.
+      </p>
+      {entries.length > 0 && (
+        <ul aria-label="Days the time between breaks changes" className="grid gap-2">
+          {entries.map(e => (
+            <li key={e.date} className="flex flex-wrap items-center gap-3">
+              <span className="min-w-32 type-body tabular-nums">{format.date(e.date)}</span>
+              <span className="w-40">
+                <Input
+                  aria-label={`Minutes from ${e.date}`}
+                  value={String(e.minutes)}
+                  inputMode="decimal"
+                  autoComplete="off"
+                  onChange={ev => { const n = Number(ev.target.value); if (ev.target.value.trim() && Number.isFinite(n)) onChange(setDay(entries, e.date, n)) }}
+                />
+              </span>
+              <RowAction label="Remove" subject={e.date} onClick={() => onChange(removeDay(entries, e.date))} />
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className="flex flex-wrap items-start gap-3">
+        <Field label="Day">
+          <Input type="date" value={date} onChange={e => setDate(e.target.value)} />
+        </Field>
+        <Field label="Minutes between breaks from then" error={problem}>
+          <Input value={minutes} onChange={e => setMinutes(e.target.value)} inputMode="decimal" autoComplete="off" />
+        </Field>
+        <Button type="button" variant="outline" className="mt-6" onClick={add}>Set day</Button>
+      </div>
+    </fieldset>
   )
 }
 

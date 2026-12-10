@@ -86,7 +86,7 @@
       "type": "number"
      },
      "minutes": {
-      "description": "Minutes of playing between two breaks, counted in each browser across videos.",
+      "description": "Minutes of playing between two breaks today (break_minutes, or what break_schedule gives for today), counted in each browser across videos.",
       "title": "Minutes",
       "type": "number"
      },
@@ -4132,6 +4132,10 @@
       "title": "Break On",
       "type": "string"
      },
+     "break_schedule": {
+      "title": "Break Schedule",
+      "type": "string"
+     },
      "break_url": {
       "title": "Break Url",
       "type": "string"
@@ -4327,6 +4331,7 @@
      "break_url",
      "break_minutes",
      "break_limit_minutes",
+     "break_schedule",
      "skip_sponsor",
      "skip_selfpromo",
      "skip_interaction",
