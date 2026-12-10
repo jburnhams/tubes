@@ -71,7 +71,7 @@ import platform
 import shutil
 import sys
 from collections.abc import Sequence
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import FileResponse, Response
@@ -348,9 +348,35 @@ def create_app(recover: bool = True) -> FastAPI:
         after: str | None = None,
         limit: int = Query(24, ge=1, le=200),
         group: int | None = None,
+        source: Literal["youtube", "iplayer", "plex"] | None = None,
+        length: Literal["short", "medium", "long"] | None = None,
+        since: str | None = Query(None, max_length=40),
+        sort: Literal["new", "old", "views", "longest", "shortest"] | None = None,
+        kind: Literal["video", "episode", "film"] | None = None,
+        language: str | None = Query(None, max_length=16),
+        captions: bool = False,
+        hd: bool = False,
+        watched: Literal["unseen", "seen"] | None = None,
+        saved: bool = False,
     ):
         while True:  # a past stream whose recording went is left out at once
-            r = library.videos(channel, q, after, limit, group_id=group)
+            r = library.videos(
+                channel,
+                q,
+                after,
+                limit,
+                group_id=group,
+                source=source,
+                length=length,
+                since=since,
+                sort=sort,
+                kind=kind,
+                language=language.lower() if language else None,
+                captions=captions,
+                hd=hd,
+                watched=watched,
+                saved=saved,
+            )
             gone = catalogue.recheck_past(r["videos"])
             if (channel or group is not None) and not q and not after:
                 ahead.want(

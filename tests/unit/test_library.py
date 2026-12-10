@@ -49,6 +49,84 @@ def test_search_matches_words_in_any_order_and_case():
     assert library.videos(search="  ")["has_more"] is False and len(library.videos(search="  ")["videos"]) == 4
 
 
+def test_search_narrows_by_source_length_and_upload_date():
+    seed()
+    with db.connect() as con:
+        con.execute("UPDATE videos SET duration = 90 WHERE id = 'aaaaaaaaaaa'")
+        con.execute("UPDATE videos SET duration = 3000 WHERE id = 'bbbbbbbbbbb'")
+        con.execute("UPDATE videos SET duration = NULL WHERE id = 'ddddddddddd'")
+        con.execute("UPDATE videos SET platform = 'iplayer' WHERE id = 'ccccccccccc'")
+
+    def ids(**kw):
+        return [v["id"] for v in library.videos(**kw)["videos"]]
+
+    assert ids(length="short") == ["aaaaaaaaaaa"]
+    assert ids(length="medium") == ["ccccccccccc"]
+    assert ids(length="long") == ["bbbbbbbbbbb"]  # unknown length is in none
+    assert ids(source="iplayer") == ["ccccccccccc"]
+    assert ids(source="youtube") == ["aaaaaaaaaaa", "bbbbbbbbbbb", "ddddddddddd"]
+    assert ids(since="2026-01-02T00:00:00Z") == ["aaaaaaaaaaa", "ccccccccccc", "bbbbbbbbbbb"]
+    assert ids(search="shelf", length="long") == ["bbbbbbbbbbb"]  # with words: all must hold
+
+
+def test_search_sorts_by_views_and_length_and_pages_on_through_any_sort():
+    seed()
+    with db.connect() as con:
+        for vid, views, dur in (
+            ("aaaaaaaaaaa", 5, 100),
+            ("bbbbbbbbbbb", 500, 900),
+            ("ccccccccccc", 50, None),
+            ("ddddddddddd", None, 900),
+        ):
+            con.execute("UPDATE videos SET views = ?, duration = ? WHERE id = ?", (views, dur, vid))
+
+    def ids(**kw):
+        return [v["id"] for v in library.videos(**kw)["videos"]]
+
+    assert ids(sort="views") == ["bbbbbbbbbbb", "ccccccccccc", "aaaaaaaaaaa", "ddddddddddd"]  # unknown last
+    assert ids(sort="longest") == ["ddddddddddd", "bbbbbbbbbbb", "aaaaaaaaaaa", "ccccccccccc"]
+    assert ids(sort="shortest") == ["aaaaaaaaaaa", "bbbbbbbbbbb", "ddddddddddd", "ccccccccccc"]  # unknown last
+    assert ids(sort="old") == ["ddddddddddd", "bbbbbbbbbbb", "ccccccccccc", "aaaaaaaaaaa"]
+    for sort in ("views", "longest", "shortest", "old", "new"):  # a page at a time reads every video once
+        got: list[str] = []
+        after = None
+        while True:
+            page = library.videos(sort=sort, limit=1, after=after)
+            got += [v["id"] for v in page["videos"]]
+            if not page["has_more"]:
+                break
+            after = library.cursor(page["videos"][-1])
+        assert got == ids(sort=sort), sort
+    assert ids(sort="views", channel_id=CHANNELS[1]["id"]) == ["ccccccccccc", "ddddddddddd"]
+
+
+def test_search_narrows_by_kind_language_captions_quality_watching_and_saving():
+    seed()
+    with db.connect() as con:
+        con.execute(
+            "UPDATE videos SET kind = 'film', height = 1080, captions = ?, language = 'en-GB' WHERE id = 'aaaaaaaaaaa'",
+            (True,),
+        )
+        con.execute("UPDATE videos SET language = 'fr', height = 480 WHERE id = 'bbbbbbbbbbb'")
+        con.execute("INSERT INTO plays (video_id, at, outcome) VALUES ('ccccccccccc', '2026-02-01T00:00:00Z', 'full')")
+        con.execute(
+            "INSERT INTO plays (video_id, at, outcome) VALUES ('ddddddddddd', '2026-02-01T00:00:00Z', 'partial')"
+        )
+    cache.begin("ddddddddddd", cache.stamp())
+    cache.finish("ddddddddddd", cache.stamp())
+
+    def ids(**kw):
+        return [v["id"] for v in library.videos(**kw)["videos"]]
+
+    assert ids(kind="film") == ["aaaaaaaaaaa"]
+    assert ids(language="en") == ["aaaaaaaaaaa"] and ids(language="fr") == ["bbbbbbbbbbb"]
+    assert ids(captions=True) == ["aaaaaaaaaaa"]
+    assert ids(hd=True) == ["aaaaaaaaaaa"]
+    assert ids(watched="seen") == ["ccccccccccc"]
+    assert ids(watched="unseen") == ["aaaaaaaaaaa", "bbbbbbbbbbb", "ddddddddddd"]
+    assert ids(saved=True) == ["ddddddddddd"]
+
+
 def test_shuffle_and_one_video_with_its_copy():
     seed()
     assert sorted(v["id"] for v in library.shuffle()) == sorted(v["id"] for v in VIDEOS)

@@ -6820,6 +6820,176 @@
        ],
        "title": "Group"
       }
+     },
+     {
+      "in": "query",
+      "name": "source",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "enum": [
+          "youtube",
+          "iplayer",
+          "plex"
+         ],
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Source"
+      }
+     },
+     {
+      "in": "query",
+      "name": "length",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "enum": [
+          "short",
+          "medium",
+          "long"
+         ],
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Length"
+      }
+     },
+     {
+      "in": "query",
+      "name": "since",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "maxLength": 40,
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Since"
+      }
+     },
+     {
+      "in": "query",
+      "name": "sort",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "enum": [
+          "new",
+          "old",
+          "views",
+          "longest",
+          "shortest"
+         ],
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Sort"
+      }
+     },
+     {
+      "in": "query",
+      "name": "kind",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "enum": [
+          "video",
+          "episode",
+          "film"
+         ],
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Kind"
+      }
+     },
+     {
+      "in": "query",
+      "name": "language",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "maxLength": 16,
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Language"
+      }
+     },
+     {
+      "in": "query",
+      "name": "captions",
+      "required": false,
+      "schema": {
+       "default": false,
+       "title": "Captions",
+       "type": "boolean"
+      }
+     },
+     {
+      "in": "query",
+      "name": "hd",
+      "required": false,
+      "schema": {
+       "default": false,
+       "title": "Hd",
+       "type": "boolean"
+      }
+     },
+     {
+      "in": "query",
+      "name": "watched",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "enum": [
+          "unseen",
+          "seen"
+         ],
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Watched"
+      }
+     },
+     {
+      "in": "query",
+      "name": "saved",
+      "required": false,
+      "schema": {
+       "default": false,
+       "title": "Saved",
+       "type": "boolean"
+      }
      }
     ],
     "responses": {

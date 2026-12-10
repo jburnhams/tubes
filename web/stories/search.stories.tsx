@@ -11,6 +11,7 @@ export default meta
 type Story = StoryObj<typeof meta>
 
 export const Results: Story = {}
+export const Filtered: Story = { render: () => <AppAt route="/search?q=a&sort=views&channel=UCworkshop00000000000001&length=medium" /> }
 export const NoWords: Story = { render: () => <AppAt route="/search" /> }
 export const NoMatch: Story = { render: () => <AppAt route="/search?q=zebra" /> }
 export const Loading: Story = { beforeEach: ({ msw }) => msw.use(videosLoading) }
