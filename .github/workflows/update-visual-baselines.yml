@@ -9,9 +9,6 @@ name: Update visual baselines
 
 on:
   workflow_dispatch:
-  push:  # TEMPORARY: a workflow can only be dispatched once it is on main, so this branch runs it on push; removed in the next commit
-    branches: [claude/project-thread-qgm4ef]
-    paths: [.github/workflows/update-visual-baselines.yml]
 
 permissions:
   contents: write
