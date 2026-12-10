@@ -19,7 +19,7 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useState, type FormEvent } from 'react'
 import { AsyncButton, Button, Checkbox, ChoiceGroup, ColorSchemeChoice, DataView, EmptyState, Field, Input, NativeSelect, PageHeader, RowAction, Skeleton, Tabs, format, useAsyncAction, useLoad, type Choice } from 'strata-react'
-import { effectiveMinutes, entryProblem, formatSchedule, parseSchedule, removeDay, setDay, type Entry } from '../breakSchedule'
+import { dayProblem, effectiveMinutes, formatSchedule, minutesProblem, parseSchedule, removeDay, scheduleProblem, setDay, type Row } from '../breakSchedule'
 import { api, describeError, folderProblem, keys, numberProblem, type SegmentKind, type Settings, type ShownFilters, type SkipMode, type StreamFilter } from '../api'
 
 const tabs = [
@@ -403,7 +403,8 @@ export function BreaksForm({ current }: { current: Settings }) {
   const queryClient = useQueryClient()
   const [f, setF] = useState<BreakFields>({ on: current.break_on === 'true', url: current.break_url, minutes: String(current.break_minutes), limit: String(current.break_limit_minutes) })
   const [problems, setProblems] = useState<ReturnType<typeof breakProblems>>({})
-  const [schedule, setSchedule] = useState<Entry[]>(() => parseSchedule(current.break_schedule))
+  const [schedule, setSchedule] = useState<Row[]>(() => parseSchedule(current.break_schedule))
+  const [scheduleError, setScheduleError] = useState<string>()
   const set = (k: 'url' | 'minutes' | 'limit') => (e: { target: { value: string } }) => setF(old => ({ ...old, [k]: e.target.value }))
   const save = useAsyncAction(async () => {
     await api.saveSettings({ break_on: f.on ? 'true' : 'false', break_url: f.url.trim(), break_minutes: Number(f.minutes), break_limit_minutes: Number(f.limit), break_schedule: formatSchedule(schedule) })
@@ -412,8 +413,10 @@ export function BreaksForm({ current }: { current: Settings }) {
   const onSubmit = (e: FormEvent) => {
     e.preventDefault()
     const found = breakProblems(f)
+    const bad = scheduleProblem(schedule)
     setProblems(found)
-    if (!Object.values(found).some(Boolean)) void save.run()
+    setScheduleError(bad)
+    if (!Object.values(found).some(Boolean) && !bad) void save.run()
   }
   return (
     <form onSubmit={onSubmit} noValidate className="grid max-w-xl gap-8">
@@ -433,7 +436,7 @@ export function BreaksForm({ current }: { current: Settings }) {
           <Input value={f.limit} onChange={set('limit')} inputMode="decimal" autoComplete="off" />
         </Field>
       </fieldset>
-      <ScheduleEditor base={f.minutes} entries={schedule} onChange={setSchedule} />
+      <ScheduleEditor base={f.minutes} entries={schedule} onChange={setSchedule} error={scheduleError} />
       <p className="type-body-sm text-muted-foreground">
         The page ends the break by sending <code>{"{ type: 'tubes:done' }"}</code> to its parent with <code>postMessage</code>. There is no close button. A page on another server must allow being shown in a frame.
       </p>
@@ -447,18 +450,19 @@ export function BreaksForm({ current }: { current: Settings }) {
 
 /** The days the time between breaks changes on: each is a day and the minutes from then, with a straight line between one and the next. Changes
  *  stay in the form until Save breaks, so a removal needs no undo here. Adding a day that is already listed sets its minutes. */
-function ScheduleEditor({ base, entries, onChange }: { base: string; entries: Entry[]; onChange: (e: Entry[]) => void }) {
+function ScheduleEditor({ base, entries, onChange, error }: { base: string; entries: Row[]; onChange: (e: Row[]) => void; error?: string | undefined }) {
   const [date, setDate] = useState('')
   const [minutes, setMinutes] = useState('')
-  const [problem, setProblem] = useState<string>()
-  const today = new Date().toLocaleDateString('en-CA') // YYYY-MM-DD in the browser's own day, as the server uses its own
+  const [problems, setProblems] = useState<{ date?: string | undefined; minutes?: string | undefined }>({})
+  const t = new Date()
+  const today = `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}` // the browser's own day; the server uses its own
   const baseNumber = Number(base)
   const now = effectiveMinutes(Number.isFinite(baseNumber) ? baseNumber : 20, entries, today)
   const add = () => {
-    const found = entryProblem(date, minutes)
-    setProblem(found)
-    if (found) return
-    onChange(setDay(entries, date, Number(minutes.trim())))
+    const found = { date: dayProblem(date), minutes: minutesProblem(minutes) }
+    setProblems(found)
+    if (found.date || found.minutes) return
+    onChange(setDay(entries, date, minutes.trim()))
     setDate('')
     setMinutes('')
   }
@@ -474,24 +478,19 @@ function ScheduleEditor({ base, entries, onChange }: { base: string; entries: En
             <li key={e.date} className="flex flex-wrap items-center gap-3">
               <span className="min-w-32 type-body tabular-nums">{format.date(e.date)}</span>
               <span className="w-40">
-                <Input
-                  aria-label={`Minutes from ${e.date}`}
-                  value={String(e.minutes)}
-                  inputMode="decimal"
-                  autoComplete="off"
-                  onChange={ev => { const n = Number(ev.target.value); if (ev.target.value.trim() && Number.isFinite(n)) onChange(setDay(entries, e.date, n)) }}
-                />
+                <Input aria-label={`Minutes from ${e.date}`} value={e.minutes} inputMode="decimal" autoComplete="off" aria-invalid={!!minutesProblem(e.minutes)} onChange={ev => onChange(setDay(entries, e.date, ev.target.value))} />
               </span>
               <RowAction label="Remove" subject={e.date} onClick={() => onChange(removeDay(entries, e.date))} />
             </li>
           ))}
         </ul>
       )}
+      {error && <p role="alert" className="type-body-sm text-danger">{error}</p>}
       <div className="flex flex-wrap items-start gap-3">
-        <Field label="Day">
+        <Field label="Day" error={problems.date}>
           <Input type="date" value={date} onChange={e => setDate(e.target.value)} />
         </Field>
-        <Field label="Minutes between breaks from then" error={problem}>
+        <Field label="Minutes between breaks from then" error={problems.minutes}>
           <Input value={minutes} onChange={e => setMinutes(e.target.value)} inputMode="decimal" autoComplete="off" />
         </Field>
         <Button type="button" variant="outline" className="mt-6" onClick={add}>Set day</Button>
