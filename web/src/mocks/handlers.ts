@@ -12,8 +12,11 @@ import { effectiveMinutes, parseSchedule } from '../breakSchedule'
 import { cursorOf, cursorOfRow, paths, type ChannelVisit, type Play, type CacheItem, type Channel, type From, type Progress, type HistorySource, type Pasted, type Settings, type ShownFilters, type StallReport, type Stream, type Suggestion, type SuggestionGroup, type SuggestionSummary, type SyncJob, type Video, type VideoPage, type PlexItem } from '../api'
 import { cacheItems, channelHistory, channels, groupMembers, groups, defaultSettings, defaultShown, kindsFor, sampleSegments, episodes, programme, historyDays, historySources, historyStats, library, libraryNew, longChannel, pasteable, quotaNoKey, quotaSpent, quotaUnused, quotaUsage, relatedStatus, report, streams, suggestionGroups, suggestions, syncJobs, systemStatus, systemTrouble, tile, unfinished, videos, plays, manyPlays, playSummary, playSummaryEmpty, channelVisits, plexFilm, plexGenres, plexRatings, plexStatus, plexTitles } from './fixtures'
 
+/** Today in the machine's own calendar, as the server's `dt.date.today()` is. */
+const localDay = () => { const t = new Date(); return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}` }
+
 /** GET /api/break from the settings, as src/tubes/server/app.py `get_break` makes it. */
-export const breakOf = (s: Settings) => ({ url: s.break_on === 'true' && s.break_url ? s.break_url : null, minutes: effectiveMinutes(Number(s.break_minutes), parseSchedule(s.break_schedule), new Date().toISOString().slice(0, 10)), limit_minutes: s.break_limit_minutes })
+export const breakOf = (s: Settings) => ({ url: s.break_on === 'true' && s.break_url ? s.break_url : null, minutes: effectiveMinutes(Number(s.break_minutes), parseSchedule(s.break_schedule), localDay()), limit_minutes: s.break_limit_minutes })
 
 /** What the mock server holds. Writes change it, so a test can pin a copy and see it pinned. */
 export const mock = {

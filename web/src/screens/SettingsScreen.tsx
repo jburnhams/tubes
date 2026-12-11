@@ -17,7 +17,7 @@
 // page, how often and the longest a break lasts; it says how the page ends a break, for whoever writes one.
 // Appearance is Strata's ColorSchemeChoice.
 import { useQueryClient } from '@tanstack/react-query'
-import { useState, type FormEvent } from 'react'
+import { useState, type FormEvent, type KeyboardEvent } from 'react'
 import { AsyncButton, Button, Checkbox, ChoiceGroup, ColorSchemeChoice, DataView, EmptyState, Field, Input, NativeSelect, PageHeader, RowAction, Skeleton, Tabs, format, useAsyncAction, useLoad, type Choice } from 'strata-react'
 import { dayProblem, effectiveMinutes, formatSchedule, minutesProblem, parseSchedule, removeDay, scheduleProblem, setDay, type Row } from '../breakSchedule'
 import { api, describeError, folderProblem, keys, numberProblem, type SegmentKind, type Settings, type ShownFilters, type SkipMode, type StreamFilter } from '../api'
@@ -456,7 +456,7 @@ function ScheduleEditor({ base, entries, onChange, error }: { base: string; entr
   const [problems, setProblems] = useState<{ date?: string | undefined; minutes?: string | undefined }>({})
   const t = new Date()
   const today = `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}` // the browser's own day; the server uses its own
-  const baseNumber = Number(base)
+  const baseNumber = base.trim() ? Number(base) : NaN // a blank field is not 0
   const now = effectiveMinutes(Number.isFinite(baseNumber) ? baseNumber : 20, entries, today)
   const add = () => {
     const found = { date: dayProblem(date), minutes: minutesProblem(minutes) }
@@ -466,6 +466,8 @@ function ScheduleEditor({ base, entries, onChange, error }: { base: string; entr
     setDate('')
     setMinutes('')
   }
+  // Enter in these two fields adds the day, not saves the whole form around them.
+  const onEnter = (e: KeyboardEvent) => { if (e.key === 'Enter') { e.preventDefault(); add() } }
   return (
     <fieldset className="grid gap-4">
       <legend className="mb-2 type-heading">Change by date</legend>
@@ -488,10 +490,10 @@ function ScheduleEditor({ base, entries, onChange, error }: { base: string; entr
       {error && <p role="alert" className="type-body-sm text-danger">{error}</p>}
       <div className="flex flex-wrap items-start gap-3">
         <Field label="Day" error={problems.date}>
-          <Input type="date" value={date} onChange={e => setDate(e.target.value)} />
+          <Input type="date" value={date} onChange={e => setDate(e.target.value)} onKeyDown={onEnter} />
         </Field>
         <Field label="Minutes between breaks from then" error={problems.minutes}>
-          <Input value={minutes} onChange={e => setMinutes(e.target.value)} inputMode="decimal" autoComplete="off" />
+          <Input value={minutes} onChange={e => setMinutes(e.target.value)} onKeyDown={onEnter} inputMode="decimal" autoComplete="off" />
         </Field>
         <Button type="button" variant="outline" className="mt-6" onClick={add}>Set day</Button>
       </div>

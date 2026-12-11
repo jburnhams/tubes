@@ -21,18 +21,27 @@ describe('the break schedule', () => {
     ])
   })
 
-  it('checks days and minutes, and holds what is typed on the way to a number', () => {
+  it('checks that a day is a real date', () => {
     expect(isDate('2026-12-31')).toBe(true)
     expect(isDate('2026-02-30')).toBe(false)
     expect(isDate('2026-13-01')).toBe(false)
     expect(isDate('')).toBe(false)
     expect(dayProblem('')).toMatch(/Choose the day/)
     expect(dayProblem('2026-12-10')).toBeUndefined()
+  })
+
+  it('checks the minutes', () => {
     expect(minutesProblem('0')).toMatch(/from 1 to 1440/)
     expect(minutesProblem(' ')).toBeDefined()
     expect(minutesProblem('1441')).toBeDefined()
     expect(minutesProblem('15')).toBeUndefined()
+  })
+
+  it('holds what is typed on the way to a number', () => {
     expect(setDay([], '2026-12-10', '1.')).toEqual([row('2026-12-10', '1.')])
+  })
+
+  it('names the first problem among the rows', () => {
     expect(scheduleProblem([row('2026-12-10', '15'), row('2026-12-11', '0')])).toMatch(/from 1 to 1440/)
     expect(scheduleProblem([row('2026-12-10', '15')])).toBeUndefined()
     expect(scheduleProblem([row('', '15')])).toMatch(/Choose the day/)
