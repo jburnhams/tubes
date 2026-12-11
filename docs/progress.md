@@ -2,8 +2,8 @@
 
 ## 2026-12-11: Search filters on the released strata-python and strata-react
 
-- Asked for: swap the stand-ins for the released pieces (strata-python 0.7.2 `keyset`, strata-react 2.4.4 `FilterBar`).
-- `pyproject.toml`, `uv.lock`: `strata-python[db]>=0.7.2,<0.8` (was 0.2.29; its only breaking line since is keyword-only `Params`, which Tubes does not use). `web/package.json`, `web/package-lock.json`: strata-react 2.4.4.
+- Asked for: swap the stand-ins for the released pieces (strata-python 0.7.3 `keyset`, strata-react 2.4.4 `FilterBar`).
+- `pyproject.toml`, `uv.lock`: `strata-python[db]>=0.7.3,<0.8` (was 0.2.29; its only breaking line since is keyword-only `Params`, which Tubes does not use). `web/package.json`, `web/package-lock.json`: strata-react 2.4.4.
 - `src/tubes/library.py`: `videos` pages under a sort with `keyset.after` and `keyset.order_by`, the same SQL as before.
 - `web/src/watch/SearchScreen.tsx` uses strata-react's `FilterBar` and `chosenFilters`; `web/src/watch/FilterBar.tsx` and its test are removed (strata-react tests them), and the `chosen` test in `web/tests/unit/search.test.ts` went with them.
 
