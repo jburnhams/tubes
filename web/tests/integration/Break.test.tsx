@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { render } from '@testing-library/react'
 import { BreakFrame, DONE, PLAYED_KEY } from '../../src/watch/break'
-import { act, openApp, screen, waitFor } from '../utils/render'
+import { act, openApp, screen, waitFor, within } from '../utils/render'
+import { fireEvent } from '@testing-library/react'
 import { saveSettingsFails } from '../../src/mocks/handlers'
 import { mock, server } from '../utils/server'
 
@@ -109,6 +110,47 @@ describe('Breaks', () => {
     await user.click(screen.getByRole('button', { name: 'Save breaks' }))
     expect(await screen.findByText('Saved', { selector: '[role=status]' })).toBeInTheDocument()
     expect(mock.settings).toMatchObject({ break_on: 'true', break_url: '/games/play', break_minutes: 15, break_limit_minutes: 3 })
+  })
+
+  it('edits the days the time between breaks changes on, one a day, in date order', async () => {
+    mock.settings = { ...mock.settings, break_schedule: '2026-12-20=10,2026-12-10=30' }
+    const { user } = openApp('/admin/settings?tab=breaks')
+    const days = await screen.findByRole('list', { name: 'Days the time between breaks changes' })
+    expect(within(days).getAllByRole('textbox').map(i => i.getAttribute('aria-label'))).toEqual(['Minutes from 2026-12-10', 'Minutes from 2026-12-20'])
+    const add = async (day: string, minutes: string) => {
+      fireEvent.change(screen.getByLabelText('Day'), { target: { value: day } })
+      await user.clear(screen.getByRole('textbox', { name: 'Minutes between breaks from then' }))
+      await user.type(screen.getByRole('textbox', { name: 'Minutes between breaks from then' }), minutes)
+      await user.click(screen.getByRole('button', { name: 'Set day' }))
+    }
+    const row = screen.getByRole('textbox', { name: 'Minutes from 2026-12-10' })
+    await user.clear(row)                                  // half typed: it stays empty, and a decimal can be typed
+    expect(row).toHaveValue('')
+    await user.type(row, '35.5')
+    expect(row).toHaveValue('35.5')
+    fireEvent.change(screen.getByRole('textbox', { name: 'Minutes of playing between breaks' }), { target: { value: 'x' } })
+    fireEvent.change(screen.getByRole('textbox', { name: 'Minutes of playing between breaks' }), { target: { value: '20' } })
+    fireEvent.change(screen.getByLabelText('Day'), { target: { value: '2026-12-02' } })
+    await user.type(screen.getByRole('textbox', { name: 'Minutes between breaks from then' }), '8{Enter}')   // Enter adds the day, not saves the form
+    expect(within(screen.getByRole('list', { name: 'Days the time between breaks changes' })).getByRole('textbox', { name: 'Minutes from 2026-12-02' })).toHaveValue('8')
+    expect(mock.settings.break_schedule).toBe('2026-12-20=10,2026-12-10=30')
+    await add('2026-12-20', '12')                    // a day already listed is overridden
+    await add('2026-12-01', '40')                    // an earlier day goes first
+    await add('2026-12-05', '0')
+    expect(await screen.findByText('Enter the minutes between breaks, from 1 to 1440.')).toBeInTheDocument()
+    fireEvent.change(screen.getByLabelText('Day'), { target: { value: '' } })
+    await user.click(screen.getByRole('button', { name: 'Set day' }))
+    expect(screen.getByText('Choose the day this takes effect.')).toBeInTheDocument()
+    expect(within(screen.getByRole('list', { name: 'Days the time between breaks changes' })).getAllByRole('textbox').map(i => (i as HTMLInputElement).value)).toEqual(['40', '8', '35.5', '12'])
+    await user.clear(screen.getByRole('textbox', { name: 'Minutes from 2026-12-20' }))   // a half-typed day cannot be saved
+    await user.click(screen.getByRole('button', { name: 'Save breaks' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('from 1 to 1440')
+    expect(mock.settings.break_schedule).toBe('2026-12-20=10,2026-12-10=30')
+    await user.type(screen.getByRole('textbox', { name: 'Minutes from 2026-12-20' }), '12')
+    await user.click(screen.getByRole('button', { name: /Remove 2026-12-10/ }))
+    await user.click(screen.getByRole('button', { name: 'Save breaks' }))
+    expect(await screen.findByText('Saved', { selector: '[role=status]' })).toBeInTheDocument()
+    expect(mock.settings.break_schedule).toBe('2026-12-01=40,2026-12-02=8,2026-12-20=12')
   })
 
   it('says when the breaks could not be saved', async () => {

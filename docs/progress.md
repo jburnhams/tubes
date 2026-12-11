@@ -1,5 +1,12 @@
 # Progress log
 
+## 2026-12-10: The time between breaks can change by date
+
+- Asked for: a variable time between breaks. `break_minutes` stays the base; the new setting `break_schedule` is a list of (date, minutes) entries (`YYYY-MM-DD=minutes`, comma-joined, normalised to date order with one a day, a later entry for a day overriding). `src/tubes/breaks.py` works out today's value: in a straight line by day between the entries either side of today, the nearest entry's value before the first and after the last, the base with none. `GET /api/break` sends that as `minutes` (the server's own date), so the Watch page and `break.tsx` did not change.
+- Admin > Settings > Breaks gains "Change by date" (`ScheduleEditor` in `SettingsScreen.tsx`, helpers in `web/src/breakSchedule.ts`): the listed days with their minutes editable and a Remove each, and a Day + Minutes pair with Set day (a day already listed has its minutes replaced). Changes are saved with Save breaks, with the sentence "Today that is N minutes". Changing a listed day's date is Remove then Set day.
+- Inline minutes are kept as typed and checked before Save (a bad one stops the save and says why); `parseSchedule` drops what the server would refuse.
+- Tests: `tests/unit/test_breaks.py`, `test_server.py` (setting and `/api/break`), `web/tests/unit/breakSchedule.test.ts`, `web/tests/integration/Break.test.tsx`; story `BreaksScheduled` (its entries lie in the past so the picture does not change with the date).
+
 ## 2026-12-11: Search filters on the released strata-python and strata-react
 
 - Asked for: swap the stand-ins for the released pieces (strata-python 0.7.3 `keyset`, strata-react 2.4.4 `FilterBar`).

@@ -66,6 +66,7 @@ Every other path serves the web app (`src/tubes/server/static/index.html` when b
 `landing.html`), so a reload or a shared link opens that screen: the app routes in the browser (React Router; strata-python's web.add_web).
 Errors are raised, not caught in routes: web.add_error_handlers answers them as {detail, payload} with the status in ERRORS."""
 
+import datetime as dt
 import os
 import platform
 import shutil
@@ -80,6 +81,7 @@ from strata_python import web
 
 from tubes import (
     __version__,
+    breaks,
     cache,
     catalogue,
     db,
@@ -545,7 +547,9 @@ def create_app(recover: bool = True) -> FastAPI:
         on = settings.get("break_on") == "true" and settings.get("break_url")
         return dict(
             url=settings.get("break_url") if on else None,
-            minutes=settings.get_float("break_minutes"),
+            minutes=breaks.effective(
+                settings.get_float("break_minutes"), settings.get("break_schedule"), dt.date.today()
+            ),
             limit_minutes=settings.get_float("break_limit_minutes"),
         )
 

@@ -23,7 +23,7 @@ export const defaultSettings: Settings = {
   history_table: '',
   sort_model: '', sort_usd: 2,
   loudness_on: 'true', loudness_target: -16,
-  break_on: 'false', break_url: '', break_minutes: 20, break_limit_minutes: 10,
+  break_on: 'false', break_url: '', break_minutes: 20, break_limit_minutes: 10, break_schedule: '',
   skip_sponsor: 'auto', skip_selfpromo: 'ask', skip_interaction: 'ask', skip_intro: 'ask', skip_outro: 'ask', skip_preview: 'ask', skip_hook: 'off', skip_filler: 'off', skip_music_offtopic: 'off',
 }
 
