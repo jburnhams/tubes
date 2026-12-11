@@ -11,7 +11,7 @@ requires-python = ">=3.11"
 dependencies = [
     # strata-python brings FastAPI, uvicorn and pydantic, and with [db] SQLAlchemy, Alembic and psycopg (strata_python.db, the shared database);
     # while it is 0.x a minor release may break, so the cap is the next minor (read its CHANGELOG before raising it). uv.lock pins the release.
-    "strata-python[db]>=0.2.28,<0.3",
+    "strata-python[db]>=0.7.2,<0.8",
     "networkx",                          # suggestions: groups channels watched in the same sittings (Louvain communities, history.py)
     "tzdata; sys_platform == 'win32'",   # IANA timezone database, needed on Windows for zoneinfo
 ]

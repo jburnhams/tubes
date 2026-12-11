@@ -27,6 +27,9 @@ import json
 from collections.abc import Mapping
 from typing import Any
 
+from strata_python import keyset
+from strata_python.keyset import Way
+
 from tubes import db, metadata, youtube
 from tubes.db import Row
 from tubes.shape import obj
@@ -242,7 +245,7 @@ LENGTHS: dict[str, tuple[int, int | None]] = {
 
 
 SORTS: dict[
-    str, tuple[str, str]
+    str, tuple[str, Way]
 ] = {  # name: (the sort key as SQL on the alias `{}`, direction); unknown views or length go last both ways
     "new": ("{}.published", "DESC"),
     "old": ("{}.published", "ASC"),
@@ -322,7 +325,7 @@ def videos(
     for word in (search or "").split():
         where.append("LOWER(v.title) LIKE LOWER(?) ESCAPE '\\'")
         args.append("%" + word.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%")
-    key, way = SORTS.get(sort or "", SORTS["new"]) if sort else ("", "")
+    key, way = SORTS.get(sort or "", SORTS["new"]) if sort else ("", "ASC")
     if after:
         published, _, vid = after.rpartition("|")
         if group_id is not None and not sort:
@@ -330,16 +333,15 @@ def videos(
             where.append(f"(m.score < {place} OR (m.score = {place} AND v.id > ?))")
             args += [group_id, vid, group_id, vid, vid]
         elif sort and sort != "new":
-            op = "<" if way == "DESC" else ">"
-            place = f"(SELECT {key.format('a')} FROM videos a WHERE a.id = ?)"
-            where.append(f"({key.format('v')} {op} {place} OR ({key.format('v')} = {place} AND v.id {op} ?))")
-            args += [vid, vid, vid]
+            condition, more = keyset.after(key, way, vid, table="videos", row="v")
+            where.append(condition)
+            args += more
         else:
             where.append("(v.published < ? OR (v.published = ? AND v.id < ?))")
             args += [published, published, vid]
     grouped = "JOIN video_group_members m ON m.video_id = v.id" if group_id is not None else ""
     if sort:
-        order = f"{key.format('v')} {way}, v.id {way}"  # as groups.py ranks them when no sort is chosen
+        order = keyset.order_by(key, way, row="v")  # as groups.py ranks them when no sort is chosen
     else:
         order = "m.score DESC, v.id" if group_id is not None else "v.published DESC, v.id DESC"
     sql = f"""SELECT {VIDEO_COLUMNS} FROM videos v {grouped} LEFT JOIN channels c ON c.id = v.channel_id LEFT JOIN copies k ON k.video_id = v.id

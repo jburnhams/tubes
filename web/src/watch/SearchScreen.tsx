@@ -3,10 +3,9 @@
 // narrow by channel and group, and by source, length, upload date, kind, language, watched state, captions, quality and
 // "saved here" under More filters. All of them are in the URL too, and a new search keeps them.
 import { useSearchParams } from 'react-router'
-import { DataView, useLoad } from 'strata-react'
+import { DataView, FilterBar, chosenFilters, useLoad, type FilterSelect, type FilterSwitch } from 'strata-react'
 import { api, keys, type VideoFilter, type When } from '../api'
 import { More, RowsSkeleton, VideoRow, useChannelsById } from './cards'
-import { FilterBar, chosen, type SelectField, type SwitchField } from './FilterBar'
 import { FromHere } from './from'
 import { Nothing, trouble } from './Shown'
 import { useVideos } from './useVideos'
@@ -20,12 +19,12 @@ const LENGTH = opts(['short', 'Under 4 minutes'], ['medium', '4 to 20 minutes'],
 const WHEN = opts(['day', 'Today'], ['week', 'This week'], ['month', 'This month'], ['year', 'This year'])
 const KIND = opts(['video', 'Videos'], ['episode', 'Episodes'], ['film', 'Films'])
 const WATCHED = opts(['unseen', 'Not watched to the end'], ['seen', 'Watched to the end'])
-const SWITCHES: SwitchField[] = [{ param: 'captions', label: 'Captions only' }, { param: 'hd', label: 'HD only (720p and up)' }, { param: 'saved', label: 'Saved here only' }]
+const SWITCHES: FilterSwitch[] = [{ param: 'captions', label: 'Captions only' }, { param: 'hd', label: 'HD only (720p and up)' }, { param: 'saved', label: 'Saved here only' }]
 
 /** A language's name in the viewer's own language, from its base code (`fr` → "French"). */
 export const languageName = (code: string) => { try { return new Intl.DisplayNames(undefined, { type: 'language' }).of(code)! } catch { return code } }   // `of` answers a string for any well-formed code
 
-function useFields(): SelectField[] {
+function useFields(): FilterSelect[] {
   const channels = useLoad({ queryKey: keys.channels, queryFn: api.channels })
   const groups = useLoad({ queryKey: keys.groups, queryFn: api.groups })
   const shown = useLoad({ queryKey: keys.shown, queryFn: api.shown })
@@ -64,7 +63,7 @@ export function SearchScreen() {
   const [params] = useSearchParams()
   const q = (params.get('q') ?? '').trim()
   const fields = useFields()
-  const c = chosen(params, fields, SWITCHES)
+  const c = chosenFilters(params, fields, SWITCHES)
   // A choice the lists have not loaded yet is held back, so the first read is not for a channel it cannot name: an unknown one is dropped by `chosen`.
   const narrow: VideoFilter = { channel: c.channel, group: c.group, sort: c.sort, source: c.source, length: c.length, when: c.when as When | undefined, kind: c.kind, language: c.language, watched: c.watched, captions: !!c.captions, hd: !!c.hd, saved: !!c.saved }
   return (

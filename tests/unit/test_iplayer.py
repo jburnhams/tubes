@@ -219,17 +219,14 @@ def test_mediaselector(fake_iplayer, monkeypatch):
         iplayer.mediaselector(vpid)
 
 
-def test_an_error_body_that_cannot_be_read_is_a_refusal(monkeypatch):
+def test_an_error_body_that_cannot_be_read_is_a_refusal(fake_urlopen):
     import urllib.error
 
     class Broken(urllib.error.HTTPError):
         def read(self, *a):
             raise OSError("reset")
 
-    def refuse(req, timeout):
-        raise Broken("http://x", 403, "Forbidden", {}, None)
-
-    monkeypatch.setattr(urllib.request, "urlopen", refuse)
+    fake_urlopen.reply(Broken("http://x", 403, "Forbidden", {}, None))
     with pytest.raises(iplayer.IplayerError, match=r"refused the request \(403\)"):
         iplayer._get("http://x", error_body=True)
 
