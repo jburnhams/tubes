@@ -476,7 +476,7 @@ function ScheduleEditor({ base, entries, onChange, error }: { base: string; entr
         <ul aria-label="Days the time between breaks changes" className="grid gap-2">
           {entries.map(e => (
             <li key={e.date} className="flex flex-wrap items-center gap-3">
-              <span className="min-w-32 type-body tabular-nums">{format.date(e.date)}</span>
+              <span className="min-w-32 type-body tabular-nums">{format.date(`${e.date}T12:00:00Z`)}</span>
               <span className="w-40">
                 <Input aria-label={`Minutes from ${e.date}`} value={e.minutes} inputMode="decimal" autoComplete="off" aria-invalid={!!minutesProblem(e.minutes)} onChange={ev => onChange(setDay(entries, e.date, ev.target.value))} />
               </span>
