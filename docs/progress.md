@@ -6,7 +6,7 @@
 - `pyproject.toml`, `uv.lock`: `strata-python[db]>=0.7.3,<0.8` (was 0.2.29; its only breaking line since is keyword-only `Params`, which Tubes does not use). `web/package.json`, `web/package-lock.json`: strata-react 2.4.4.
 - `src/tubes/library.py`: `videos` pages under a sort with `keyset.after` and `keyset.order_by`, the same SQL as before.
 - `web/src/watch/SearchScreen.tsx` uses strata-react's `FilterBar` and `chosenFilters`; `web/src/watch/FilterBar.tsx` and its test are removed (strata-react tests them), and the `chosen` test in `web/tests/unit/search.test.ts` went with them.
-- Visual baselines (regenerated on CI by `update-visual-baselines`): the search page's shots (`search--*`, `watching-search--*`) moved by a few pixels where strata-react's own `FilterBar` draws the row and panel in place of the stand-in; `watch--up-next-failed--wide--*` changed by a few bytes of anti-aliasing and nothing visible.
+- Visual baselines (regenerated on CI by `update-visual-baselines`): the search page's shots (`search--*`, `watching-search--*`) moved by a few pixels where strata-react's own `FilterBar` draws the row and panel in place of the stand-in; `watch--up-next-failed--wide--*` and `home--rail-folded--phone--dark` changed by a few bytes of anti-aliasing and nothing visible.
 
 ## 2026-12-10: Filters and orders on the search page
 

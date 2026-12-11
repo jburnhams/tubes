@@ -64,7 +64,7 @@ export function SearchScreen() {
   const q = (params.get('q') ?? '').trim()
   const fields = useFields()
   const c = chosenFilters(params, fields, SWITCHES)
-  // A choice the lists have not loaded yet is held back, so the first read is not for a channel it cannot name: an unknown one is dropped by `chosen`.
+  // A choice the lists have not loaded yet is held back, so the first read is not for a channel it cannot name: an unknown one is dropped by `chosenFilters`.
   const narrow: VideoFilter = { channel: c.channel, group: c.group, sort: c.sort, source: c.source, length: c.length, when: c.when as When | undefined, kind: c.kind, language: c.language, watched: c.watched, captions: !!c.captions, hd: !!c.hd, saved: !!c.saved }
   return (
     <div className="mx-auto max-w-5xl">
