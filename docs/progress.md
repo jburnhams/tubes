@@ -1,10 +1,18 @@
 # Progress log
 
+## 2026-12-11: Search filters on the released strata-python and strata-react
+
+- Asked for: swap the stand-ins for the released pieces (strata-python 0.7.3 `keyset`, strata-react 2.4.4 `FilterBar`).
+- `pyproject.toml`, `uv.lock`: `strata-python[db]>=0.7.3,<0.8` (was 0.2.29; its only breaking line since is keyword-only `Params`, which Tubes does not use). `web/package.json`, `web/package-lock.json`: strata-react 2.4.4.
+- `src/tubes/library.py`: `videos` pages under a sort with `keyset.after` and `keyset.order_by`, the same SQL as before.
+- `web/src/watch/SearchScreen.tsx` uses strata-react's `FilterBar` and `chosenFilters`; `web/src/watch/FilterBar.tsx` and its test are removed (strata-react tests them), and the `chosen` test in `web/tests/unit/search.test.ts` went with them.
+- Visual baselines (regenerated on CI by `update-visual-baselines`): the search page's shots (`search--*`, `watching-search--*`) moved by a few pixels where strata-react's own `FilterBar` draws the row and panel in place of the stand-in; `watch--up-next-failed--wide--*` changed by a few bytes of anti-aliasing and nothing visible.
+
 ## 2026-12-10: Filters and orders on the search page
 
 - Asked for: filters on the search results, as many as possible, the main ones channel and group, the least common behind a nested dropdown, plus sorting by views and length.
 - `GET /api/videos` takes `source`, `length` (short under 4 min, medium to 20, long), `since` (the web turns Today, This week, This month, This year into it), `kind`, `language` (a base code, `en-GB` counts, a video without one takes its channel's), `captions`, `hd` (720 lines up), `watched` (`unseen`/`seen`: played to the end or not), `saved` (a copy is kept here) and `sort` (`new`, `old`, `views`, `longest`, `shortest`; unknown views or length go last both ways), beside `channel`, `group` and `q`. All of them apply on top of `library.shown()`. `library.videos` keeps the cursor as `published|id` for every sort: a sort other than new reads the key of the last video from the database, so a page at a time still reads each video once (`tests/unit/test_library.py`).
-- `web/src/watch/FilterBar.tsx` (new): Channel, Group and Order in a row, then a More filters popover (source, length, uploaded, kind, language, watched, and switches for captions, HD, saved here). Every choice is in the URL, a stale value is ignored, and a new search keeps them. It is a stand-in for a strata-react `FilterBar` (see strata-react's issue) and goes when that lands.
+- `web/src/watch/FilterBar.tsx` (new): Channel, Group and Order in a row, then a More filters popover (source, length, uploaded, kind, language, watched, and switches for captions, HD, saved here). Every choice is in the URL, a stale value is ignored, and a new search keeps them. (Since replaced by strata-react's `FilterBar`, see 2026-12-11.)
 - Not filtered on: dubbed audio and caption languages (the Data API does not list them), see the 2026-11-12 notes on the Shown videos filters. The sample rows the mock server answers from carry no kind, language, captions or height, so those four are tested on the server only.
 - `.github/workflows/update-visual-baselines.yml` (new, copied from python-app-template): a manual run that rewrites the visual baselines on the CI runner (the pinned Chromium) and commits them to the chosen branch, since a session without that build writes baselines that differ by a few hundred pixels.
 - Baselines: every search shot moves (the filter row adds 128 px above the results); a new Filtered story. `home--rail-folded--phone--light` also differed in a run on another Chromium build and was left as it was.
