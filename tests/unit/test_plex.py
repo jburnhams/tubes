@@ -488,3 +488,15 @@ def test_server_endpoints(fake_plex, monkeypatch):
 
 def test_an_id_that_is_not_plex_s_is_no_item():
     assert plex.item(plex.rating_key("aaaaaaaaaaa")) is None  # a YouTube id: Plex is not asked
+
+
+def test_a_followed_show_takes_its_episodes_from_a_filter(fake_plex):
+    fake_plex.show(200, "Bluey", episodes=3)
+    f = catalogue.add_plex_filter("2", {}, "Everything")["channel"]["id"]
+    catalogue.sync_channel(f, now=NOW)
+    show = catalogue.add_plex("200", now=NOW)["channel"]["id"]
+    catalogue.sync_channel(show, now=NOW)
+    held = {library.video(i)["channel_id"] for i in ("plex-201", "plex-202", "plex-203")}
+    assert held == {show}, held
+    catalogue.sync_channel(f, now=NOW)  # the filter does not take them back
+    assert {library.video(i)["channel_id"] for i in ("plex-201", "plex-202", "plex-203")} == {show}
