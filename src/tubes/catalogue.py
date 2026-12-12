@@ -312,15 +312,16 @@ def _plex_rows(items: list[Json], channel_id: str, now: str) -> tuple[list[Row],
             else {}
         )
         rank = _plex_ranks(con, {channel_id, *(h[1] for h in held.values())})
-    # What a more specific channel is about to take over is read again, even if unchanged, so it moves.
-    checked = {
-        i: c for i, (c, home) in held.items() if home == channel_id or rank.get(channel_id, 0) <= rank.get(home, 0)
-    }
     rows: list[Row] = []
     same: dict[str, Any] = {}
     for m in items:
         vid = plex.video_id(m["ratingKey"])
-        if checked.get(vid) and checked[vid] == plex.version(m):
+        version, home = held.get(vid, (None, channel_id))
+        if home != channel_id:
+            if rank.get(channel_id, 0) <= rank.get(home, 0):
+                continue  # kept by a channel as specific or more: left to its own sync, which reads it
+            version = None  # this channel outranks it: read again, even if unchanged, so that it moves
+        if version and version == plex.version(m):
             same[vid] = plex.video_row(m, channel_id, now, details=False)["gone"]
             continue
         full = plex.item(m["ratingKey"])

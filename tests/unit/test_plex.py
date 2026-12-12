@@ -491,12 +491,33 @@ def test_an_id_that_is_not_plex_s_is_no_item():
 
 
 def test_a_followed_show_takes_its_episodes_from_a_filter(fake_plex):
-    fake_plex.show(200, "Bluey", episodes=3)
+    fake_plex.show(200, "The Harbour Chronicles", episodes=3)
     f = catalogue.add_plex_filter("2", {}, "Everything")["channel"]["id"]
     catalogue.sync_channel(f, now=NOW)
     show = catalogue.add_plex("200", now=NOW)["channel"]["id"]
     catalogue.sync_channel(show, now=NOW)
-    held = {library.video(i)["channel_id"] for i in ("plex-201", "plex-202", "plex-203")}
-    assert held == {show}, held
-    catalogue.sync_channel(f, now=NOW)  # the filter does not take them back
-    assert {library.video(i)["channel_id"] for i in ("plex-201", "plex-202", "plex-203")} == {show}
+    ids = ("plex-201", "plex-202", "plex-203")
+    assert {library.video(i)["channel_id"] for i in ids} == {show}
+    fake_plex.items[201]["updatedAt"] = (
+        2  # changed in Plex: the filter's sync reaches the save and the rank keeps it with the show
+    )
+    reads = []
+    real = plex.item
+    plex.item = lambda key, details=True: reads.append(key) or real(key, details)
+    try:
+        catalogue.sync_channel(f, now=NOW)
+    finally:
+        plex.item = real
+    assert {library.video(i)["channel_id"] for i in ids} == {show}
+    assert not [k for k in reads if str(k) in ("201", "202", "203")]  # and it is not read again for nothing
+
+
+def test_a_filter_takes_a_film_from_the_films_channel(fake_plex):
+    fake_plex.film(101, "Harbour Lights", genres=("Animation",))
+    catalogue.add_plex("101", now=NOW)
+    assert library.video("plex-101")["channel_id"] == plex.FILMS
+    f = catalogue.add_plex_filter("1", dict(genre="1"), "Cartoons")["channel"]["id"]
+    catalogue.sync_channel(f, now=NOW)
+    assert library.video("plex-101")["channel_id"] == f
+    catalogue.sync_channel(plex.FILMS, now=NOW)
+    assert library.video("plex-101")["channel_id"] == f
