@@ -245,9 +245,27 @@ def add_plex_filter(
     return dict(kind="channel", channel=library.channel(cid))
 
 
+_PLEX_HOME = {
+    "show": 2,
+    "filter": 1,
+}  # how specific a Plex channel is as a home for a video; anything else (Films) is 0
+
+
+def _plex_ranks(con: db.Connection, ids: set[str]) -> dict[str, int]:
+    """How specific each of these channels is as a home for a Plex video (`_PLEX_HOME`)."""
+    if not ids:
+        return {}
+    marks = ", ".join("?" * len(ids))
+    return {
+        r[0]: _PLEX_HOME.get(r[1], 0)
+        for r in con.execute(f"SELECT id, kind FROM channels WHERE id IN ({marks})", tuple(ids))
+    }
+
+
 def _save_plex(channel_id: str, rows: list[Row], now: str | None = None) -> int | None:
-    """Save Plex videos under a channel, holding it as _store does. One already kept under another Plex channel (a show also matched by a
-    filter, a film in two filters) belongs to that one: it is left as it is, and only its own channel's sync changes it or hides it.
+    """Save Plex videos under a channel, holding it as _store does. One already kept under another Plex channel of the same kind (a film
+    in two filters) belongs to that one: it is left as it is, and only its own channel's sync changes it or hides it. A more specific
+    home wins: a followed show takes its episodes from a filter that matched them first (`_PLEX_HOME`).
     `gone` and `checked` come from the rows (Plex's deletedAt and updatedAt). Returns how many were new, or None when the channel was
     removed meanwhile."""
     if not rows:
@@ -262,7 +280,12 @@ def _save_plex(channel_id: str, rows: list[Row], now: str | None = None) -> int 
                 f"SELECT id, channel_id FROM videos WHERE id IN ({', '.join('?' * len(ids))})", tuple(ids)
             )
         }
-        mine = [r for r in rows if have.get(r["id"], channel_id) == channel_id]
+        rank = _plex_ranks(con, {channel_id, *have.values()})
+        mine = [
+            r
+            for r in rows
+            if have.get(r["id"], channel_id) == channel_id or rank.get(channel_id, 0) > rank.get(have[r["id"]], 0)
+        ]
         if mine:
             save_videos(con, mine)
             con.executemany(
@@ -277,21 +300,28 @@ def _plex_rows(items: list[Json], channel_id: str, now: str) -> tuple[list[Row],
     `checked`) or not yet kept is read in full; one unchanged only has its `gone` brought up to date (Plex's deletedAt)."""
     keys = [plex.video_id(m["ratingKey"]) for m in items]
     with db.connect() as con:
-        checked = (
+        held = (
             {
-                r[0]: r[1]
+                r[0]: (r[1], r[2])
                 for r in con.execute(
-                    f"SELECT id, checked FROM videos WHERE id IN ({', '.join('?' * len(keys))})", tuple(keys)
+                    f"SELECT id, checked, channel_id FROM videos WHERE id IN ({', '.join('?' * len(keys))})",
+                    tuple(keys),
                 )
             }
             if keys
             else {}
         )
+        rank = _plex_ranks(con, {channel_id, *(h[1] for h in held.values())})
     rows: list[Row] = []
     same: dict[str, Any] = {}
     for m in items:
         vid = plex.video_id(m["ratingKey"])
-        if checked.get(vid) and checked[vid] == plex.version(m):
+        version, home = held.get(vid, (None, channel_id))
+        if home != channel_id:
+            if rank.get(channel_id, 0) <= rank.get(home, 0):
+                continue  # kept by a channel as specific or more: left to its own sync, which reads it
+            version = None  # this channel outranks it: read again, even if unchanged, so that it moves
+        if version and version == plex.version(m):
             same[vid] = plex.video_row(m, channel_id, now, details=False)["gone"]
             continue
         full = plex.item(m["ratingKey"])
