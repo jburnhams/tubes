@@ -1,0 +1,147 @@
+"""Up next picked by the shared recommender: what the score is made of, that the same videos do not come round, what is logged, and the way back to a random pick."""
+
+import datetime
+
+import pytest
+from library import CHANNELS, seed, video
+
+from tubes import db, settings, upnext
+from tubes.models import RECOMMEND
+
+NOW = "2026-02-01T12:00:00+00:00"
+
+
+def library(big: int = 12, small: int = 3):
+    """A big channel and a small one, `big` and `small` videos each, the small one's newer."""
+    chans = [dict(CHANNELS[0], id="UC" + "b" * 22, title="Big"), dict(CHANNELS[1], id="UC" + "s" * 22, title="Small")]
+    vids = [
+        dict(
+            video(f"big{i:08d}", 0),
+            channel_id=chans[0]["id"],
+            published=(datetime.date(2025, 1, 1) + datetime.timedelta(days=i)).isoformat() + "T00:00:00Z",
+        )
+        for i in range(big)
+    ]
+    vids += [
+        dict(
+            video(f"sml{i:08d}", 1),
+            channel_id=chans[1]["id"],
+            published=(datetime.date(2026, 1, 1) + datetime.timedelta(days=i)).isoformat() + "T00:00:00Z",
+        )
+        for i in range(small)
+    ]
+    seed(channels=chans, videos=vids)
+    return chans, vids
+
+
+def play(video_id: str, outcome: str, at: str = "2026-01-30T12:00:00+00:00") -> None:
+    with db.connect() as con:
+        con.execute("INSERT INTO plays (video_id, at, outcome) VALUES (?, ?, ?)", (video_id, at, outcome))
+
+
+def test_a_list_is_distinct_videos_and_every_pick_is_logged() -> None:
+    library()
+    got = upnext.pick(8, now=NOW)
+    ids = [v["id"] for v in got]
+    assert len(ids) == len(set(ids)) == 8
+    log = upnext.DecisionLog(db.engine(), RECOMMEND)
+    (d,) = log.decisions()
+    assert (d.surface, d.mode, d.size, d.preset.version) == ("up_next", "sample", 8, "upnext@1")
+    assert [o.activity for o in d.offered] == ids
+    assert len(d.candidates) == 15
+    assert [e.activity for e in log.events(d.id)] == ids
+    assert {e.name for e in log.events(d.id)} == {"offered"}
+
+
+def test_a_channel_that_has_been_watched_and_what_is_new_score_higher() -> None:
+    chans, vids = library()
+    now = upnext._time(NOW)
+    play("big00000000", "full")
+    play("big00000001", "partial")
+    liked = upnext.affinity(now)
+    assert liked == {chans[0]["id"]: 1.0}
+    assert upnext.finished() == {"big00000000"}
+    acts = {a.id: a for a in upnext.activities(vids, now, upnext.DecisionLog(db.engine(), RECOMMEND))}
+    assert acts["big00000000"].desirability < acts["big00000002"].desirability  # seen vs unseen, same channel
+    assert acts["sml00000000"].features["fresh"] > acts["big00000002"].features["fresh"]
+    assert acts["big00000002"].features["affinity"] == 1.0 and acts["sml00000000"].features["affinity"] == 0.0
+
+
+def test_what_was_offered_lately_gives_way_and_one_channel_does_not_fill_the_list() -> None:
+    library(big=40, small=6)
+    firsts: set[str] = set()
+    with_small = 0
+    for i in range(25):
+        got = upnext.pick(6, now=f"2026-02-01T12:{i:02d}:00+00:00")
+        firsts.add(got[0]["id"])
+        with_small += any(v["channel_id"] == "UC" + "s" * 22 for v in got)
+    # Over 10 runs of this (2026-12-14) the first video took 19 to 22 different values and the small channel (a seventh of the
+    # library) was in 12 to 21 of the 25 lists: the bounds leave room for the draw's own spread.
+    assert len(firsts) > 8  # not the same first video each time
+    assert with_small >= 6  # the small channel is in lists though the big one has most of the videos
+    log = upnext.DecisionLog(db.engine(), RECOMMEND)
+    seen = upnext.shown_lately(log, upnext._time("2026-02-01T13:00:00+00:00"))
+    assert max(seen.values()) > 0.0
+    assert len(seen) > 30
+
+
+def test_a_video_offered_just_now_scores_lower_than_the_same_one_not_offered() -> None:
+    library(big=1, small=1)
+    for v in ("big00000000", "sml00000000"):
+        with db.connect() as con:  # alike in every way: no plays, the same age
+            con.execute("UPDATE videos SET published = ? WHERE id = ?", ("2026-01-01T00:00:00Z", v))
+    now = upnext._time(NOW)
+    log = upnext.DecisionLog(db.engine(), RECOMMEND)
+    d = upnext.pick(2, now=NOW)  # an offer of both, to hang events on, then only the first one again
+    (decision,) = log.decisions()
+    log.observe(decision.id, "offered", at=now.timestamp() - 3600, activity="big00000000")
+    acts = {a.id: a for a in upnext.activities(d, now, log)}
+    assert acts["big00000000"].exposure > acts["sml00000000"].exposure > 0
+    assert upnext.recommend.utility(acts["big00000000"], upnext.PRESET) < upnext.recommend.utility(
+        acts["sml00000000"], upnext.PRESET
+    )
+
+
+def test_old_decisions_are_pruned() -> None:
+    library()
+    upnext.pick(3, now="2026-01-01T00:00:00+00:00")
+    upnext.pick(3, now="2026-03-01T00:00:00+00:00")
+    log = upnext.DecisionLog(db.engine(), RECOMMEND)
+    got = log.decisions()
+    assert len(got) == 1 and datetime.datetime.fromtimestamp(got[0].at, datetime.UTC).month == 3
+    assert {e.decision for e in log.events()} == {got[0].id}
+
+
+def test_a_missing_or_unreadable_date_counts_as_old() -> None:
+    now = upnext._time(NOW)
+    assert upnext._age_days(None, now) == upnext._age_days("not a date", now) == upnext.FRESH_DAYS * 4
+    assert upnext._age_days("2026-01-31T12:00:00Z", now) == pytest.approx(1.0)
+    assert upnext._age_days("2027-01-01T00:00:00Z", now) == 0.0  # not yet: as new as can be
+    assert upnext._age_days("2026-01-31", now) == pytest.approx(1.5)  # no zone: UTC, not an error
+
+
+def test_an_empty_library_offers_nothing_and_logs_nothing() -> None:
+    assert upnext.pick(5, now=NOW) == []
+    assert upnext.DecisionLog(db.engine(), RECOMMEND).decisions() == []
+
+
+def test_with_the_setting_off_or_on_a_failure_it_is_the_random_pick(monkeypatch, caplog) -> None:
+    library()
+    monkeypatch.setenv("TUBES_UP_NEXT_ENGINE", "false")
+    assert len(upnext.suggested(4, now=NOW)) == 4
+    assert upnext.DecisionLog(db.engine(), RECOMMEND).decisions() == []
+    monkeypatch.setenv("TUBES_UP_NEXT_ENGINE", "true")
+
+    def broken(*a, **k):
+        raise RuntimeError("no")
+
+    monkeypatch.setattr(upnext, "pick", broken)
+    assert len(upnext.suggested(4, now=NOW)) == 4
+    assert "picking failed" in caplog.text
+    assert settings.get("up_next_engine") == "true"
+
+
+def test_one_channels_page_offers_only_its_videos() -> None:
+    chans, _ = library()
+    got = upnext.suggested(5, chans[1]["id"], now=NOW)
+    assert {v["channel_id"] for v in got} == {chans[1]["id"]} and len(got) == 3

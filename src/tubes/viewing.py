@@ -31,7 +31,7 @@ suggestions, which list only channels the library does not follow yet."""
 import datetime
 from typing import Any
 
-from tubes import db, library
+from tubes import db, library, upnext
 from tubes.db import Row
 
 FULL = 0.9
@@ -98,6 +98,7 @@ def start(
             "INSERT INTO plays (video_id, at, source, detail, rank, outcome) VALUES (?, ?, ?, ?, ?, ?) RETURNING id",
             (video_id, now, _source(source), _detail(detail), rank, "none"),
         ).scalar_one()
+    upnext.played(play_id, video_id, now)
     return dict(play_id=play_id, resume=picks_up)
 
 

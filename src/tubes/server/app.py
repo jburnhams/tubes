@@ -98,6 +98,7 @@ from tubes import (
     quota,
     segments,
     settings,
+    upnext,
     viewing,
     youtube,
     ytdlp,
@@ -395,7 +396,7 @@ def create_app(recover: bool = True) -> FastAPI:
 
     @app.get("/api/videos/shuffle", responses=answer(list[A.Video]))
     def get_shuffle(count: int = Query(24, ge=1, le=200), channel: str | None = None):
-        rows = library.shuffle(count, channel)
+        rows = upnext.suggested(count, channel)
         gone = catalogue.recheck_past(rows)
         shown = [v for v in rows if v["id"] not in gone]
         ahead.want([v["id"] for v in shown[:12]])

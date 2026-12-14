@@ -4303,6 +4303,10 @@
       "title": "Sort Usd",
       "type": "number"
      },
+     "up_next_engine": {
+      "title": "Up Next Engine",
+      "type": "string"
+     },
      "ytdlp": {
       "title": "Ytdlp",
       "type": "string"
@@ -4325,6 +4329,7 @@
      "history_table",
      "sort_model",
      "sort_usd",
+     "up_next_engine",
      "loudness_on",
      "loudness_target",
      "break_on",
