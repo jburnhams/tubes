@@ -102,6 +102,8 @@ def _age_days(published: object, now: datetime.datetime) -> float:
         then = datetime.datetime.fromisoformat(str(published).replace("Z", "+00:00"))
     except ValueError:
         return FRESH_DAYS * 4
+    if then.tzinfo is None:  # a date with no zone is UTC, as iplayer.stamp reads one
+        then = then.replace(tzinfo=datetime.UTC)
     return max((now - then).total_seconds() / 86400.0, 0.0)
 
 

@@ -2389,6 +2389,8 @@ export interface components {
             sort_model: string;
             /** Sort Usd */
             sort_usd: number;
+            /** Up Next Engine */
+            up_next_engine: string;
             /** Ytdlp */
             ytdlp: string;
         };

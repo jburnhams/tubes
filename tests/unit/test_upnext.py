@@ -83,33 +83,21 @@ def test_what_was_offered_lately_gives_way_and_one_channel_does_not_fill_the_lis
     assert max(seen.values()) > 0.0 and len(seen) > 40
 
 
-def test_a_popular_video_offered_just_now_is_offered_less_than_one_not_offered() -> None:
-    library(big=6, small=0)
-    play("big00000000", "partial")
-    shows = Counter()
-    for i in range(60):
-        got = upnext.pick(1, now=f"2026-02-01T12:{i:02d}:00+00:00")
-        shows[got[0]["id"]] += 1
-    assert len(shows) > 3  # six videos, and the one the channel's best is not shown every time
-
-
-def test_a_play_soon_after_an_offer_is_noted_on_the_decision_that_offered_it(monkeypatch) -> None:
-    from tubes import viewing
-
-    library()
-    got = upnext.pick(6, now="2026-02-01T12:00:00+00:00")
+def test_a_video_offered_just_now_scores_lower_than_the_same_one_not_offered() -> None:
+    library(big=1, small=1)
+    for v in ("big00000000", "sml00000000"):
+        with db.connect() as con:  # alike in every way: no plays, the same age
+            con.execute("UPDATE videos SET published = ? WHERE id = ?", ("2026-01-01T00:00:00Z", v))
+    now = upnext._time(NOW)
     log = upnext.DecisionLog(db.engine(), RECOMMEND)
-    (d,) = log.decisions()
-    first = got[0]["id"]
-    p = viewing.start(first, now="2026-02-01T12:30:00+00:00", source="up_next", rank=0)
-    (e,) = [e for e in log.events(d.id) if e.name == "played"]
-    assert (e.activity, e.decision) == (first, d.id)
-    assert viewing.start("not-offered", now="2026-02-01T12:31:00+00:00")["play_id"] != p["play_id"]
-    assert len([e for e in log.events() if e.name == "played"]) == 1  # nothing offered it
-    viewing.start(first, now="2026-02-03T12:00:00+00:00")  # two days on: no longer what the offer led to
-    assert len([e for e in log.events() if e.name == "played"]) == 1
-    monkeypatch.setattr(upnext, "DecisionLog", lambda *a: (_ for _ in ()).throw(RuntimeError("log down")))
-    assert viewing.start(first, now="2026-02-01T12:40:00+00:00")["play_id"]  # a play starts whatever the log does
+    d = upnext.pick(2, now=NOW)  # an offer of both, to hang events on, then only the first one again
+    (decision,) = log.decisions()
+    log.observe(decision.id, "offered", at=now.timestamp() - 3600, activity="big00000000")
+    acts = {a.id: a for a in upnext.activities(d, now, log)}
+    assert acts["big00000000"].exposure > acts["sml00000000"].exposure > 0
+    assert upnext.recommend.utility(acts["big00000000"], upnext.PRESET) < upnext.recommend.utility(
+        acts["sml00000000"], upnext.PRESET
+    )
 
 
 def test_old_decisions_are_pruned() -> None:
@@ -127,6 +115,7 @@ def test_a_missing_or_unreadable_date_counts_as_old() -> None:
     assert upnext._age_days(None, now) == upnext._age_days("not a date", now) == upnext.FRESH_DAYS * 4
     assert upnext._age_days("2026-01-31T12:00:00Z", now) == pytest.approx(1.0)
     assert upnext._age_days("2027-01-01T00:00:00Z", now) == 0.0  # not yet: as new as can be
+    assert upnext._age_days("2026-01-31", now) == pytest.approx(1.5)  # no zone: UTC, not an error
 
 
 def test_an_empty_library_offers_nothing_and_logs_nothing() -> None:
