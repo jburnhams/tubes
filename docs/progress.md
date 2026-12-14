@@ -1,5 +1,13 @@
 # Progress log
 
+## 2026-12-14: Up next is picked by the shared recommender
+
+- Asked for (the owner, 2026-12-14): move the apps onto one shared recommendation engine, so a change to it benefits all of them, and have Tubes not always recommend the same, most popular, videos. Up next was `library.shuffle`, a plain random pick.
+- `src/tubes/upnext.py` (**new**): a video's score is its channel's share of what was watched lately (full, partial and short plays, fading by `half_life_days`), whether it has been watched to the end, and how new it is; the engine draws a list of distinct videos by softmax with a tenth of the draws uniform over channels, discounts what was offered in the last 7 days (fading by half each day) and counts each pick as more shown for the rest of its channel. Each list is one decision in the recommender's log with an `offered` event per video; a `played` event is added when one of them is played within 12 hours (`viewing.start`), keyed by the play; they are pruned after 30 days.
+- `src/tubes/models.py`, `migrations/`: the `recommend_*` tables (decisions, events, snapshots) from `strata_python.recommend.store`. `settings.py`: `up_next_engine` (default on); off, or any failure in the engine (logged), falls back to the random pick. `server/app.py`: `GET /api/videos/shuffle` uses `upnext.suggested`.
+- `pyproject.toml`, `uv.lock`, `AGENTS.md`: strata-python `>=1.0.3,<2` (was 0.7.3): `recommend` with its list mode, `fatigue` and `group_exposure`. Between the two the breaking lines are `stories.Story`'s field order (1.0.0) and others in strata-python's CHANGELOG for modules Tubes does not use; the suite passes unchanged.
+- Tests: `tests/unit/test_upnext.py`. Not done: nothing learns from the log yet (the plays say what was watched, the `offered` events what was shown); the score's three weights are first guesses.
+
 ## 2026-12-10: The time between breaks can change by date
 
 - Asked for: a variable time between breaks. `break_minutes` stays the base; the new setting `break_schedule` is a list of (date, minutes) entries (`YYYY-MM-DD=minutes`, comma-joined, normalised to date order with one a day, a later entry for a day overriding). `src/tubes/breaks.py` works out today's value: in a straight line by day between the entries either side of today, the nearest entry's value before the first and after the last, the base with none. `GET /api/break` sends that as `minutes` (the server's own date), so the Watch page and `break.tsx` did not change.

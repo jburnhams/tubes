@@ -14,6 +14,8 @@
   prefetch_seconds  how much of a video's start to fetch ahead of a play, for the videos Home and Up next show (prefetch.py), so they start
                    at once (default 20; more when a part the player skips covers the start; 0 = no prefetching).
   prefetch_per_day  at most this many prefetches a day, to go easy on YouTube (default 150).
+  up_next_engine   whether Up next is picked by the shared recommender (upnext.py: what was watched, what is new, what was shown lately, one channel
+                   not filling the list) instead of at random (default on).
   ytdlp, ffmpeg    the commands to run (default `yt-dlp` and `ffmpeg` from PATH).
   history_url      a database that keeps a viewing history (an SQLAlchemy URL, such as `postgresql+psycopg:///mydb`; default empty: none).
   history_table    the table or view in it to read, optionally with its schema (`schema.table`), with the columns account, at, video_id,
@@ -126,6 +128,7 @@ SETTINGS = Settings(
         Setting("history_table", default="", normalise=trimmed, env="TUBES_HISTORY_TABLE"),
         Setting("sort_model", default="", normalise=trimmed),
         Setting("sort_usd", default="2", normalise=number_between(0, 1000)),
+        Setting("up_next_engine", default="true", normalise=boolean),
         Setting("loudness_on", default="true", normalise=boolean),
         Setting("loudness_target", default="-16", normalise=number_between(-40, -5)),
         Setting("break_on", default="false", normalise=boolean),

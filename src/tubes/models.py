@@ -56,6 +56,7 @@ carry them, so they sort and compare as text on both engines.
 from sqlalchemy import BigInteger, Float, Index, MetaData, String, Text, false, true
 from sqlalchemy.orm import DeclarativeBase, Mapped, MappedAsDataclass, mapped_column
 from strata_python.db import NAMING_CONVENTION
+from strata_python.recommend.store import recommend_tables
 
 
 class Base(MappedAsDataclass, DeclarativeBase):
@@ -524,3 +525,8 @@ class ApiUsage(Base):
     units: Mapped[int] = mapped_column(server_default="0", default=0)
     failed: Mapped[int] = mapped_column(server_default="0", default=0)
     refused: Mapped[int] = mapped_column(server_default="0", default=0)
+
+
+# The shared recommender's decision log (strata_python.recommend): what Up next offered, with every candidate and its chance, and the
+# `offered` events that make "shown lately" (upnext.py). Its tables sit in Tubes' own database.
+RECOMMEND = recommend_tables(Base.metadata)
