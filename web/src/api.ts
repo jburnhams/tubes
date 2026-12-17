@@ -81,6 +81,15 @@ export interface From {
 /** `GET /api/groups`: a group of videos, with a picture picked anew each time it is asked for. */
 export type VideoGroup = Schema<'VideoGroup'>
 
+/** A curated tag type with its colour slot and how many values it has (`GET /api/tag-types`). */
+export type TagType = Schema<'TagTypeOut'>
+
+/** A tag as a lozenge needs it, on a video (`tags` of `VideoDetail`). */
+export type TagOut = Schema<'TagOut'>
+
+/** One value of a type: how many videos it holds and a random one's picture (`GET /api/tag-types/{type}/values`). */
+export type TagValue = Schema<'TagValueOut'>
+
 /** `POST /api/videos/{id}/play`: the stream status, the play's id (its progress is reported against it) and where it picks up. */
 export type Started = Schema<'Started'>
 
@@ -210,6 +219,8 @@ export const PAGE_SIZE = 24
 /** What a list of videos is filtered by: a channel, words in the title, or neither. */
 export interface VideoFilter {
   channel?: string; group?: string; q?: string
+  /** A curated tag, `type:key` (tagging.py). */
+  tag?: string
   /** Narrowings, each an option of the search page (watch/SearchScreen.tsx); the server ignores an unknown one. */
   source?: string; length?: string; when?: When; sort?: string; kind?: string; language?: string; captions?: boolean; hd?: boolean; watched?: string; saved?: boolean
 }
@@ -229,6 +240,7 @@ export function videosUrl(filter: VideoFilter, after: string | undefined, limit 
   const q = new URLSearchParams()
   if (filter.channel) q.set('channel', filter.channel)
   if (filter.group) q.set('group', filter.group)
+  if (filter.tag) q.set('tag', filter.tag)
   if (filter.q?.trim()) q.set('q', filter.q.trim())
   for (const k of ['source', 'length', 'sort', 'kind', 'language', 'watched'] as const) if (filter[k]) q.set(k, filter[k])
   for (const k of ['captions', 'hd', 'saved'] as const) if (filter[k]) q.set(k, 'true')
@@ -283,6 +295,9 @@ export const paths = {
   restart: (id: string) => `/api/channels/${encodeURIComponent(id)}/restart`,
   groups: '/api/groups',
   group: (id: string) => `/api/groups/${encodeURIComponent(id)}`,
+  tagTypes: '/api/tag-types',
+  tagValues: (type: string) => `/api/tag-types/${encodeURIComponent(type)}/values`,
+  tag: (type: string, key: string) => `/api/tags/${encodeURIComponent(type)}/${encodeURIComponent(key)}`,
   videos: '/api/videos',
   shuffle: '/api/videos/shuffle',
   continueWatching: '/api/videos/continue',
@@ -330,8 +345,11 @@ export const keys = {
   channel: (id: string) => ['channels', id],
   groups: ['groups'],
   group: (id: string) => ['groups', id],
+  tagTypes: ['tags', 'types'],
+  tagValues: (type: string) => ['tags', 'values', type],
+  tag: (type: string, key: string) => ['tags', type, key],
   videos: ['videos'],
-  list: (filter: VideoFilter) => ['videos', 'list', filter.channel ?? '', filter.group ?? '', filter.q?.trim() ?? '', JSON.stringify({ ...filter, q: undefined, channel: undefined, group: undefined })],
+  list: (filter: VideoFilter) => ['videos', 'list', filter.channel ?? '', filter.group ?? '', filter.tag ?? '', filter.q?.trim() ?? '', JSON.stringify({ ...filter, q: undefined, channel: undefined, group: undefined, tag: undefined })],
   shuffle: ['videos', 'shuffle'],
   continueWatching: ['videos', 'continue'],
   plays: (f: PlayFilter) => ['viewing', 'plays', f.outcome ?? '', f.source ?? ''],
@@ -402,6 +420,9 @@ export const api = {
   channel: (id: string) => fetchJson<Channel>(withBase(paths.channel(id))),
   groups: () => fetchJson<VideoGroup[]>(withBase(paths.groups)),
   group: (id: string) => fetchJson<VideoGroup>(withBase(paths.group(id))),
+  tagTypes: () => fetchJson<TagType[]>(withBase(paths.tagTypes)),
+  tagValues: (type: string) => fetchJson<TagValue[]>(withBase(paths.tagValues(type))),
+  tag: (type: string, key: string) => fetchJson<TagValue>(withBase(paths.tag(type, key))),
   videos: (filter: VideoFilter, after: string | undefined, signal?: AbortSignal) => fetchJson<VideoPage>(withBase(videosUrl(filter, after)), { signal }),
   shuffle: (count: number) => fetchJson<Video[]>(withBase(`${paths.shuffle}?count=${count}`)),
   video: (id: string) => fetchJson<VideoDetail>(withBase(paths.video(id))),

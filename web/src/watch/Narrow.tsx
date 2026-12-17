@@ -91,3 +91,11 @@ export function narrowGroups<G extends { name: string; kind: string | null }>(gs
   if (chosen.sort === 'name') out.sort((a, b) => a.name.localeCompare(b.name))
   return out
 }
+
+/** The tag values whose name has every word, ordered by most videos (the server's) or A to Z. */
+export function narrowTagValues<V extends { name: string }>(vs: V[], q: string, chosen: Record<string, string>): V[] {
+  const words = q.split(/\s+/).filter(Boolean)
+  const out = vs.filter(v => words.every(w => same(v.name, w)))
+  if (chosen.sort === 'name') out.sort((a, b) => a.name.localeCompare(b.name))
+  return out
+}

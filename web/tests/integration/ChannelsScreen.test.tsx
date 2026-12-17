@@ -157,6 +157,6 @@ describe('An iPlayer programme', () => {
     await screen.findByRole('list', { name: `Videos from ${workshop.title}` })
     expect(screen.getByRole('group', { name: 'Narrow the videos' })).toBeInTheDocument()
     await user.type(screen.getByRole('searchbox', { name: 'Search these videos' }), 'zzzzqq')
-    expect(await screen.findByText('No videos yet')).toBeInTheDocument()
+    expect(await screen.findByText('No videos match')).toBeInTheDocument()
   })
 })

@@ -26,8 +26,8 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
-import { Button, DataView, describeHttpError, format, HttpError, type Load, type MediaHeading, type MediaNext, type MediaSpanData, type MediaStat, MediaPlayer, type PlayerWarningEvent, type SpanOutcome, useAsyncAction, useLoad, usePlayerWarnings } from 'strata-react'
-import { api, describeError, keys, paths, withBase, type Channel, type Segment, type SegmentKind, type Segments, type Stream, type Video, type VideoDetail } from '../api'
+import { Button, DataView, TagLozenge, describeHttpError, format, HttpError, type Load, type MediaHeading, type MediaNext, type MediaSpanData, type MediaStat, MediaPlayer, type PlayerWarningEvent, type SpanOutcome, useAsyncAction, useLoad, usePlayerWarnings } from 'strata-react'
+import { api, describeError, keys, paths, withBase, type Channel, type Segment, type SegmentKind, type Segments, type Stream, type TagOut, type Video, type VideoDetail } from '../api'
 import { attachStream, startingAt } from '../player'
 import { decodes } from '../decodes'
 import { Avatar, RowsSkeleton, VideoRow, useChannelsById } from './cards'
@@ -38,6 +38,7 @@ import { BreakFrame, useBreak } from './break'
 import { reportMissing, useHidden } from './missing'
 import { spanKindsOf, spansOf } from './skip'
 import { trouble } from './Shown'
+import { tagPath } from './TagsScreen'
 import { BACK_UP, MAX_RECOVERIES, playbackOf, useStallWatch } from './stall'
 
 /** How often the copy's progress is read while it is still arriving. */
@@ -264,6 +265,7 @@ function Stage({ v }: { v: VideoDetail }) {
           {channel && <span className="text-tube-xs text-tube-quiet">{countFor(channel)}</span>}
         </span>
       </Link>
+      <Tags tags={v.tags} />
       <dl className="grid gap-1 rounded-tube bg-tube-chip p-3 text-tube-sm">
         <div className="font-medium"><dt className="sr-only">Views and age</dt><dd>{viewsAndAge(v)}</dd></div>
         <div className="flex gap-2"><dt className="text-tube-quiet">Length</dt><dd className="tabular-nums">{runningTime(v.duration)}</dd></div>
@@ -280,6 +282,18 @@ function Stage({ v }: { v: VideoDetail }) {
       </dl>
       <Description text={v.description} tagline={v.tagline} />
     </div>
+  )
+}
+
+/** The video's curated tags as lozenges coloured by their type, each a link to that tag's page; a type can have several values. Nothing when it has none. */
+export function Tags({ tags }: { tags?: TagOut[] }) {
+  const types = useLoad({ queryKey: keys.tagTypes, queryFn: api.tagTypes })
+  if (!tags?.length) return null
+  const names = new Map(types.status === 'ready' ? types.data.map(t => [t.type, t.name]) : [])
+  return (
+    <ul aria-label="Tags" className="flex flex-wrap gap-2">
+      {tags.map(t => <li key={`${t.type}:${t.key}`}><TagLozenge name={t.name} slot={t.colour} type={names.get(t.type) ?? t.type} to={tagPath(t.type, t.key)} /></li>)}
+    </ul>
   )
 }
 

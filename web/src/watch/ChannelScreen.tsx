@@ -7,12 +7,11 @@
 import { DataView, HttpError, describeHttpError, useLoad } from 'strata-react'
 import { useLocation, useParams } from 'react-router'
 import { api, keys, type Channel, type Video } from '../api'
-import { Avatar, GridSkeleton, More, VideoGrid } from './cards'
+import { Avatar, VideoGrid } from './cards'
 import { countFor } from './format'
 import { FromHere, useArrivedFrom } from './from'
-import { useVideoNarrow } from './Narrow'
-import { Nothing, trouble } from './Shown'
-import { useVideos } from './useVideos'
+import { trouble } from './Shown'
+import { VideoList } from './VideoList'
 
 /** Consecutive runs of episodes in the same series, in list order: [[series, episodes], ...]. */
 export function bySeries(vs: Video[]): [string | null, Video[]][] {
@@ -41,15 +40,11 @@ function Episodes({ c, vs }: { c: Channel; vs: Video[] }) {
 }
 
 function Videos({ c }: { c: Channel }) {
-  const { bar, narrow } = useVideoNarrow({ leave: ['source'] })
-  const list = useVideos({ ...narrow, channel: c.id })
+  const iplayer = c.platform === 'iplayer'
   return (
-    <>
-    {bar}
-    <DataView error={trouble} state={list} skeleton={<GridSkeleton cards={8} />} isEmpty={vs => vs.length === 0} empty={<Nothing title={c.platform === 'iplayer' ? 'No episodes to watch' : 'No videos yet'}>{c.platform === 'iplayer' ? 'iPlayer offers none of its episodes just now. New ones arrive with the next sync.' : 'The library has this channel but none of its videos. They arrive with its next sync.'}</Nothing>}>
-      {vs => <>{c.platform === 'iplayer' ? <Episodes c={c} vs={vs} /> : <VideoGrid videos={vs} label={`Videos from ${c.title}`} showChannel={false} />}<More list={list} skeleton={<GridSkeleton cards={4} />} /></>}
-    </DataView>
-    </>
+    <VideoList scope={{ channel: c.id }} leave={['source']} label={`Videos from ${c.title}`} showChannel={false}
+      empty={{ title: iplayer ? 'No episodes to watch' : 'No videos yet', text: iplayer ? 'iPlayer offers none of its episodes just now. New ones arrive with the next sync.' : 'The library has this channel but none of its videos. They arrive with its next sync.' }}
+      draw={iplayer ? vs => <Episodes c={c} vs={vs} /> : undefined} />
   )
 }
 

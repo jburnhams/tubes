@@ -10,7 +10,7 @@ import { delay, http, HttpResponse } from 'msw'
 import { testcardPlaylist, testcardSegment } from './testcard'
 import { effectiveMinutes, parseSchedule } from '../breakSchedule'
 import { cursorOf, cursorOfRow, paths, type ChannelVisit, type Play, type CacheItem, type Channel, type From, type Progress, type HistorySource, type Pasted, type Settings, type ShownFilters, type StallReport, type Stream, type Suggestion, type SuggestionGroup, type SuggestionSummary, type SyncJob, type Video, type VideoPage, type PlexItem } from '../api'
-import { cacheItems, channelHistory, channels, groupMembers, groups, defaultSettings, defaultShown, kindsFor, sampleSegments, episodes, programme, historyDays, historySources, historyStats, library, libraryNew, longChannel, pasteable, quotaNoKey, quotaSpent, quotaUnused, quotaUsage, relatedStatus, report, streams, suggestionGroups, suggestions, syncJobs, systemStatus, systemTrouble, tile, unfinished, videos, plays, manyPlays, playSummary, playSummaryEmpty, channelVisits, plexFilm, plexGenres, plexRatings, plexStatus, plexTitles } from './fixtures'
+import { cacheItems, channelHistory, channels, groupMembers, groups, defaultSettings, defaultShown, kindsFor, sampleSegments, episodes, programme, historyDays, historySources, historyStats, library, libraryNew, longChannel, pasteable, quotaNoKey, quotaSpent, quotaUnused, quotaUsage, relatedStatus, report, streams, suggestionGroups, suggestions, syncJobs, systemStatus, systemTrouble, tile, unfinished, videos, plays, manyPlays, playSummary, playSummaryEmpty, channelVisits, tagMembers, tagTypes, tagValueOf, tagsOf, plexFilm, plexGenres, plexRatings, plexStatus, plexTitles } from './fixtures'
 
 /** Today in the machine's own calendar, as the server's `dt.date.today()` is. */
 const localDay = () => { const t = new Date(); return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}` }
@@ -171,9 +171,9 @@ export function videoPage(url: string, list: Video[]): VideoPage {
   const words = (p.get('q') ?? '').toLowerCase().split(/\s+/).filter(Boolean)
   const after = p.get('after')
   const limit = Number(p.get('limit') ?? 24)
-  const members = p.get('group') ? groupMembers[Number(p.get('group'))] ?? [] : null     // a group's videos in its own order, best first
+  const members = p.get('group') ? groupMembers[Number(p.get('group'))] ?? [] : p.get('tag') ? tagMembers[p.get('tag')!] ?? [] : null     // a group's videos in its own order, best first
   if (members) {
-    const own = members.map(id => list.find(v => v.id === id)).filter((v): v is Video => !!v)
+    const own = members.map(id => list.find(v => v.id === id)).filter((v): v is Video => !!v).filter(v => words.every(w => v.title.toLowerCase().includes(w)))
     const from = after ? own.findIndex(v => cursorOf(v) === after) + 1 : 0
     return { videos: own.slice(from, from + limit), has_more: own.length > from + limit }
   }
@@ -281,6 +281,12 @@ export const handlers = [
       history: suggestion || library?.id === 'UCworkshop00000000000001' ? channelHistory(title) : { watches: 0, videos: 0, first: null, last: null, sources: [], periods: [], videos_top: [] },
     })
   }),
+  http.get(at(paths.tagTypes), () => HttpResponse.json(tagTypes)),
+  http.get(at('/api/tag-types/:type/values'), ({ params }) => params.type === 'nope' ? refused('There is no tag type “nope”: add it first (tubes tag type add NAME).', 404) : HttpResponse.json(Object.keys(tagMembers).filter(r => r.startsWith(`${String(params.type)}:`)).map(r => tagValueOf(r)).sort((a, b) => b.items - a.items))),
+  http.get(at('/api/tags/:type/:key'), ({ params }) => {
+    const ref = `${String(params.type)}:${String(params.key)}`
+    return tagMembers[ref] ? HttpResponse.json(tagValueOf(ref)) : refused(`There is no tag ${ref}.`, 404)
+  }),
   http.get(at(paths.groups), () => HttpResponse.json(groups)),
   http.get(at('/api/groups/:id'), ({ params }) => {
     const g = groups.find(x => x.id === Number(params.id))
@@ -328,7 +334,7 @@ export const handlers = [
     const found = find(String(params.id))
     const v = found && mock.gone.includes(found.id) ? { ...found, gone: '2026-11-09T12:00:00+00:00' } : found
     const plays = mock.plays.filter(p => p === params.id).length
-    return v ? HttpResponse.json({ ...v, plays, last_played: plays ? '2026-11-09T09:30:00+00:00' : null }) : refused(`There is no video ${params.id} in the library.`, 404)
+    return v ? HttpResponse.json({ ...v, plays, tags: tagsOf(v.id), last_played: plays ? '2026-11-09T09:30:00+00:00' : null }) : refused(`There is no video ${params.id} in the library.`, 404)
   }),
   http.post(at(paths.check), async ({ request }) => {
     const { ids } = (await request.json()) as { ids: string[] }
