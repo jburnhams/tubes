@@ -3,7 +3,7 @@
 // folded. The admin area has its own frame (screens/Layout.tsx) in Strata's look.
 import { Home, Menu, Search, Settings, Tag, Tv } from 'lucide-react'
 import { useState, type FormEvent, type ReactNode } from 'react'
-import { Link, NavLink, Outlet, useNavigate, useSearchParams } from 'react-router'
+import { Link, NavLink, Outlet, useLocation, useNavigate, useSearchParams } from 'react-router'
 import { useLoad } from 'strata-react'
 import { api, keys } from '../api'
 import { useReconcile } from './missing'
@@ -56,19 +56,36 @@ function RailLink({ to, icon, label, wide, end }: { to: string; icon: ReactNode;
   )
 }
 
-/** The tag types under the Tags link, each a link to its values, with a dot in the type's lozenge colour; only while the rail is wide. */
+/** The types worth a place in the rail, in the order of their use; the rest are behind More. */
+const USEFUL = ['franchise', 'activity', 'topic', 'studio', 'genre']
+
+/** The tag types under the Tags link, each a link to its values, with a dot in the type's lozenge colour; only while the rail is wide. The useful
+ * ones come first, in `USEFUL`'s order; the others wait behind More (open when one of them is the page, or when none is useful). */
 function TagTypes() {
   const types = useLoad({ queryKey: keys.tagTypes, queryFn: api.tagTypes })
+  const [more, setMore] = useState(false)
+  const here = useLocation().pathname
   if (types.status !== 'ready' || types.data.length === 0) return null
+  const useful = USEFUL.flatMap(slug => types.data.filter(t => t.type === slug))
+  const rest = types.data.filter(t => !USEFUL.includes(t.type))
+  const open = more || useful.length === 0 || rest.some(t => here === tagPath(t.type) || here.startsWith(`${tagPath(t.type)}/`))
+  const shown = open ? [...useful, ...rest] : useful
   return (
     <ul aria-label="Tag types" className="mb-1 ml-9 grid gap-0.5">
-      {types.data.map(t => (
+      {shown.map(t => (
         <li key={t.type}>
           <NavLink to={tagPath(t.type)} className={({ isActive }) => `flex h-8 items-center gap-3 rounded-tube-sm px-3 text-tube-sm text-tube-ink hover:bg-tube-chip ${isActive ? 'bg-tube-chip font-medium' : ''}`}>
             <span aria-hidden className="size-2.5 shrink-0 rounded-pill" style={{ background: `var(--tag-${t.colour})` }} /><span className="truncate">{t.name}</span>
           </NavLink>
         </li>
       ))}
+      {rest.length > 0 && useful.length > 0 && (
+        <li>
+          <button type="button" aria-expanded={open} onClick={() => setMore(!open)} className="flex h-8 w-full items-center rounded-tube-sm px-3 text-tube-sm text-tube-muted hover:bg-tube-chip">
+            {open ? 'Less' : 'More'}
+          </button>
+        </li>
+      )}
     </ul>
   )
 }

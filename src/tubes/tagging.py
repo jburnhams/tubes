@@ -9,9 +9,12 @@ its picture a random one of them, picked anew on each read. The tables are model
 `item_tags`; `tags` (the source's own genres and keywords, replaced on each sync) is something else and is not touched.
 `tubes tag` is how a person writes them for now."""
 
+import time
+from typing import Any
+
 from strata_python import tags as shared
 
-from tubes import cache, db, library
+from tubes import cache, db, library, tag_images
 from tubes.db import Row
 
 OWNERS = ("video", "channel")
@@ -179,26 +182,53 @@ def ref(text: str) -> tuple[str, str]:
         raise TagError(str(e)) from e
 
 
+_VALUES: dict[tuple[str, str | None], tuple[float, tuple[Any, ...], list[Row]]] = {}
+_VALUES_CEILING = 3600.0
+
+
+def _stamp() -> tuple[Any, ...]:
+    """What changes when the tags or the videos do (a tag-sync, a sync, a scan): the tag and video counts and the latest channel sync."""
+    with db.connect() as con:
+        return (
+            db.one(con.execute("SELECT COUNT(*) AS n FROM item_tags"))["n"],
+            db.one(con.execute("SELECT COUNT(*) AS n FROM videos"))["n"],
+            db.one(con.execute("SELECT MAX(synced) AS m FROM channels"))["m"],
+        )
+
+
 def values(type_slug: str, now: str | None = None, key: str | None = None) -> list[Row]:
+    """`_values`, remembered until the data changes (`_stamp`) or an hour passes (a video may expire or go meanwhile): a big type takes
+    about a second to count, and the random picture only needs to change now and then. A read at a given `now` (tests) is never remembered."""
+    if now is not None:
+        return _values(type_slug, now, key)
+    at, stamp = time.monotonic(), _stamp()
+    hit = _VALUES.get((type_slug, key))
+    if hit and at - hit[0] < _VALUES_CEILING and hit[1] == stamp:
+        return [dict(r) for r in hit[2]]
+    found = _values(type_slug, None, key)
+    _VALUES[(type_slug, key)] = (at, stamp, found)
+    return [dict(r) for r in found]
+
+
+def _values(type_slug: str, now: str | None = None, key: str | None = None) -> list[Row]:
     """The values of a type that have a video to show (or the one `key`), most videos first: `[{type, key, name, colour, items, thumbnail,
-    thumbnail_item}]`. The picture is a random video of the value that has one, picked anew on each read."""
+    thumbnail_item}]`. The picture is the one tag_images keeps for the value (made when first asked for)."""
     ok, args = library.shown(now or cache.stamp())
     only, more = ("AND t.key = ?", [key]) if key is not None else ("", [])
     with db.connect() as con:
         kind = _type(con, type_slug)
         found = db.rows(
             con.execute(
-                f"""SELECT * FROM ( 
-                      SELECT key, name, video_id, thumbnail,
-                             ROW_NUMBER() OVER (PARTITION BY key ORDER BY CASE WHEN thumbnail IS NULL THEN 1 ELSE 0 END, RANDOM()) AS place,
-                             COUNT(*) OVER (PARTITION BY key) AS items
-                      FROM (SELECT DISTINCT t.key, x.name, v.id AS video_id, v.thumbnail
-                            FROM item_tags t JOIN tag_values x ON x.type = t.type AND x.key = t.key
-                            JOIN videos v ON (t.owner = 'video' AND v.id = t.owner_id) OR (t.owner = 'channel' AND v.channel_id = t.owner_id)
-                            LEFT JOIN channels c ON c.id = v.channel_id LEFT JOIN copies k ON k.video_id = v.id
-                            WHERE t.type = ? {only} AND {ok}) held) ranked
-                    WHERE place = 1 ORDER BY items DESC, LOWER(name), key""",  # noqa: S608
-                [type_slug, *more, *args],
+                f"""SELECT key, name, COUNT(*) AS items FROM (
+                      SELECT t.key, x.name, v.id FROM item_tags t JOIN tag_values x ON x.type = t.type AND x.key = t.key
+                      JOIN videos v ON v.id = t.owner_id WHERE t.type = ? AND t.owner = 'video' {only}
+                      UNION
+                      SELECT t.key, x.name, v.id FROM item_tags t JOIN tag_values x ON x.type = t.type AND x.key = t.key
+                      JOIN videos v ON v.channel_id = t.owner_id WHERE t.type = ? AND t.owner = 'channel' {only}) held
+                    WHERE id IN (SELECT v.id FROM videos v LEFT JOIN channels c ON c.id = v.channel_id LEFT JOIN copies k ON k.video_id = v.id
+                                 WHERE {ok})
+                    GROUP BY key, name ORDER BY items DESC, LOWER(name), key""",  # noqa: S608
+                [type_slug, *more, type_slug, *more, *args],
             )
         )
     return [
@@ -208,8 +238,8 @@ def values(type_slug: str, now: str | None = None, key: str | None = None) -> li
             name=r["name"],
             colour=kind["colour"],
             items=r["items"],
-            thumbnail=r["thumbnail"],
-            thumbnail_item=r["video_id"],
+            thumbnail=tag_images.address(type_slug, r["key"]),
+            thumbnail_item=None,
         )
         for r in found
     ]

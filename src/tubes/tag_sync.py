@@ -13,7 +13,7 @@ from typing import TypedDict
 
 from strata_python import tags as shared
 
-from tubes import db, tagging
+from tubes import db, tag_images, tagging
 from tubes.db import Row
 
 MIN_ITEMS = 1  # the least items a value may have
@@ -190,4 +190,6 @@ def sync(min_items: int = MIN_ITEMS, apply: bool = True, max_values: int = MAX_V
                     (owner, owner_id, kind, key, source, owner, owner_id, kind, key),
                 )
     tagging.prune()
+    tag_images.forget()
+    tag_images.warm()
     return result

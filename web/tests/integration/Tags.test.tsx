@@ -43,6 +43,28 @@ describe('Tags', () => {
     expect(router.state.location.pathname).toBe('/tags/theme')
   })
 
+  it('puts the useful tag types first in the rail and the rest behind More, open when one of them is the page', async () => {
+    const types = [
+      { type: 'theme', name: 'Theme', colour: 0, values: 1 }, { type: 'genre', name: 'Genre', colour: 1, values: 1 },
+      { type: 'franchise', name: 'Franchise', colour: 2, values: 1 }, { type: 'cast', name: 'Cast', colour: 3, values: 1 },
+    ]
+    server.use(http.get('*/api/tag-types', () => HttpResponse.json(types)))
+    const { user } = openApp('/')
+    const names = async () => within(screen.getByRole('list', { name: 'Tag types' })).getAllByRole('link').map(l => l.textContent)
+    await waitFor(async () => expect(await names()).toEqual(['Franchise', 'Genre']))
+    const rail = screen.getByRole('list', { name: 'Tag types' })
+    await user.click(within(rail).getByRole('button', { name: 'More' }))
+    expect(await names()).toEqual(['Franchise', 'Genre', 'Theme', 'Cast'])
+    await user.click(within(rail).getByRole('button', { name: 'Less' }))
+    expect(await names()).toEqual(['Franchise', 'Genre'])
+  })
+
+  it('opens More at once when the page is one of the hidden types', async () => {
+    server.use(http.get('*/api/tag-types', () => HttpResponse.json([{ type: 'genre', name: 'Genre', colour: 1, values: 1 }, { type: 'cast', name: 'Cast', colour: 3, values: 1 }])))
+    openApp('/tags/cast')
+    await waitFor(() => expect(within(screen.getAllByRole('list', { name: 'Tag types' })[0]).getAllByRole('link').map(l => l.textContent)).toEqual(['Genre', 'Cast']))
+  })
+
   it('shows a type’s values as a grid of pictures with their counts, searchable and orderable', async () => {
     const { user, router } = openApp('/tags/theme')
     const grid = await screen.findByRole('list', { name: 'Tag values' })
@@ -123,18 +145,6 @@ describe('Tags', () => {
     server.use(http.get('*/api/tags/theme/birds', () => HttpResponse.json({ detail: 'down' }, { status: 503 })))
     openApp('/tags/theme/birds')
     expect(await screen.findByRole('alert')).toBeInTheDocument()
-  })
-
-  it('reports a value’s picture that cannot be loaded, as every list does', async () => {
-    openApp('/tags/theme')
-    const grid = await screen.findByRole('list', { name: 'Tag values' })
-    const img = within(grid).getAllByRole('link')[0].querySelector('img')!
-    fireEvent.load(img)        // a picture that loads is not reported
-    await act(flush)
-    expect(mock.checks).toEqual([])
-    fireEvent.error(img)
-    await act(flush)
-    expect(mock.checks).toEqual([[tagValueOf('theme:woodwork').thumbnail_item]])
   })
 
   it('names a lozenge by its type’s slug while the type list has not come, and draws none for a video whose answer has no tags', async () => {

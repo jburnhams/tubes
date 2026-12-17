@@ -101,6 +101,7 @@ from tubes import (
     quota,
     segments,
     settings,
+    tag_images,
     tagging,
     upnext,
     viewing,
@@ -355,6 +356,13 @@ def create_app(recover: bool = True) -> FastAPI:
             return tagging.values(type_slug)
         except tagging.TagError as e:
             raise HTTPException(404, str(e)) from e
+
+    @app.get("/api/tags/{type_slug}/{key}/image")
+    def get_tag_image(type_slug: str, key: str):
+        f = tag_images.image(type_slug, key)
+        if f is None:
+            raise HTTPException(404, f"There is no picture for {type_slug}:{key}.")
+        return FileResponse(f, media_type="image/jpeg", headers={"Cache-Control": "public, max-age=604800"})
 
     @app.get("/api/tags/{type_slug}/{key}", responses=answer(TagValueOut))
     def get_tag(type_slug: str, key: str):
