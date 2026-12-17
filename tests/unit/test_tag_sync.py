@@ -117,3 +117,20 @@ def test_the_cap_applies_to_each_type_alone():
     fill()
     r = tag_sync.sync(min_items=1, max_values=1)
     assert r["minimums"]["cast"] > r["minimums"]["rating"] - 1 and all(n <= 1 for n in r["types"].values())
+
+
+def test_accessibility_and_children_channel_categories_are_not_genres():
+    fill()
+    with db.connect() as con:
+        for n in range(5):
+            for cat in ("signed", "cbeebies", "audio-described"):
+                con.execute(
+                    "INSERT INTO tags (owner, owner_id, kind, value) VALUES ('channel', ?, 'category', ?)",
+                    (f"bbc-{n}", cat),
+                )
+            con.execute(
+                "INSERT INTO tags (owner, owner_id, kind, value) VALUES ('channel', ?, 'label', 'CBBC')", (f"bbc-{n}",)
+            )
+    tag_sync.sync(min_items=4)
+    assert names("genre") == {"Drama", "Documentaries"}
+    assert {"Signed", "Audio Described"} <= names("topic") and names("network") >= {"CBeebies", "CBBC"}
