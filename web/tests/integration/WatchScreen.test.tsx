@@ -381,8 +381,11 @@ describe('Watch a Plex film', () => {
     const { user } = openApp(`/watch/${id}`)
     const section = await screen.findByRole('region', { name: 'Description' })
     expect(within(section).getByText('Built to last')).toBeInTheDocument()
+    const body = within(section).getByText(long.trim())
+    expect(body).toHaveClass('line-clamp-4')                                              // folded to four lines
     const more = within(section).getByRole('button', { name: 'Show more' })
     await user.click(more)
+    expect(body).not.toHaveClass('line-clamp-4')
     expect(within(section).getByRole('button', { name: 'Show less' })).toHaveAttribute('aria-expanded', 'true')
   })
 

@@ -5,7 +5,7 @@ import { Search } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { FilterBar, chosenFilters, type FilterSelect } from 'strata-react'
-import { SWITCHES, narrowOf, useFields } from './SearchScreen'
+import { SOURCE, SWITCHES, narrowOf, useFields } from './SearchScreen'
 import type { VideoFilter } from '../api'
 
 /** A box for words, kept in the URL as `?q=` a moment after typing stops (so the list is not asked for at every key). */
@@ -60,11 +60,9 @@ export function useRowsNarrow({ fields, label, placeholder }: { fields: FilterSe
   }
 }
 
-const SOURCES = [{ value: 'youtube', label: 'YouTube' }, { value: 'iplayer', label: 'iPlayer' }, { value: 'plex', label: 'Plex' }]
-
 /** The selects of the Channels page: where a channel comes from, and the order. */
 export const CHANNEL_FIELDS: FilterSelect[] = [
-  { param: 'source', label: 'Source', any: 'Any source', options: SOURCES },
+  { param: 'source', label: 'Source', any: 'Any source', options: SOURCE },
   { param: 'sort', label: 'Order', any: 'Library order', options: [{ value: 'name', label: 'Name A to Z' }, { value: 'videos', label: 'Most videos' }, { value: 'latest', label: 'Latest upload' }] },
 ]
 

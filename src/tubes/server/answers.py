@@ -133,11 +133,9 @@ class VideoDetail(Video):
     plays: int
     last_played: str | None
     description: str | None = Field(
-        default=None, description="What the source says it is: YouTube's description, iPlayer's or Plex's synopsis."
+        description="What the source says it is: YouTube's description, iPlayer's or Plex's synopsis."
     )
-    tagline: str | None = Field(
-        default=None, description="A line under the title (Plex's tagline), when the source has one."
-    )
+    tagline: str | None = Field(description="A line under the title (Plex's tagline), when the source has one.")
 
 
 class VideoPage(Answer):

@@ -4758,7 +4758,9 @@
      "series",
      "episode",
      "plays",
-     "last_played"
+     "last_played",
+     "description",
+     "tagline"
     ],
     "title": "VideoDetail",
     "type": "object"

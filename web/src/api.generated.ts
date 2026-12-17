@@ -2463,7 +2463,7 @@ export interface components {
              * Description
              * @description What the source says it is: YouTube's description, iPlayer's or Plex's synopsis.
              */
-            description?: string | null;
+            description: string | null;
             /** Duration */
             duration: number | null;
             /** Episode */
@@ -2497,7 +2497,7 @@ export interface components {
              * Tagline
              * @description A line under the title (Plex's tagline), when the source has one.
              */
-            tagline?: string | null;
+            tagline: string | null;
             /** Thumbnail */
             thumbnail: string | null;
             /** Title */

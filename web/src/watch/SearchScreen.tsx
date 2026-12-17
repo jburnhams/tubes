@@ -14,7 +14,7 @@ export const FILTER_PARAMS = ['channel', 'group', 'sort', 'source', 'length', 'w
 
 const opts = (...pairs: [string, string][]) => pairs.map(([value, label]) => ({ value, label }))
 const SORT = opts(['old', 'Oldest first'], ['views', 'Most viewed'], ['longest', 'Longest'], ['shortest', 'Shortest'])   // newest first is the unsorted default
-const SOURCE = opts(['youtube', 'YouTube'], ['iplayer', 'iPlayer'], ['plex', 'Plex'])
+export const SOURCE = opts(['youtube', 'YouTube'], ['iplayer', 'iPlayer'], ['plex', 'Plex'])
 const LENGTH = opts(['short', 'Under 4 minutes'], ['medium', '4 to 20 minutes'], ['long', 'Over 20 minutes'])
 const WHEN = opts(['day', 'Today'], ['week', 'This week'], ['month', 'This month'], ['year', 'This year'])
 const KIND = opts(['video', 'Videos'], ['episode', 'Episodes'], ['film', 'Films'])

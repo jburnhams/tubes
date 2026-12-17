@@ -169,9 +169,9 @@ def cmd_plex_channels(args: argparse.Namespace) -> int:
         min_genre=args.min_genre,
     )
     if args.apply:
-        genres = {
-            g["title"]: g["key"] for g in plex.choices(sec["key"], "genre")
-        }  # a genre filter by Plex's number: the same as one made by hand
+        # A genre is followed by Plex's number, the same as one made by hand (so it matches an existing one). A studio, director or country goes by
+        # name: a real server takes the name for each (measured: the same count as by key; a studio's key is its url-encoded name, which matches nothing).
+        genres = {g["title"]: g["key"] for g in plex.choices(sec["key"], "genre")}
         for c in channels:
             params = {k: genres.get(v, v) if k == "genre" else v for k, v in c["params"].items()}
             r = catalogue.add_plex_filter(sec["key"], params, c["title"])

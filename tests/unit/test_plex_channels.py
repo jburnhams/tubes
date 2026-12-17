@@ -89,14 +89,17 @@ def test_a_film_in_two_filters_lives_under_the_more_specific_whichever_syncs_las
 
 def test_plex_channels_command_shows_the_plan_and_follows_it(fake_plex, capsys, monkeypatch):
     fake_plex.film(101, "Harbour Lights", genres=("Animation",), rating="gb/U", age=5)
+    fake_plex.film(102, "Other Lights", studio="Other Pictures")
     assert cli.main(["plex-channels", "--min-studio", "1", "--min-genre", "1"]) == 0
     shown = capsys.readouterr().out
     assert "--apply follows them" in shown and "Films: Harbour Studios" in shown and "Films: More" in shown
     assert cli.main(["plex-channels", "--min-studio", "1", "--apply", "--json"]) == 0
-    assert [c["title"] for c in json.loads(capsys.readouterr().out)] == ["Films: Harbour Studios", "Films: More"]
-    assert library.channel("plex-filter-1")["title"] == "Films: Harbour Studios"
+    titles = [c["title"] for c in json.loads(capsys.readouterr().out)]
+    assert titles[:2] == ["Films: Harbour Studios", "Films: Other Pictures"] and titles[-1] == "Films: More"
+    # A studio is followed by its name (which a real server takes, as it does a director's or a country's; only a genre needs Plex's number
+    # to match one followed by hand), so each studio's channel holds its own film and the fake would show a filter it ignored.
     assert [v["id"] for v in library.videos("plex-filter-1")["videos"]] == ["plex-101"]
-    assert library.videos("plex-filter-2")["videos"] == []  # More came second and is the less specific
+    assert [v["id"] for v in library.videos("plex-filter-2")["videos"]] == ["plex-102"]
     monkeypatch.delenv("PLEX_TOKEN")
     with pytest.raises(SystemExit, match="PLEX_URL and PLEX_TOKEN"):
         cli.main(["plex-channels"])
