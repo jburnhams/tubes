@@ -5,7 +5,7 @@
 import { Link } from 'react-router'
 import { DataView, Thumbnail, useLoad } from 'strata-react'
 import { api, keys, type VideoGroup } from '../api'
-import { gridClass } from './cards'
+import { Counted, gridClass } from './cards'
 import { videoCount } from './format'
 import { fallbackThumbnail, isPlaceholder, reportMissing } from './missing'
 import { useRowsNarrow, groupFields, narrowGroups } from './Narrow'
@@ -41,7 +41,7 @@ export function GroupsScreen() {
             {gs.map(g => (
               <li key={g.id}>
                 <Link to={`/groups/${g.id}`} className="grid content-start gap-3">
-                  <GroupPicture g={g} />
+                  <Counted n={g.videos}><GroupPicture g={g} /></Counted>
                   <span className="grid gap-0.5">
                     <span className="text-tube-base font-medium text-tube-ink">{g.name}</span>
                     <span className="text-tube-sm text-tube-quiet">{videoCount(g.videos)}</span>

@@ -64,3 +64,6 @@ export function iplayerText(v: { gone: string | null; expires?: string | null },
   if (v.gone || (v.expires && Date.parse(v.expires) <= now)) return 'No longer offered; a copy saved here still plays'
   return v.expires ? `Until ${new Date(v.expires).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}` : 'Offered'
 }
+
+/** A count short enough for a picture's corner: 7, 1.2K, 12K. */
+export const shortCount = (n: number) => compact.format(n)

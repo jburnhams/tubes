@@ -12,3 +12,10 @@ export function openApp(route = '/', options: Omit<RenderRoutesOptions, 'route'>
 }
 
 export { screen, waitFor, within, act } from '@testing-library/react'
+
+/** What an element says to a reader: its text without the parts drawn for the eye alone (aria-hidden, such as a picture's count badge). */
+export function said(el: Element): string {
+  const copy = el.cloneNode(true) as Element
+  copy.querySelectorAll('[aria-hidden]').forEach(n => n.remove())
+  return copy.textContent ?? ''
+}

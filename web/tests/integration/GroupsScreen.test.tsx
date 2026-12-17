@@ -4,7 +4,7 @@ import { http, HttpResponse } from 'msw'
 import { groupMembers, groups, videos } from '../../src/mocks/fixtures'
 import { groupsEmpty, groupsError, mock, videosNone } from '../../src/mocks/handlers'
 import { flush } from '../../src/watch/missing'
-import { act, openApp, screen, waitFor, within } from '../utils/render'
+import { act, openApp, screen, waitFor, within, said } from '../utils/render'
 import { server } from '../utils/server'
 
 const [sky, workshop, birds] = groups
@@ -14,7 +14,7 @@ describe('Groups', () => {
     const { user, router } = openApp('/groups')
     const list = await screen.findByRole('list', { name: 'Groups' })
     const links = within(list).getAllByRole('link')
-    expect(links.map(l => l.textContent)).toEqual([sky, workshop, birds].map(g => `${g.name}${g.videos} videos`))
+    expect(links.map(said)).toEqual([sky, workshop, birds].map(g => `${g.name}${g.videos} videos`))
     expect(links[0].querySelector('img')).toHaveAttribute('src', sky.thumbnail!)
     expect(links[2].querySelector('img')).toBeNull()
     await user.click(links[1])
@@ -88,11 +88,19 @@ describe('A group', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('(503)')
   })
 
+  it('orders by size, smallest first on request, with the size on each picture', async () => {
+    openApp('/groups?sort=small')
+    const list = await screen.findByRole('list', { name: 'Groups' })
+    const sizes = [sky, workshop, birds].map(g => g.videos).sort((a, b) => a - b)
+    expect(within(list).getAllByRole('link').map(l => Number(said(l).match(/(\d+) videos$/)![1]))).toEqual(sizes)
+    expect(within(list).getAllByRole('link')[0]).toHaveTextContent(new RegExp(`^${sizes[0]}`))
+  })
+
   it('finds groups by the words of their name and orders them A to Z', async () => {
     const { user } = openApp('/groups?sort=name')
     const list = await screen.findByRole('list', { name: 'Groups' })
     const names = [sky, workshop, birds].map(g => g.name).sort((a, b) => a.localeCompare(b))
-    expect(within(list).getAllByRole('link').map(l => l.textContent)).toEqual(names.map(n => [sky, workshop, birds].find(g => g.name === n)!).map(g => `${g.name}${g.videos} videos`))
+    expect(within(list).getAllByRole('link').map(said)).toEqual(names.map(n => [sky, workshop, birds].find(g => g.name === n)!).map(g => `${g.name}${g.videos} videos`))
     await user.type(screen.getByRole('searchbox', { name: 'Narrow the groups' }), 'zzzz')
     expect(await screen.findByText('No groups match')).toBeInTheDocument()
   })

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { fireEvent } from '@testing-library/react'
 import { http, HttpResponse } from 'msw'
 import { tagMembers, tagTypes, tagValueOf, videos } from '../../src/mocks/fixtures'
-import { act, openApp, screen, waitFor, within } from '../utils/render'
+import { act, openApp, screen, waitFor, within, said } from '../utils/render'
 import { mock, server } from '../utils/server'
 import { flush } from '../../src/watch/missing'
 
@@ -46,13 +46,17 @@ describe('Tags', () => {
   it('shows a type’s values as a grid of pictures with their counts, searchable and orderable', async () => {
     const { user, router } = openApp('/tags/theme')
     const grid = await screen.findByRole('list', { name: 'Tag values' })
-    expect(within(grid).getAllByRole('link').map(l => l.textContent)).toEqual(['Birds2 videos', 'Woodwork4 videos'].sort((a, b) => b.localeCompare(a)).sort((a, b) => Number(b.match(/(\d+) videos/)![1]) - Number(a.match(/(\d+) videos/)![1])))
+    expect(within(grid).getAllByRole('link').map(said)).toEqual(['Birds2 videos', 'Woodwork4 videos'].sort((a, b) => b.localeCompare(a)).sort((a, b) => Number(b.match(/(\d+) videos/)![1]) - Number(a.match(/(\d+) videos/)![1])))
     expect(within(grid).getAllByRole('link')[0].querySelector('img')).not.toBeNull()
     await user.type(screen.getByRole('searchbox', { name: 'Narrow the tags' }), 'zzz')
     expect(await screen.findByText('No tags match')).toBeInTheDocument()
     await act(() => router.navigate('/tags/theme?sort=name'))
     const byName = await screen.findByRole('list', { name: 'Tag values' })
-    expect(within(byName).getAllByRole('link').map(l => l.textContent?.replace(/\d+ videos?$/, ''))).toEqual(['Birds', 'Woodwork'])
+    expect(within(byName).getAllByRole('link').map(l => said(l).replace(/\d+ videos?$/, ''))).toEqual(['Birds', 'Woodwork'])
+    await act(() => router.navigate('/tags/theme?sort=small'))
+    const small = await screen.findByRole('list', { name: 'Tag values' })
+    expect(within(small).getAllByRole('link').map(said)).toEqual(['Birds2 videos', 'Woodwork4 videos'])
+    expect(within(small).getAllByRole('link')[0]).toHaveTextContent(/^2Birds/)                // the count is also on the picture
   })
 
   it('goes from a value to its videos in the common list, which searches and filters like Search', async () => {

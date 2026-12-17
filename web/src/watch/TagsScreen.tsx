@@ -6,7 +6,7 @@
 import { Link, useParams } from 'react-router'
 import { DataView, HttpError, Thumbnail, TagLozenge, describeHttpError, useLoad, type FilterSelect } from 'strata-react'
 import { api, keys, type TagValue } from '../api'
-import { gridClass } from './cards'
+import { Counted, gridClass } from './cards'
 import { videoCount } from './format'
 import { fallbackThumbnail, isPlaceholder, reportMissing } from './missing'
 import { narrowTagValues, useRowsNarrow } from './Narrow'
@@ -34,7 +34,7 @@ export function TagsScreen() {
   )
 }
 
-const ORDER: FilterSelect[] = [{ param: 'sort', label: 'Order', any: 'Most videos', options: [{ value: 'name', label: 'Name A to Z' }] }]
+const ORDER: FilterSelect[] = [{ param: 'sort', label: 'Order', any: 'Most videos', options: [{ value: 'small', label: 'Fewest videos' }, { value: 'name', label: 'Name A to Z' }] }]
 
 /** A tag value's picture: one of its videos' thumbnail, or plain grey when none has one. */
 function ValuePicture({ v }: { v: TagValue }) {
@@ -69,7 +69,7 @@ export function TagTypeScreen() {
               {vs.map(v => (
                 <li key={v.key}>
                   <Link to={tagPath(v.type, v.key)} className="grid content-start gap-3">
-                    <ValuePicture v={v} />
+                    <Counted n={v.items}><ValuePicture v={v} /></Counted>
                     <span className="grid gap-0.5">
                       <span className="text-tube-base font-medium text-tube-ink">{v.name}</span>
                       <span className="text-tube-sm text-tube-quiet">{videoCount(v.items)}</span>
