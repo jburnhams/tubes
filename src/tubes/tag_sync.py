@@ -1,9 +1,11 @@
-"""Automatic tags from what Plex and iPlayer already say about each item (`tubes tag-sync`). Nothing here is hand-made: the sync works out the
+"""Automatic tags from what Plex and iPlayer already say about each item, and from the groups of videos (`tubes tag-sync`). Nothing here is hand-made: the sync works out the
 tags every Plex film and show and every iPlayer programme and episode should carry, drops each value too few items share (`min_items` at least, more for a type with many values: `max_values`, so
 a one-film actor or a rare country never becomes a tag and nobody decides per item which values are worth keeping), and replaces the
-tags an earlier sync gave (source `plex` or `iplayer`) with the result, leaving a person's or rule's tags alone.
+tags an earlier sync gave (source `plex`, `iplayer` or `group`) with the result, leaving a person's or rule's tags alone.
 
-Types (curated here, once): Genre, Topic, Studio (Plex), Network (iPlayer), Director, Cast, Country, Decade, Rating. Shows and programmes
+Types (curated here, once): Genre, Topic, Studio (Plex), Network (iPlayer), Director, Cast, Country, Decade, Rating; and from the groups
+(video_groups, groups.py) one type per group kind: Franchise ("show or franchise"), Activity ("activity or format"), Occasion, Topic, any other kind its
+own (GROUP_TYPES), each group a value tagged on its videos with source `group`. Shows and programmes
 are tagged on the channel (their episodes inherit, tagging.py); films and one-off episodes on the video."""
 
 from collections import defaultdict
