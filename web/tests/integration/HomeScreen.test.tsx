@@ -31,6 +31,7 @@ describe('Home', () => {
     await screen.findByRole('list', { name: 'Newest videos' })
     await act(() => new Promise(done => setTimeout(done, 100)))                 // the failed read has come back by now
     expect(screen.queryByRole('list', { name: 'Up next' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Up next' })).not.toBeInTheDocument()
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 
