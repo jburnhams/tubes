@@ -4841,6 +4841,7 @@
       "title": "Tagline"
      },
      "tags": {
+      "default": [],
       "description": "Its curated tags and its channel's (tagging.py), in the menu's order of types.",
       "items": {
        "$ref": "#/components/schemas/TagOut"
