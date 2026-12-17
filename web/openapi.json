@@ -4023,6 +4023,121 @@
     "title": "TagOut",
     "type": "object"
    },
+   "TagStat": {
+    "description": "One tag type's figures (`GET /api/tag-stats`).",
+    "properties": {
+     "colour": {
+      "title": "Colour",
+      "type": "integer"
+     },
+     "items": {
+      "description": "Videos and channels tagged with it, counted once per value they carry.",
+      "title": "Items",
+      "type": "integer"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "single": {
+      "description": "Values only one item has (usually noise).",
+      "title": "Single",
+      "type": "integer"
+     },
+     "sources": {
+      "additionalProperties": {
+       "type": "integer"
+      },
+      "description": "Tags by who gave them: person, plex, iplayer, rule, model.",
+      "title": "Sources",
+      "type": "object"
+     },
+     "top": {
+      "description": "The five biggest values.",
+      "items": {
+       "$ref": "#/components/schemas/TagStatValue"
+      },
+      "title": "Top",
+      "type": "array"
+     },
+     "type": {
+      "title": "Type",
+      "type": "string"
+     },
+     "values": {
+      "description": "How many values the type has.",
+      "title": "Values",
+      "type": "integer"
+     },
+     "videos": {
+      "description": "Videos with a value of it, a channel's tags counted for each of its videos.",
+      "title": "Videos",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "type",
+     "name",
+     "colour",
+     "values",
+     "items",
+     "videos",
+     "single",
+     "sources",
+     "top"
+    ],
+    "title": "TagStat",
+    "type": "object"
+   },
+   "TagStatValue": {
+    "properties": {
+     "items": {
+      "title": "Items",
+      "type": "integer"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     }
+    },
+    "required": [
+     "name",
+     "items"
+    ],
+    "title": "TagStatValue",
+    "type": "object"
+   },
+   "TagStats": {
+    "description": "What the tags amount to, for the admin page.",
+    "properties": {
+     "sources": {
+      "additionalProperties": {
+       "type": "integer"
+      },
+      "title": "Sources",
+      "type": "object"
+     },
+     "types": {
+      "items": {
+       "$ref": "#/components/schemas/TagStat"
+      },
+      "title": "Types",
+      "type": "array"
+     },
+     "videos": {
+      "description": "Every video in the library.",
+      "title": "Videos",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "videos",
+     "sources",
+     "types"
+    ],
+    "title": "TagStats",
+    "type": "object"
+   },
    "TagTypeOut": {
     "description": "`GET /tag-types` rows: a type, its colour slot and how many values it has.",
     "properties": {
@@ -6910,6 +7025,24 @@
      }
     },
     "summary": "Get System"
+   }
+  },
+  "/api/tag-stats": {
+   "get": {
+    "operationId": "get_tag_stats_api_tag_stats_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/TagStats"
+        }
+       }
+      },
+      "description": "OK"
+     }
+    },
+    "summary": "Get Tag Stats"
    }
   },
   "/api/tag-types": {

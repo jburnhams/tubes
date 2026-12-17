@@ -10,7 +10,7 @@ import { delay, http, HttpResponse } from 'msw'
 import { testcardPlaylist, testcardSegment } from './testcard'
 import { effectiveMinutes, parseSchedule } from '../breakSchedule'
 import { cursorOf, cursorOfRow, paths, type ChannelVisit, type Play, type CacheItem, type Channel, type From, type Progress, type HistorySource, type Pasted, type Settings, type ShownFilters, type StallReport, type Stream, type Suggestion, type SuggestionGroup, type SuggestionSummary, type SyncJob, type Video, type VideoPage, type PlexItem } from '../api'
-import { cacheItems, channelHistory, channels, groupMembers, groups, defaultSettings, defaultShown, kindsFor, sampleSegments, episodes, programme, historyDays, historySources, historyStats, library, libraryNew, longChannel, pasteable, quotaNoKey, quotaSpent, quotaUnused, quotaUsage, relatedStatus, report, streams, suggestionGroups, suggestions, syncJobs, systemStatus, systemTrouble, tile, unfinished, videos, plays, manyPlays, playSummary, playSummaryEmpty, channelVisits, tagMembers, tagTypes, tagValueOf, tagsOf, plexFilm, plexGenres, plexRatings, plexStatus, plexTitles } from './fixtures'
+import { cacheItems, channelHistory, channels, groupMembers, groups, defaultSettings, defaultShown, kindsFor, sampleSegments, episodes, programme, historyDays, historySources, historyStats, library, libraryNew, longChannel, pasteable, quotaNoKey, quotaSpent, quotaUnused, quotaUsage, relatedStatus, report, streams, suggestionGroups, suggestions, syncJobs, systemStatus, systemTrouble, tile, unfinished, videos, plays, manyPlays, playSummary, playSummaryEmpty, channelVisits, tagMembers, tagStats, tagStatsEmpty, tagTypes, tagValueOf, tagsOf, plexFilm, plexGenres, plexRatings, plexStatus, plexTitles } from './fixtures'
 
 /** Today in the machine's own calendar, as the server's `dt.date.today()` is. */
 const localDay = () => { const t = new Date(); return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}` }
@@ -224,6 +224,7 @@ export const handlers = [
   }),
   http.get(at(paths.health), () => HttpResponse.json({ ok: true, version: systemStatus.version })),
   http.get(at(paths.quota), () => HttpResponse.json(quotaUsage)),
+  http.get(at(paths.tagStats), () => HttpResponse.json(tagStats)),
   http.get(at(paths.system), () => HttpResponse.json({ ...systemStatus, cache_dir: mock.settings.cache_dir, library: { ...library, synced: mock.synced } })),
   http.get(at(paths.settings), () => HttpResponse.json(mock.settings)),
   http.get(at(paths.shown), () => HttpResponse.json(mock.shown)),
@@ -603,3 +604,6 @@ export const withProgramme = [
   http.get(at(paths.videos), ({ request }) => HttpResponse.json(videoPage(request.url, [...episodes, ...videos]))),
   http.get(at(`/api/videos/${episodes[0].id}`), () => HttpResponse.json({ ...episodes[0], plays: 0, last_played: null })),
 ]
+
+export const tagStatsNone = http.get(at(paths.tagStats), () => HttpResponse.json(tagStatsEmpty))
+export const tagStatsError = http.get(at(paths.tagStats), down)

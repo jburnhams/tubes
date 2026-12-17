@@ -19,6 +19,7 @@ API (JSON):
   GET  /api/quota                         the YouTube Data API quota: today's units used of the limit, what remains, when it resets, today by
                                            purpose, endpoint and hour, and the last 30 days (quota.py; Google has no call that says this)
   GET  /api/channels, GET /api/channels/{id}   channels with their video counts and sync state
+  GET  /api/tag-stats                       what the tags amount to: per type its values, what is tagged, one-item values, sources and biggest values (the admin page)
   GET  /api/tag-types, /api/tag-types/{type}/values, /api/tags/{type}/{key}   curated tags: types, a type's values with a picture each, one value (tagging.py)
   GET  /api/groups, GET /api/groups/{id}   groups of videos with their counts and a picture picked anew each time (groups.py)
   GET  /api/channels/{id}/overview         a channel's library state, watch history (per month, per account, videos watched most) and suggestion
@@ -339,6 +340,10 @@ def create_app(recover: bool = True) -> FastAPI:
     @app.get("/api/groups", responses=answer(list[A.VideoGroup]))
     def get_groups():
         return groups.listing()
+
+    @app.get("/api/tag-stats", responses=answer(A.TagStats))
+    def get_tag_stats():
+        return tagging.stats()
 
     @app.get("/api/tag-types", responses=answer(list[TagTypeOut]))
     def get_tag_types():

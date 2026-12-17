@@ -15,7 +15,7 @@ from tubes import cache, db, library
 from tubes.db import Row
 
 OWNERS = ("video", "channel")
-SOURCES = ("person", "plex", "rule", "model")
+SOURCES = ("person", "plex", "iplayer", "rule", "model")
 
 
 class TagError(Exception):
@@ -49,7 +49,7 @@ def add_type(name: str, colour: int | None = None) -> Row:
         return _type(con, slug)
 
 
-def _aliases(con: db.Connection) -> shared.Aliases:
+def aliases(con: db.Connection) -> shared.Aliases:
     table: dict[str, dict[str, str]] = {}
     for r in db.rows(con.execute("SELECT type, alias, key FROM tag_aliases")):
         table.setdefault(r["type"], {})[r["alias"]] = r["key"]
@@ -102,7 +102,7 @@ def tag(owner: str, owner_id: str, type_slug: str, text: str, source: str = "per
         if table.fetchone() is None:
             raise TagError(f"The library has no {owner} {owner_id}.")
         try:
-            ref = _aliases(con).resolve(type_slug, text)
+            ref = aliases(con).resolve(type_slug, text)
         except shared.BadTag as e:
             raise TagError(str(e)) from e
         con.execute(
@@ -124,7 +124,7 @@ def untag(owner: str, owner_id: str, type_slug: str, text: str) -> bool:
     """Take a value off a video or a channel; True when it was there. The value stays (it may be on others); `prune` clears the unused."""
     with db.connect() as con:
         try:
-            key = _aliases(con).key(type_slug, text)
+            key = aliases(con).key(type_slug, text)
         except shared.BadTag as e:
             raise TagError(str(e)) from e
         return bool(
@@ -241,3 +241,55 @@ def listing() -> list[Row]:
                    JOIN tag_values x ON x.type = t.type AND x.key = t.key ORDER BY t.type, t.key, t.owner, t.owner_id"""
             )
         )
+
+
+def stats() -> Row:
+    """What the tags amount to, for the admin page: `{videos, sources: {source: tags}, types: [{type, name, colour, values, items, videos, single, sources,
+    top}]}`. `items` is what is tagged (videos and channels), `videos` the videos with one (a channel's tags counted for each of its videos), `single` the
+    values only one item has (usually noise), `top` the five biggest values."""
+    with db.connect() as con:
+        total = db.one(con.execute("SELECT COUNT(*) AS n FROM videos"))["n"]
+        sources = {
+            r["source"]: r["n"]
+            for r in db.rows(con.execute("SELECT source, COUNT(*) AS n FROM item_tags GROUP BY source ORDER BY source"))
+        }
+        out: list[Row] = []
+        for t in db.rows(con.execute("SELECT slug, name, colour FROM tag_types ORDER BY rank, slug")):
+            slug = t["slug"]
+            counts = db.rows(
+                con.execute(
+                    """SELECT x.name, COUNT(*) AS items FROM item_tags i JOIN tag_values x ON x.type = i.type AND x.key = i.key
+                       WHERE i.type = ? GROUP BY x.type, x.key, x.name ORDER BY items DESC, x.name""",
+                    (slug,),
+                )
+            )
+            videos = db.one(
+                con.execute(
+                    """SELECT COUNT(DISTINCT v.id) AS n FROM videos v JOIN item_tags i ON i.type = ?
+                       AND ((i.owner = 'video' AND i.owner_id = v.id) OR (i.owner = 'channel' AND i.owner_id = v.channel_id))""",
+                    (slug,),
+                )
+            )["n"]
+            by_source = {
+                r["source"]: r["n"]
+                for r in db.rows(
+                    con.execute(
+                        "SELECT source, COUNT(*) AS n FROM item_tags WHERE type = ? GROUP BY source ORDER BY source",
+                        (slug,),
+                    )
+                )
+            }
+            out.append(
+                dict(
+                    type=slug,
+                    name=t["name"],
+                    colour=t["colour"],
+                    values=len(counts),
+                    items=sum(c["items"] for c in counts),
+                    videos=videos,
+                    single=sum(1 for c in counts if c["items"] == 1),
+                    sources=by_source,
+                    top=[dict(name=c["name"], items=c["items"]) for c in counts[:5]],
+                )
+            )
+    return dict(videos=total, sources=sources, types=out)

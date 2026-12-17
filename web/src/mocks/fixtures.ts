@@ -2,7 +2,7 @@
 // tests, every Storybook story and the visual suite's screenshots, so a screen looks the same in
 // each. Dates are fixed, so screenshots do not change from day to day. Pictures are flat SVG
 // tiles as data URLs, so nothing is fetched from outside.
-import type { SkipMode, PlexChoice, PlexSection, PlexStatus, CacheItem, CacheReport, Channel, ChannelVisit, Outcome, Play, PlaySource, PlaySummary, Segment, SegmentKind, ChannelOverview, HistorySource, HistoryStats, LibraryStatus, QuotaTotals, QuotaUsage, RelatedStatus, Settings, ShownFilters, Stream, Suggestion, SuggestionGroup, SyncJob, SystemStatus, Video, VideoGroup, ContinueVideo, TagOut, TagType, TagValue } from '../api'
+import type { SkipMode, PlexChoice, PlexSection, PlexStatus, CacheItem, CacheReport, Channel, ChannelVisit, Outcome, Play, PlaySource, PlaySummary, Segment, SegmentKind, ChannelOverview, HistorySource, HistoryStats, LibraryStatus, QuotaTotals, QuotaUsage, RelatedStatus, Settings, ShownFilters, Stream, Suggestion, SuggestionGroup, SyncJob, SystemStatus, Video, VideoGroup, ContinueVideo, TagOut, TagType, TagValue, TagStats } from '../api'
 
 export const GB = 1e9
 
@@ -440,3 +440,16 @@ export const plexFilm: Video = {
   id: 'plex-101', platform: 'plex', channel_id: 'plex-films', channel: 'Films', title: 'Harbour Lights', published: '2023-09-21T00:00:00+00:00', duration: 5400,
   thumbnail: tile(20, 'Harbour Lights'), views: null, cache_state: null, cache_bytes: null, gone: null, expires: null, series: null, episode: null,
 }
+
+/** `GET /api/tag-stats`: three types, one with a value only one item has. */
+export const tagStats: TagStats = {
+  videos: 120,
+  sources: { iplayer: 40, plex: 310 },
+  types: [
+    { type: 'genre', name: 'Genre', colour: 0, values: 12, items: 180, videos: 95, single: 0, sources: { iplayer: 30, plex: 150 }, top: [{ name: 'Drama', items: 40 }, { name: 'Comedy', items: 31 }] },
+    { type: 'cast', name: 'Cast', colour: 1, values: 60, items: 120, videos: 70, single: 3, sources: { plex: 120 }, top: [{ name: 'Big Name', items: 9 }] },
+    { type: 'rating', name: 'Rating', colour: 2, values: 0, items: 0, videos: 0, single: 0, sources: {}, top: [] },
+  ],
+}
+
+export const tagStatsEmpty: TagStats = { videos: 120, sources: {}, types: [] }

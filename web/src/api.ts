@@ -90,6 +90,9 @@ export type TagOut = Schema<'TagOut'>
 /** One value of a type: how many videos it holds and a random one's picture (`GET /api/tag-types/{type}/values`). */
 export type TagValue = Schema<'TagValueOut'>
 
+/** `GET /api/tag-stats`: what the tags amount to, per type (the admin page). */
+export type TagStats = Schema<'TagStats'>
+
 /** `POST /api/videos/{id}/play`: the stream status, the play's id (its progress is reported against it) and where it picks up. */
 export type Started = Schema<'Started'>
 
@@ -287,6 +290,7 @@ export const paths = {
   settings: '/api/settings',
   library: '/api/library',
   quota: '/api/quota',
+  tagStats: '/api/tag-stats',
   shown: '/api/library/shown',
   sync: '/api/library/sync',
   channels: '/api/channels',
@@ -341,6 +345,7 @@ export const keys = {
   sync: ['sync'],
   library: ['library'],
   quota: ['quota'],
+  tagStats: ['tag-stats'],
   shown: ['library', 'shown'],
   channel: (id: string) => ['channels', id],
   groups: ['groups'],
@@ -408,6 +413,7 @@ export const api = {
   saveSettings: (s: Partial<Settings>) => callJson<Settings>(withBase(paths.settings), send('PUT', s)),
   library: () => fetchJson<LibraryStatus>(withBase(paths.library)),
   quota: () => fetchJson<QuotaUsage>(withBase(paths.quota)),
+  tagStats: () => fetchJson<TagStats>(withBase(paths.tagStats)),
   shown: () => fetchJson<ShownFilters>(withBase(paths.shown)),
   saveShown: (f: Partial<Omit<ShownFilters, 'filtered' | 'language_counts' | 'known_clips' | 'known_promos'>>) => callJson<ShownFilters>(withBase(paths.shown), send('PUT', f)),
   add: (input: string) => callJson<Added>(withBase(paths.library), send('POST', { input } satisfies In<'AddIn'>)),

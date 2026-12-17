@@ -23,6 +23,7 @@ import { SuggestionsScreen } from './screens/SuggestionsScreen'
 import { HistoryScreen } from './screens/HistoryScreen'
 import { ViewingScreen } from './screens/ViewingScreen'
 import { QuotaScreen } from './screens/QuotaScreen'
+import { TagStatsScreen } from './screens/TagStatsScreen'
 import { SystemScreen } from './screens/SystemScreen'
 import { SettingsScreen } from './screens/SettingsScreen'
 import { PlexScreen } from './screens/PlexScreen'
@@ -40,6 +41,7 @@ export const routes: RouteObject[] = [
       { path: 'history', element: <HistoryScreen /> },
       { path: 'cache', element: <CacheScreen /> },
       { path: 'quota', element: <QuotaScreen /> },
+      { path: 'tags', element: <TagStatsScreen /> },
       { path: 'system', element: <SystemScreen /> },
       { path: 'settings', element: <SettingsScreen /> },
     ],
