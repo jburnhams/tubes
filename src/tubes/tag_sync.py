@@ -28,7 +28,7 @@ class Result(TypedDict):
     values: int
 
 
-CHANNELS = frozenset(
+CHANNELS = {"cbeebies": "CBeebies", "cbbc": "CBBC"}  # iPlayer categories and labels that name a children's channel (a Network, not a genre), as each is written
     {"cbeebies", "cbbc"}
 )  # iPlayer categories and labels that name a children's channel: a Network, not a genre
 ACCESS = frozenset({"signed", "audio-described"})  # categories that say how it is made accessible: a Topic, not a genre
