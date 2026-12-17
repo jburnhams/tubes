@@ -168,3 +168,18 @@ def test_tubes_tag_by_hand(capsys):
         cli.main(["tag", "add", "theme", "x"])
     with pytest.raises(SystemExit, match="no tag type"):
         cli.main(["tag", "add", "nope", "x", "--video", A])
+
+
+def test_values_are_remembered_for_a_while(monkeypatch):
+    seed()
+    tagging.add_type("Theme")
+    tagging.tag("video", A, "theme", "Winter")
+    calls = []
+    real = tagging._values
+    monkeypatch.setattr(tagging, "_values", lambda *a: calls.append(a) or real(*a))
+    first = tagging.values("theme")
+    first.append({})  # a caller's change must not reach the copy kept
+    assert tagging.values("theme") != first and len(calls) == 1
+    monkeypatch.setattr(tagging.time, "monotonic", lambda: 1e12)
+    tagging.values("theme")
+    assert len(calls) == 2

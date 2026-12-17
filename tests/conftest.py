@@ -15,11 +15,13 @@ def database(db_env):
     """Every test gets its own migrated database (strata_python.db's `db_env`: a SQLite copy of a template migrated once, or a throwaway
     Postgres database with `pytest --pg`), through the same TUBES_DATABASE_URL a deployment would set, so subprocesses (the integration
     suite) use it too. Tubes keeps an engine per URL (db.py), so it forgets them around each test."""
-    from tubes import db
+    from tubes import db, tagging
 
     db.reset()
+    tagging._VALUES.clear()
     yield db_env
     db.reset()
+    tagging._VALUES.clear()
 
 
 @pytest.fixture(autouse=True)
