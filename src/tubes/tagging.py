@@ -181,21 +181,31 @@ def ref(text: str) -> tuple[str, str]:
         raise TagError(str(e)) from e
 
 
-_VALUES: dict[tuple[str, str | None], tuple[float, list[Row]]] = {}
-_VALUES_TTL = 300.0
+_VALUES: dict[tuple[str, str | None], tuple[float, tuple, list[Row]]] = {}
+_VALUES_CEILING = 3600.0
+
+
+def _stamp() -> tuple:
+    """What changes when the tags or the videos do (a tag-sync, a sync, a scan): the tag and video counts and the latest channel sync."""
+    with db.connect() as con:
+        return (
+            db.one(con.execute("SELECT COUNT(*) AS n FROM item_tags"))["n"],
+            db.one(con.execute("SELECT COUNT(*) AS n FROM videos"))["n"],
+            db.one(con.execute("SELECT MAX(synced) AS m FROM channels"))["m"],
+        )
 
 
 def values(type_slug: str, now: str | None = None, key: str | None = None) -> list[Row]:
-    """`_values`, remembered for five minutes per type (a big type takes about a second to count; the tags change once a day and the
-    random picture only needs to change now and then). A read at a given `now` (tests) is never remembered."""
+    """`_values`, remembered until the data changes (`_stamp`) or an hour passes (a video may expire or go meanwhile): a big type takes
+    about a second to count, and the random picture only needs to change now and then. A read at a given `now` (tests) is never remembered."""
     if now is not None:
         return _values(type_slug, now, key)
-    at = time.monotonic()
+    at, stamp = time.monotonic(), _stamp()
     hit = _VALUES.get((type_slug, key))
-    if hit and at - hit[0] < _VALUES_TTL:
-        return [dict(r) for r in hit[1]]
+    if hit and at - hit[0] < _VALUES_CEILING and hit[1] == stamp:
+        return [dict(r) for r in hit[2]]
     found = _values(type_slug, None, key)
-    _VALUES[(type_slug, key)] = (at, found)
+    _VALUES[(type_slug, key)] = (at, stamp, found)
     return [dict(r) for r in found]
 
 

@@ -180,6 +180,8 @@ def test_values_are_remembered_for_a_while(monkeypatch):
     first = tagging.values("theme")
     first.append({})  # a caller's change must not reach the copy kept
     assert tagging.values("theme") != first and len(calls) == 1
-    monkeypatch.setattr(tagging.time, "monotonic", lambda: 1e12)
+    tagging.tag("video", B, "theme", "Spring")  # the tags changed: counted again
+    assert len(tagging.values("theme")) == 2 and len(calls) == 2
+    monkeypatch.setattr(tagging.time, "monotonic", lambda: 1e12)  # an hour later: again
     tagging.values("theme")
-    assert len(calls) == 2
+    assert len(calls) == 3
