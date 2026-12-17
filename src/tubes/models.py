@@ -397,6 +397,46 @@ class Tag(Base):
     rank: Mapped[int] = mapped_column(server_default="0", default=0)  # the source's order
 
 
+class TagType(Base):
+    """A curated kind of tag (theme, occasion, franchise...): only a person adds one (tagging.py). Its colour slot is the lozenge's colour."""
+
+    __tablename__ = "tag_types"
+    slug: Mapped[str] = mapped_column(String(32), primary_key=True)
+    name: Mapped[str] = mapped_column(String(64))
+    colour: Mapped[int] = mapped_column(server_default="0", default=0)  # strata_python.tags.COLOURS slots
+    rank: Mapped[int] = mapped_column(server_default="0", default=0)  # the order the menu lists types in
+
+
+class TagValue(Base):
+    """One value of a type, stored once under its folded key; `name` is the first spelling seen."""
+
+    __tablename__ = "tag_values"
+    type: Mapped[str] = mapped_column(String(32), primary_key=True)
+    key: Mapped[str] = mapped_column(String(200), primary_key=True)
+    name: Mapped[str] = mapped_column(String(200))
+
+
+class TagAlias(Base):
+    """What folding cannot join: `alias` (folded) means the value `key` within a type (strata_python.tags.Aliases)."""
+
+    __tablename__ = "tag_aliases"
+    type: Mapped[str] = mapped_column(String(32), primary_key=True)
+    alias: Mapped[str] = mapped_column(String(200), primary_key=True)
+    key: Mapped[str] = mapped_column(String(200))
+
+
+class ItemTag(Base):
+    """A tag on a video or a channel (a channel's tags count for each of its videos). `source` says who gave it: person, plex, rule, model."""
+
+    __tablename__ = "item_tags"
+    __table_args__ = (Index("ix_item_tags_value", "type", "key"),)
+    owner: Mapped[str] = mapped_column(String(8), primary_key=True)  # video or channel
+    owner_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    type: Mapped[str] = mapped_column(String(32), primary_key=True)
+    key: Mapped[str] = mapped_column(String(200), primary_key=True)
+    source: Mapped[str] = mapped_column(String(16), server_default="person", default="person")
+
+
 class Credit(Base):
     __tablename__ = "credits"
     owner: Mapped[str] = mapped_column(String(8), primary_key=True)

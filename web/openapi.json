@@ -3992,6 +3992,132 @@
     "title": "SystemStatus",
     "type": "object"
    },
+   "TagOut": {
+    "description": "A tag on an item, as a lozenge needs it.",
+    "properties": {
+     "colour": {
+      "exclusiveMaximum": 8.0,
+      "minimum": 0.0,
+      "title": "Colour",
+      "type": "integer"
+     },
+     "key": {
+      "title": "Key",
+      "type": "string"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "type": {
+      "title": "Type",
+      "type": "string"
+     }
+    },
+    "required": [
+     "type",
+     "key",
+     "name",
+     "colour"
+    ],
+    "title": "TagOut",
+    "type": "object"
+   },
+   "TagTypeOut": {
+    "description": "`GET /tag-types` rows: a type, its colour slot and how many values it has.",
+    "properties": {
+     "colour": {
+      "description": "Its colour slot; the theme gives the slot a look.",
+      "exclusiveMaximum": 8.0,
+      "minimum": 0.0,
+      "title": "Colour",
+      "type": "integer"
+     },
+     "name": {
+      "description": "What it is called: `Occasion`.",
+      "title": "Name",
+      "type": "string"
+     },
+     "type": {
+      "description": "The type's slug, in URLs: `occasion`.",
+      "title": "Type",
+      "type": "string"
+     },
+     "values": {
+      "description": "How many values the type has.",
+      "title": "Values",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "type",
+     "name",
+     "colour",
+     "values"
+    ],
+    "title": "TagTypeOut",
+    "type": "object"
+   },
+   "TagValueOut": {
+    "description": "One value of a type, as the type's page lists it: how many items have it and an item's picture that stands for it.",
+    "properties": {
+     "colour": {
+      "exclusiveMaximum": 8.0,
+      "minimum": 0.0,
+      "title": "Colour",
+      "type": "integer"
+     },
+     "items": {
+      "title": "Items",
+      "type": "integer"
+     },
+     "key": {
+      "title": "Key",
+      "type": "string"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "thumbnail": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "A picture of one of its items, picked anew on each read.",
+      "title": "Thumbnail"
+     },
+     "thumbnail_item": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "The item whose picture that is.",
+      "title": "Thumbnail Item"
+     },
+     "type": {
+      "title": "Type",
+      "type": "string"
+     }
+    },
+    "required": [
+     "type",
+     "key",
+     "name",
+     "colour",
+     "items"
+    ],
+    "title": "TagValueOut",
+    "type": "object"
+   },
    "TopChannel": {
     "properties": {
      "channel_id": {
@@ -4713,6 +4839,14 @@
       ],
       "description": "A line under the title (Plex's tagline), when the source has one.",
       "title": "Tagline"
+     },
+     "tags": {
+      "description": "Its curated tags and its channel's (tagging.py), in the menu's order of types.",
+      "items": {
+       "$ref": "#/components/schemas/TagOut"
+      },
+      "title": "Tags",
+      "type": "array"
      },
      "thumbnail": {
       "anyOf": [
@@ -6777,6 +6911,119 @@
     "summary": "Get System"
    }
   },
+  "/api/tag-types": {
+   "get": {
+    "operationId": "get_tag_types_api_tag_types_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/TagTypeOut"
+         },
+         "title": "Response 200 Get Tag Types Api Tag Types Get",
+         "type": "array"
+        }
+       }
+      },
+      "description": "OK"
+     }
+    },
+    "summary": "Get Tag Types"
+   }
+  },
+  "/api/tag-types/{type_slug}/values": {
+   "get": {
+    "operationId": "get_tag_values_api_tag_types__type_slug__values_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "type_slug",
+      "required": true,
+      "schema": {
+       "title": "Type Slug",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/TagValueOut"
+         },
+         "title": "Response 200 Get Tag Values Api Tag Types  Type Slug  Values Get",
+         "type": "array"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Get Tag Values"
+   }
+  },
+  "/api/tags/{type_slug}/{key}": {
+   "get": {
+    "operationId": "get_tag_api_tags__type_slug___key__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "type_slug",
+      "required": true,
+      "schema": {
+       "title": "Type Slug",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "key",
+      "required": true,
+      "schema": {
+       "title": "Key",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/TagValueOut"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Get Tag"
+   }
+  },
   "/api/videos": {
    "get": {
     "operationId": "get_videos_api_videos_get",
@@ -7025,6 +7272,25 @@
        "default": false,
        "title": "Saved",
        "type": "boolean"
+      }
+     },
+     {
+      "description": "A curated tag, `type:key` (tagging.py).",
+      "in": "query",
+      "name": "tag",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "maxLength": 240,
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "A curated tag, `type:key` (tagging.py).",
+       "title": "Tag"
       }
      }
     ],

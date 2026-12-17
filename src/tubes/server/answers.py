@@ -15,6 +15,7 @@ from fastapi import Request, Response
 from fastapi.routing import APIRoute
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
 from pydantic.config import JsonDict
+from strata_python.tags import TagOut
 
 from tubes.shape import obj
 
@@ -130,6 +131,10 @@ class ContinueVideo(Video):
 
 
 class VideoDetail(Video):
+    tags: list[TagOut] = Field(
+        default=[],
+        description="Its curated tags and its channel's (tagging.py), in the menu's order of types.",
+    )
     plays: int
     last_played: str | None
     description: str | None = Field(

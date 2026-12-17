@@ -19,6 +19,7 @@ API (JSON):
   GET  /api/quota                         the YouTube Data API quota: today's units used of the limit, what remains, when it resets, today by
                                            purpose, endpoint and hour, and the last 30 days (quota.py; Google has no call that says this)
   GET  /api/channels, GET /api/channels/{id}   channels with their video counts and sync state
+  GET  /api/tag-types, /api/tag-types/{type}/values, /api/tags/{type}/{key}   curated tags: types, a type's values with a picture each, one value (tagging.py)
   GET  /api/groups, GET /api/groups/{id}   groups of videos with their counts and a picture picked anew each time (groups.py)
   GET  /api/channels/{id}/overview         a channel's library state, watch history (per month, per account, videos watched most) and suggestion
   DELETE /api/channels/{id}                remove a channel and its videos
@@ -78,6 +79,7 @@ from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel, Field
 from strata_python import web
+from strata_python.tags import TagTypeOut, TagValueOut
 
 from tubes import (
     __version__,
@@ -98,6 +100,7 @@ from tubes import (
     quota,
     segments,
     settings,
+    tagging,
     upnext,
     viewing,
     youtube,
@@ -337,6 +340,27 @@ def create_app(recover: bool = True) -> FastAPI:
     def get_groups():
         return groups.listing()
 
+    @app.get("/api/tag-types", responses=answer(list[TagTypeOut]))
+    def get_tag_types():
+        return tagging.types()
+
+    @app.get("/api/tag-types/{type_slug}/values", responses=answer(list[TagValueOut]))
+    def get_tag_values(type_slug: str):
+        try:
+            return tagging.values(type_slug)
+        except tagging.TagError as e:
+            raise HTTPException(404, str(e)) from e
+
+    @app.get("/api/tags/{type_slug}/{key}", responses=answer(TagValueOut))
+    def get_tag(type_slug: str, key: str):
+        try:
+            found = tagging.value(type_slug, key)
+        except tagging.TagError as e:
+            raise HTTPException(404, str(e)) from e
+        if found is None:
+            raise HTTPException(404, f"There is no tag {type_slug}:{key}.")
+        return found
+
     @app.get("/api/groups/{group_id}", responses=answer(A.VideoGroup))
     def get_group(group_id: int):
         g = groups.group(group_id)
@@ -361,7 +385,12 @@ def create_app(recover: bool = True) -> FastAPI:
         hd: bool = False,
         watched: Literal["unseen", "seen"] | None = None,
         saved: bool = False,
+        tag: str | None = Query(None, max_length=240, description="A curated tag, `type:key` (tagging.py)."),
     ):
+        try:
+            held = tagging.ref(tag) if tag else None
+        except tagging.TagError as e:
+            raise HTTPException(422, str(e)) from e
         while True:  # a past stream whose recording went is left out at once
             r = library.videos(
                 channel,
@@ -379,6 +408,7 @@ def create_app(recover: bool = True) -> FastAPI:
                 hd=hd,
                 watched=watched,
                 saved=saved,
+                tag=held,
             )
             gone = catalogue.recheck_past(r["videos"])
             if (channel or group is not None) and not q and not after:
@@ -419,7 +449,7 @@ def create_app(recover: bool = True) -> FastAPI:
         v = video_or_404(video_id, meta=True)  # the Watch page: its description and every metadata table too
         if catalogue.recheck_past([v]):
             v = video_or_404(video_id, meta=True)  # it went: the page says so
-        return dict(v, **cache.plays(video_id))
+        return dict(v, **cache.plays(video_id), tags=tagging.for_video(video_id))
 
     @app.post("/api/videos/{video_id}/play", responses=answer(A.Started))
     def post_play(video_id: str, b: FromIn | None = None):
