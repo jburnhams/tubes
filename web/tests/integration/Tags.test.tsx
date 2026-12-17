@@ -59,6 +59,13 @@ describe('Tags', () => {
     expect(within(small).getAllByRole('link')[0]).toHaveTextContent(/^2Birds/)                // the count is also on the picture
   })
 
+  it('sends the old Groups links to the Tags page, where groups are now tags', async () => {
+    const { router } = openApp('/groups/3')
+    await screen.findByRole('heading', { name: 'Tags' })
+    expect(router.state.location.pathname).toBe('/tags')
+    expect(screen.queryByRole('link', { name: 'Groups' })).toBeNull()             // no Groups entry in the rail any more
+  })
+
   it('goes from a value to its videos in the common list, which searches and filters like Search', async () => {
     const { user } = openApp('/tags/theme/birds')
     expect(await screen.findByRole('heading', { level: 1, name: 'Birds' })).toBeInTheDocument()

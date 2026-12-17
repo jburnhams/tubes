@@ -134,3 +134,20 @@ def test_accessibility_and_children_channel_categories_are_not_genres():
     tag_sync.sync(min_items=4)
     assert names("genre") == {"Drama", "Documentaries"}
     assert {"Signed", "Audio Described"} <= names("topic") and names("network") >= {"CBeebies", "CBBC"}
+
+
+def test_groups_become_tags_of_the_type_their_kind_names():
+    fill()
+    with db.connect() as con:
+        con.execute(
+            "INSERT INTO video_groups (id, name, kind) VALUES (1, 'Big Show', 'show or franchise'), (2, 'Odd One', 'something new')"
+        )
+        for gid in (1, 2):
+            for i in range(2):
+                con.execute(
+                    "INSERT INTO video_group_members (group_id, video_id, score) VALUES (?, ?, 1.0)", (gid, f"plex-{i}")
+                )
+    tag_sync.sync(min_items=2)
+    assert names("franchise") == {"Big Show"} and names("something-new") == {"Odd One"}
+    assert any(t["type"] == "something-new" for t in tagging.types()) and tagging.stats()["sources"]["group"] == 4
+    assert {t["name"] for t in tagging.for_video("plex-0")} >= {"Big Show", "Odd One"}
