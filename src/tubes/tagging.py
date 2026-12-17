@@ -13,7 +13,7 @@ import time
 
 from strata_python import tags as shared
 
-from tubes import cache, db, library
+from tubes import cache, db, library, tag_images
 from tubes.db import Row
 
 OWNERS = ("video", "channel")
@@ -211,30 +211,22 @@ def values(type_slug: str, now: str | None = None, key: str | None = None) -> li
 
 def _values(type_slug: str, now: str | None = None, key: str | None = None) -> list[Row]:
     """The values of a type that have a video to show (or the one `key`), most videos first: `[{type, key, name, colour, items, thumbnail,
-    thumbnail_item}]`. The picture is a random video of the value that has one, picked anew on each read."""
+    thumbnail_item}]`. The picture is the one tag_images keeps for the value (made when first asked for)."""
     ok, args = library.shown(now or cache.stamp())
     only, more = ("AND t.key = ?", [key]) if key is not None else ("", [])
     with db.connect() as con:
         kind = _type(con, type_slug)
         found = db.rows(
             con.execute(
-                f"""SELECT * FROM ( 
-                      SELECT key, name, video_id, thumbnail,
-                             ROW_NUMBER() OVER (PARTITION BY key ORDER BY CASE WHEN thumbnail IS NULL THEN 1 ELSE 0 END, RANDOM()) AS place,
-                             COUNT(*) OVER (PARTITION BY key) AS items
-                      FROM (SELECT v.key, v.name, v.id AS video_id, v.thumbnail FROM (
-                              SELECT t.key, x.name, v.id, v.thumbnail, v.channel_id, v.platform, v.gone, v.blocked, v.expires, v.live,
-                                     v.duration, v.regions_allowed, v.regions_blocked, v.language
-                              FROM item_tags t JOIN tag_values x ON x.type = t.type AND x.key = t.key
-                              JOIN videos v ON v.id = t.owner_id WHERE t.type = ? AND t.owner = 'video' {only}
-                              UNION
-                              SELECT t.key, x.name, v.id, v.thumbnail, v.channel_id, v.platform, v.gone, v.blocked, v.expires, v.live,
-                                     v.duration, v.regions_allowed, v.regions_blocked, v.language
-                              FROM item_tags t JOIN tag_values x ON x.type = t.type AND x.key = t.key
-                              JOIN videos v ON v.channel_id = t.owner_id WHERE t.type = ? AND t.owner = 'channel' {only}) v
-                            LEFT JOIN channels c ON c.id = v.channel_id LEFT JOIN copies k ON k.video_id = v.id
-                            WHERE {ok}) held) ranked
-                    WHERE place = 1 ORDER BY items DESC, LOWER(name), key""",  # noqa: S608
+                f"""SELECT key, name, COUNT(*) AS items FROM (
+                      SELECT t.key, x.name, v.id FROM item_tags t JOIN tag_values x ON x.type = t.type AND x.key = t.key
+                      JOIN videos v ON v.id = t.owner_id WHERE t.type = ? AND t.owner = 'video' {only}
+                      UNION
+                      SELECT t.key, x.name, v.id FROM item_tags t JOIN tag_values x ON x.type = t.type AND x.key = t.key
+                      JOIN videos v ON v.channel_id = t.owner_id WHERE t.type = ? AND t.owner = 'channel' {only}) held
+                    WHERE id IN (SELECT v.id FROM videos v LEFT JOIN channels c ON c.id = v.channel_id LEFT JOIN copies k ON k.video_id = v.id
+                                 WHERE {ok})
+                    GROUP BY key, name ORDER BY items DESC, LOWER(name), key""",  # noqa: S608
                 [type_slug, *more, type_slug, *more, *args],
             )
         )
@@ -245,8 +237,8 @@ def _values(type_slug: str, now: str | None = None, key: str | None = None) -> l
             name=r["name"],
             colour=kind["colour"],
             items=r["items"],
-            thumbnail=r["thumbnail"],
-            thumbnail_item=r["video_id"],
+            thumbnail=tag_images.address(type_slug, r["key"]),
+            thumbnail_item=None,
         )
         for r in found
     ]

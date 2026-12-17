@@ -62,8 +62,8 @@ def test_the_videos_of_a_tag_and_its_value_page(monkeypatch):
     vals = tagging.values("theme")
     assert [(v["key"], v["items"]) for v in vals] == [("space", 2), ("winter", 1)]  # the most videos first
     assert (
-        vals[1]["thumbnail"] == f"https://img.test/{C}.jpg"
-        and vals[1]["thumbnail_item"] == C
+        vals[1]["thumbnail"] == "api/tags/theme/winter/image"
+        and vals[1]["thumbnail_item"] is None
         and vals[0]["colour"] == 0
     )
     assert tagging.value("theme", "winter")["name"] == "Winter" and tagging.value("theme", "nope") is None

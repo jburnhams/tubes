@@ -8,7 +8,6 @@ import { DataView, HttpError, Thumbnail, TagLozenge, describeHttpError, useLoad,
 import { api, keys, type TagValue } from '../api'
 import { Counted, gridClass } from './cards'
 import { videoCount } from './format'
-import { fallbackThumbnail, isPlaceholder, reportMissing } from './missing'
 import { narrowTagValues, useRowsNarrow } from './Narrow'
 import { Nothing, trouble } from './Shown'
 import { VideoList } from './VideoList'
@@ -36,12 +35,11 @@ export function TagsScreen() {
 
 const ORDER: FilterSelect[] = [{ param: 'sort', label: 'Order', any: 'Most videos', options: [{ value: 'small', label: 'Fewest videos' }, { value: 'name', label: 'Name A to Z' }] }]
 
-/** A tag value's picture: one of its videos' thumbnail, or plain grey when none has one. */
+/** A tag value's picture: the small one the server keeps for it, or plain grey when it has none. */
 function ValuePicture({ v }: { v: TagValue }) {
-  const src = v.thumbnail ? [v.thumbnail, fallbackThumbnail(v.thumbnail)].filter((s): s is string => !!s) : null
   return (
-    <Thumbnail src={src} alt="" aspect="16/9" eager className="block rounded-tube" fallback={<span className="block size-full bg-tube-chip" />}
-      onLoad={img => !isPlaceholder(img)} onMissing={() => reportMissing(v.thumbnail_item!)} />
+    <Thumbnail src={v.thumbnail ? [v.thumbnail] : null} alt="" aspect="16/9" eager className="block rounded-tube"
+      fallback={<span className="block size-full bg-tube-chip" />} />
   )
 }
 

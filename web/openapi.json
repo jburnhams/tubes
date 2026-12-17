@@ -7158,6 +7158,52 @@
     "summary": "Get Tag"
    }
   },
+  "/api/tags/{type_slug}/{key}/image": {
+   "get": {
+    "operationId": "get_tag_image_api_tags__type_slug___key__image_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "type_slug",
+      "required": true,
+      "schema": {
+       "title": "Type Slug",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "key",
+      "required": true,
+      "schema": {
+       "title": "Key",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Get Tag Image"
+   }
+  },
   "/api/videos": {
    "get": {
     "operationId": "get_videos_api_videos_get",
