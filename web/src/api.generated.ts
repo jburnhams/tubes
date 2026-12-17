@@ -727,6 +727,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/tag-stats": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Tag Stats */
+        get: operations["get_tag_stats_api_tag_stats_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tag-types": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Tag Types */
+        get: operations["get_tag_types_api_tag_types_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tag-types/{type_slug}/values": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Tag Values */
+        get: operations["get_tag_values_api_tag_types__type_slug__values_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tags/{type_slug}/{key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Tag */
+        get: operations["get_tag_api_tags__type_slug___key__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/videos": {
         parameters: {
             query?: never;
@@ -2261,6 +2329,140 @@ export interface components {
             /** Ytdlp */
             ytdlp: string | null;
         };
+        /**
+         * TagOut
+         * @description A tag on an item, as a lozenge needs it.
+         */
+        TagOut: {
+            /** Colour */
+            colour: number;
+            /** Key */
+            key: string;
+            /** Name */
+            name: string;
+            /** Type */
+            type: string;
+        };
+        /**
+         * TagStat
+         * @description One tag type's figures (`GET /api/tag-stats`).
+         */
+        TagStat: {
+            /** Colour */
+            colour: number;
+            /**
+             * Items
+             * @description Videos and channels tagged with it, counted once per value they carry.
+             */
+            items: number;
+            /** Name */
+            name: string;
+            /**
+             * Single
+             * @description Values only one item has (usually noise).
+             */
+            single: number;
+            /**
+             * Sources
+             * @description Tags by who gave them: person, plex, iplayer, rule, model.
+             */
+            sources: {
+                [key: string]: number;
+            };
+            /**
+             * Top
+             * @description The five biggest values.
+             */
+            top: components["schemas"]["TagStatValue"][];
+            /** Type */
+            type: string;
+            /**
+             * Values
+             * @description How many values the type has.
+             */
+            values: number;
+            /**
+             * Videos
+             * @description Videos with a value of it, a channel's tags counted for each of its videos.
+             */
+            videos: number;
+        };
+        /** TagStatValue */
+        TagStatValue: {
+            /** Items */
+            items: number;
+            /** Name */
+            name: string;
+        };
+        /**
+         * TagStats
+         * @description What the tags amount to, for the admin page.
+         */
+        TagStats: {
+            /** Sources */
+            sources: {
+                [key: string]: number;
+            };
+            /** Types */
+            types: components["schemas"]["TagStat"][];
+            /**
+             * Videos
+             * @description Every video in the library.
+             */
+            videos: number;
+        };
+        /**
+         * TagTypeOut
+         * @description `GET /tag-types` rows: a type, its colour slot and how many values it has.
+         */
+        TagTypeOut: {
+            /**
+             * Colour
+             * @description Its colour slot; the theme gives the slot a look.
+             */
+            colour: number;
+            /**
+             * Name
+             * @description What it is called: `Occasion`.
+             */
+            name: string;
+            /**
+             * Type
+             * @description The type's slug, in URLs: `occasion`.
+             */
+            type: string;
+            /**
+             * Values
+             * @description How many values the type has.
+             */
+            values: number;
+        };
+        /**
+         * TagValueOut
+         * @description One value of a type, as the type's page lists it: how many items have it and an item's picture that stands for it.
+         */
+        TagValueOut: {
+            /** Colour */
+            colour: number;
+            /** Items */
+            items: number;
+            /** Key */
+            key: string;
+            /** Name */
+            name: string;
+            /**
+             * Thumbnail
+             * @description A picture of one of its items, picked anew on each read.
+             */
+            thumbnail?: string | null;
+            /**
+             * Thumbnail Item
+             * @description The item whose picture that is.
+             */
+            thumbnail_item?: string | null;
+            /** Type */
+            type: string;
+        };
         /** TopChannel */
         TopChannel: {
             /** Channel Id */
@@ -2498,6 +2700,12 @@ export interface components {
              * @description A line under the title (Plex's tagline), when the source has one.
              */
             tagline: string | null;
+            /**
+             * Tags
+             * @description Its curated tags and its channel's (tagging.py), in the menu's order of types.
+             * @default []
+             */
+            tags: components["schemas"]["TagOut"][];
             /** Thumbnail */
             thumbnail: string | null;
             /** Title */
@@ -3906,6 +4114,109 @@ export interface operations {
             };
         };
     };
+    get_tag_stats_api_tag_stats_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TagStats"];
+                };
+            };
+        };
+    };
+    get_tag_types_api_tag_types_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TagTypeOut"][];
+                };
+            };
+        };
+    };
+    get_tag_values_api_tag_types__type_slug__values_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                type_slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TagValueOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_tag_api_tags__type_slug___key__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                type_slug: string;
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TagValueOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_videos_api_videos_get: {
         parameters: {
             query?: {
@@ -3924,6 +4235,8 @@ export interface operations {
                 hd?: boolean;
                 watched?: ("unseen" | "seen") | null;
                 saved?: boolean;
+                /** @description A curated tag, `type:key` (tagging.py). */
+                tag?: string | null;
             };
             header?: never;
             path?: never;

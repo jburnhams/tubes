@@ -1,11 +1,14 @@
 // The watching side's frame, as the old Tubes app laid it out: a fixed top bar (menu button, the
 // mark, a search box in the middle), a left rail (Home, Channels, Groups, then Admin) and the page. The menu button folds the rail to icons; on a phone it starts
 // folded. The admin area has its own frame (screens/Layout.tsx) in Strata's look.
-import { Home, Layers, Menu, Search, Settings, Tv } from 'lucide-react'
+import { Home, Layers, Menu, Search, Settings, Tag, Tv } from 'lucide-react'
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { Link, NavLink, Outlet, useNavigate, useSearchParams } from 'react-router'
+import { useLoad } from 'strata-react'
+import { api, keys } from '../api'
 import { useReconcile } from './missing'
 import { FILTER_PARAMS } from './SearchScreen'
+import { tagPath } from './TagsScreen'
 
 export function Mark() {
   return (
@@ -53,6 +56,23 @@ function RailLink({ to, icon, label, wide, end }: { to: string; icon: ReactNode;
   )
 }
 
+/** The tag types under the Tags link, each a link to its values, with a dot in the type's lozenge colour; only while the rail is wide. */
+function TagTypes() {
+  const types = useLoad({ queryKey: keys.tagTypes, queryFn: api.tagTypes })
+  if (types.status !== 'ready' || types.data.length === 0) return null
+  return (
+    <ul aria-label="Tag types" className="mb-1 ml-9 grid gap-0.5">
+      {types.data.map(t => (
+        <li key={t.type}>
+          <NavLink to={tagPath(t.type)} className={({ isActive }) => `flex h-8 items-center gap-3 rounded-tube-sm px-3 text-tube-sm text-tube-ink hover:bg-tube-chip ${isActive ? 'bg-tube-chip font-medium' : ''}`}>
+            <span aria-hidden className="size-2.5 shrink-0 rounded-pill" style={{ background: `var(--tag-${t.colour})` }} /><span className="truncate">{t.name}</span>
+          </NavLink>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
 function Rail({ wide }: { wide: boolean }) {
   const icon = 'size-6 shrink-0'
   return (
@@ -60,6 +80,8 @@ function Rail({ wide }: { wide: boolean }) {
       <RailLink to="/" end icon={<Home className={icon} strokeWidth={1.75} />} label="Home" wide={wide} />
       <RailLink to="/channels" icon={<Tv className={icon} strokeWidth={1.75} />} label="Channels" wide={wide} />
       <RailLink to="/groups" icon={<Layers className={icon} strokeWidth={1.75} />} label="Groups" wide={wide} />
+      <RailLink to="/tags" icon={<Tag className={icon} strokeWidth={1.75} />} label="Tags" wide={wide} />
+      {wide && <TagTypes />}
       <div className={wide ? 'mt-3 border-t border-tube-line pt-3' : ''}>
         <RailLink to="/admin" icon={<Settings className={icon} strokeWidth={1.75} />} label="Admin" wide={wide} />
       </div>

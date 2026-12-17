@@ -63,7 +63,7 @@ export function useRowsNarrow({ fields, label, placeholder }: { fields: FilterSe
 /** The selects of the Channels page: where a channel comes from, and the order. */
 export const CHANNEL_FIELDS: FilterSelect[] = [
   { param: 'source', label: 'Source', any: 'Any source', options: SOURCE },
-  { param: 'sort', label: 'Order', any: 'Library order', options: [{ value: 'name', label: 'Name A to Z' }, { value: 'videos', label: 'Most videos' }, { value: 'latest', label: 'Latest upload' }] },
+  { param: 'sort', label: 'Order', any: 'Library order', options: [{ value: 'name', label: 'Name A to Z' }, { value: 'videos', label: 'Most videos' }, { value: 'fewest', label: 'Fewest videos' }, { value: 'latest', label: 'Latest upload' }] },
 ]
 
 const same = (a: string | null | undefined, q: string) => (a ?? '').toLowerCase().includes(q)
@@ -74,6 +74,7 @@ export function narrowChannels<C extends { title: string; handle: string | null;
   const out = cs.filter(c => (!chosen.source || c.platform === chosen.source) && words.every(w => same(c.title, w) || same(c.handle, w)))
   if (chosen.sort === 'name') out.sort((a, b) => a.title.localeCompare(b.title))
   else if (chosen.sort === 'videos') out.sort((a, b) => b.videos - a.videos)
+  else if (chosen.sort === 'fewest') out.sort((a, b) => a.videos - b.videos)
   else if (chosen.sort === 'latest') out.sort((a, b) => (b.latest ?? '').localeCompare(a.latest ?? ''))
   return out
 }
@@ -81,13 +82,23 @@ export function narrowChannels<C extends { title: string; handle: string | null;
 /** The selects of the Groups page: what a group is of (where any say), and the order. */
 export const groupFields = (kinds: string[]): FilterSelect[] => [
   ...(kinds.length ? [{ param: 'kind', label: 'Kind', any: 'Any kind', options: kinds.map(k => ({ value: k, label: k })) }] : []),
-  { param: 'sort', label: 'Order', any: 'Largest first', options: [{ value: 'name', label: 'Name A to Z' }] },
+  { param: 'sort', label: 'Order', any: 'Largest first', options: [{ value: 'small', label: 'Smallest first' }, { value: 'name', label: 'Name A to Z' }] },
 ]
 
 /** The groups whose name has every word, of the kind asked for, in the order chosen (the server's, largest first, unless A to Z). */
-export function narrowGroups<G extends { name: string; kind: string | null }>(gs: G[], q: string, chosen: Record<string, string>): G[] {
+export function narrowGroups<G extends { name: string; kind: string | null; videos: number }>(gs: G[], q: string, chosen: Record<string, string>): G[] {
   const words = q.split(/\s+/).filter(Boolean)
   const out = gs.filter(g => (!chosen.kind || g.kind === chosen.kind) && words.every(w => same(g.name, w)))
   if (chosen.sort === 'name') out.sort((a, b) => a.name.localeCompare(b.name))
+  else if (chosen.sort === 'small') out.sort((a, b) => a.videos - b.videos)
+  return out
+}
+
+/** The tag values whose name has every word, ordered by most videos (the server's), fewest or A to Z. */
+export function narrowTagValues<V extends { name: string; items: number }>(vs: V[], q: string, chosen: Record<string, string>): V[] {
+  const words = q.split(/\s+/).filter(Boolean)
+  const out = vs.filter(v => words.every(w => same(v.name, w)))
+  if (chosen.sort === 'name') out.sort((a, b) => a.name.localeCompare(b.name))
+  else if (chosen.sort === 'small') out.sort((a, b) => a.items - b.items)
   return out
 }

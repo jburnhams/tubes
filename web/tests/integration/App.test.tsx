@@ -6,7 +6,7 @@ describe('the watching frame', () => {
     const { user, router } = openApp('/')
     const rail = screen.getByRole('navigation', { name: 'Main' })
     expect(within(rail).getByRole('link', { name: 'Home' })).toHaveAttribute('aria-current', 'page')
-    expect(within(rail).getAllByRole('link').map(l => l.textContent)).toEqual(['Home', 'Channels', 'Groups', 'Admin'])
+    await waitFor(() => expect(within(rail).getAllByRole('link').map(l => l.textContent)).toEqual(['Home', 'Channels', 'Groups', 'Tags', 'Theme', 'Occasion', 'Admin']))   // the tag types arrive under Tags
 
     await user.click(within(rail).getByRole('link', { name: 'Channels' }))
     expect(await screen.findByRole('heading', { level: 1, name: 'Channels' })).toBeInTheDocument()

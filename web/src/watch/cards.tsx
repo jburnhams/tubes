@@ -10,7 +10,7 @@ import type { ReactNode } from 'react'
 import { Link } from 'react-router'
 import { LoadMore, Thumbnail, useLoad, type InfiniteLoad } from 'strata-react'
 import { api, keys, type Channel, type Video } from '../api'
-import { runningTime, viewsAndAge } from './format'
+import { runningTime, shortCount, viewsAndAge } from './format'
 import { fallbackThumbnail, isPlaceholder, reportMissing, useHidden } from './missing'
 import { fromState, useHere } from './from'
 import { Pill } from './Shown'
@@ -19,6 +19,16 @@ import { Pill } from './Shown'
 export function useChannelsById(): Map<string, Channel> {
   const load = useLoad({ queryKey: keys.channels, queryFn: api.channels })
   return new Map(load.status === 'ready' ? load.data.map(c => [c.id, c]) : [])
+}
+
+/** A picture with its size in the bottom right corner (the text beside it says the same in words, so the badge is only for the eye). */
+export function Counted({ n, children, className = '', round = false }: { n: number; children: React.ReactNode; className?: string; round?: boolean }) {
+  return (
+    <span className={`relative block ${className}`}>
+      {children}
+      <span aria-hidden className={`absolute ${round ? 'bottom-[8%] right-[8%]' : 'bottom-2 right-2'} rounded-tube-sm bg-tube-badge px-1 text-tube-xs font-medium text-tube-on-screen tabular-nums`}>{shortCount(n)}</span>
+    </span>
+  )
 }
 
 /** A channel's round picture, or its first letter on grey when it has none (or it cannot be loaded): Strata's `Thumbnail`, square and round,

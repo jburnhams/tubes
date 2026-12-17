@@ -13,6 +13,7 @@ import { ChannelsScreen } from './watch/ChannelsScreen'
 import { ChannelScreen } from './watch/ChannelScreen'
 import { GroupsScreen } from './watch/GroupsScreen'
 import { GroupScreen } from './watch/GroupScreen'
+import { TagScreen, TagTypeScreen, TagsScreen } from './watch/TagsScreen'
 import { WatchScreen } from './watch/WatchScreen'
 import { NotFoundScreen } from './watch/NotFoundScreen'
 import { Layout } from './screens/Layout'
@@ -22,6 +23,7 @@ import { SuggestionsScreen } from './screens/SuggestionsScreen'
 import { HistoryScreen } from './screens/HistoryScreen'
 import { ViewingScreen } from './screens/ViewingScreen'
 import { QuotaScreen } from './screens/QuotaScreen'
+import { TagStatsScreen } from './screens/TagStatsScreen'
 import { SystemScreen } from './screens/SystemScreen'
 import { SettingsScreen } from './screens/SettingsScreen'
 import { PlexScreen } from './screens/PlexScreen'
@@ -39,6 +41,7 @@ export const routes: RouteObject[] = [
       { path: 'history', element: <HistoryScreen /> },
       { path: 'cache', element: <CacheScreen /> },
       { path: 'quota', element: <QuotaScreen /> },
+      { path: 'tags', element: <TagStatsScreen /> },
       { path: 'system', element: <SystemScreen /> },
       { path: 'settings', element: <SettingsScreen /> },
     ],
@@ -52,6 +55,9 @@ export const routes: RouteObject[] = [
       { path: 'channels/:id', element: <ChannelScreen /> },
       { path: 'groups', element: <GroupsScreen /> },
       { path: 'groups/:id', element: <GroupScreen /> },
+      { path: 'tags', element: <TagsScreen /> },
+      { path: 'tags/:type', element: <TagTypeScreen /> },
+      { path: 'tags/:type/:key', element: <TagScreen /> },
       { path: 'watch/:id', element: <WatchScreen /> },
       { path: '*', element: <NotFoundScreen /> },
     ],

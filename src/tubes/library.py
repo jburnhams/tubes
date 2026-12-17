@@ -253,6 +253,10 @@ SORTS: dict[
     "longest": ("COALESCE({}.duration, -1)", "DESC"),
     "shortest": ("COALESCE({}.duration, 1e12)", "ASC"),
 }
+TAGGED = (
+    "(v.id IN (SELECT owner_id FROM item_tags WHERE owner = 'video' AND type = ? AND key = ?) "
+    "OR v.channel_id IN (SELECT owner_id FROM item_tags WHERE owner = 'channel' AND type = ? AND key = ?))"
+)  # the videos a tag holds, tagged themselves or through their channel (tagging.py)
 SOURCES = ("youtube", "iplayer", "plex")
 KINDS = ("video", "episode", "film")
 
@@ -274,6 +278,7 @@ def videos(
     hd: bool = False,
     watched: str | None = None,
     saved: bool = False,
+    tag: tuple[str, str] | None = None,
 ) -> Row:
     """One page of videos, newest first: `{videos, has_more}`. `search` matches words in the title, in any order; `after` is a cursor (the
     last video's `published|id`, whatever the sort: a sort other than new reads the key from the video). A channel's videos (`channel_id`) are
@@ -284,7 +289,8 @@ def videos(
     The search page narrows by `source` (SOURCES), `length` (LENGTHS; a video of unknown length is in none), `since` (an ISO time: uploaded at or
     after it), `kind` (KINDS), `language` (a base code, `en`: `en-GB` counts, as in the Admin filter; a video without one takes its channel's),
     `captions` (the uploader added them), `hd` (720 lines or more), `watched` (`unseen`: never played to the end; `seen`: played to the end) and
-    `saved` (a copy is kept here, ready to play at once); and orders by `sort` (SORTS)."""
+    `saved` (a copy is kept here, ready to play at once), `tag` (a curated tag, `(type, key)`: the videos tagged, or whose channel is; tagging.py);
+    and orders by `sort` (SORTS)."""
     ok, args = whole_channel(now) if channel_id else shown(now)
     where = [ok]
     if channel_id:
@@ -322,6 +328,9 @@ def videos(
         where.append(done if watched == "seen" else f"NOT {done}")
     if saved:
         where.append("k.state = 'ready'")
+    if tag:
+        where.append(TAGGED)
+        args += [*tag, *tag]
     for word in (search or "").split():
         where.append("LOWER(v.title) LIKE LOWER(?) ESCAPE '\\'")
         args.append("%" + word.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%")

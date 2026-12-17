@@ -29,6 +29,8 @@ from tubes import (
     related,
     settings,
     sorter,
+    tag_sync,
+    tagging,
     viewing,
     youtube,
     ytdlp,
@@ -184,6 +186,52 @@ def cmd_plex_channels(args: argparse.Namespace) -> int:
         + "\n"
         + "\n".join(f"  {c['title']:44} {json.dumps(c['params'])}" for c in channels),
     )
+
+
+def cmd_tag_sync(args: argparse.Namespace) -> int:
+    """Rebuild the automatic tags from Plex's and iPlayer's metadata (tag_sync.py); `--dry-run` only counts."""
+    r = tag_sync.sync(args.min_items, apply=not args.dry_run, max_values=args.max_values)
+    lines = [f"  {t:12} {n} value(s), each on {r['minimums'][t]}+ item(s)" for t, n in sorted(r["types"].items())]
+    lines.append(f"  {r['values']} value(s), {r['tags']} tag(s); {r['dropped']} rarer value(s) left out")
+    return out(args, r, "\n".join(lines) + ("\n  (dry run: nothing changed)" if args.dry_run else ""))
+
+
+def cmd_tag(args: argparse.Namespace) -> int:
+    """Curated tags by hand (tagging.py): `type add`, `add`, `remove`, `alias`, `prune` and `list`."""
+    try:
+        if args.what == "type":
+            t = tagging.add_type(args.name, args.colour)
+            return out(args, t, f"  {t['slug']:24} colour {t['colour']}  {t['name']}")
+        if args.what in ("add", "remove"):
+            owner, owner_id = ("channel", args.channel) if args.channel else ("video", args.video)
+            if not owner_id:
+                sys.exit("Say what to tag: --video ID or --channel ID.")
+            if args.what == "add":
+                r = tagging.tag(owner, owner_id, args.type, args.value)
+                return out(
+                    args,
+                    dict(type=r.type, key=r.key, name=r.name),
+                    f"  {owner} {owner_id}: {r.type}:{r.key} ({r.name})",
+                )
+            gone = tagging.untag(owner, owner_id, args.type, args.value)
+            return out(args, dict(removed=gone), "  removed" if gone else "  it was not there")
+        if args.what == "alias":
+            tagging.alias(args.type, args.text, args.means)
+            return out(args, dict(ok=True), f"  {args.type}: {args.text} now means {args.means}")
+        if args.what == "prune":
+            n = tagging.prune()
+            return out(args, dict(removed=n), f"  {n} unused value(s) removed")
+        rows = tagging.listing() if args.all else tagging.types()
+        text = (
+            "\n".join(f"  {r['owner']:8} {r['owner_id']:26} {r['type']}:{r['key']} ({r['source']})" for r in rows)
+            if args.all
+            else "\n".join(
+                f"  {r['type']:24} colour {r['colour']}  {r['values']:>4} value(s)  {r['name']}" for r in rows
+            )
+        )
+        return out(args, rows, text or "  (no tag types yet: tubes tag type add NAME)")
+    except tagging.TagError as e:
+        sys.exit(str(e))
 
 
 def cmd_channels(args: argparse.Namespace) -> int:
@@ -558,6 +606,52 @@ def main(argv: list[str] | None = None) -> int:
     )
     n.add_argument("--json", action="store_true")
     n.set_defaults(fn=cmd_loudness)
+    tg = sub.add_parser(
+        "tag", help="curated tags: types, values and what they are on (list, type add, add, remove, alias, prune)"
+    )
+    tg.add_argument("--json", action="store_true")
+    tw = tg.add_subparsers(dest="what")
+    tl = tw.add_parser("list", help="the tag types, or with --all every tag on every item")
+    tl.add_argument("--all", action="store_true")
+    tl.add_argument("--json", action="store_true")
+    tt = tw.add_parser("type", help="add a type (or change its colour)")
+    tt.add_argument("name")
+    tt.add_argument("--colour", type=int, default=None, help="colour slot 0-7 (default: the next one)")
+    tt.add_argument("--json", action="store_true")
+    for verb in ("add", "remove"):
+        ta = tw.add_parser(verb, help=f"{verb} a tag on a video or a channel")
+        ta.add_argument("type")
+        ta.add_argument("value")
+        ta.add_argument("--video", default=None)
+        ta.add_argument("--channel", default=None)
+        ta.add_argument("--json", action="store_true")
+    tr = tw.add_parser("alias", help="make one text mean another value of a type (xmas -> christmas)")
+    tr.add_argument("type")
+    tr.add_argument("text")
+    tr.add_argument("means")
+    tr.add_argument("--json", action="store_true")
+    tp = tw.add_parser("prune", help="remove the values nothing is tagged with")
+    tp.add_argument("--json", action="store_true")
+    tg.set_defaults(fn=cmd_tag, what=None, all=False)
+    ts = sub.add_parser(
+        "tag-sync",
+        help="rebuild the automatic tags (genre, studio, director, cast, ...) from Plex and iPlayer, dropping values few items share",
+    )
+    ts.add_argument(
+        "--min-items",
+        type=int,
+        default=tag_sync.MIN_ITEMS,
+        help="a value needs at least this many items (default %(default)s)",
+    )
+    ts.add_argument(
+        "--max-values",
+        type=int,
+        default=tag_sync.MAX_VALUES,
+        help="a type keeps about this many values: its minimum rises to fit (default %(default)s)",
+    )
+    ts.add_argument("--dry-run", action="store_true")
+    ts.add_argument("--json", action="store_true")
+    ts.set_defaults(fn=cmd_tag_sync)
     pc = sub.add_parser(
         "plex-channels",
         help="channels for a Plex film library: a studio, director, country or genre each, the rest in Films: More (shows the plan; --apply follows it)",

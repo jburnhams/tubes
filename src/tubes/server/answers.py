@@ -15,6 +15,7 @@ from fastapi import Request, Response
 from fastapi.routing import APIRoute
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
 from pydantic.config import JsonDict
+from strata_python.tags import TagOut
 
 from tubes.shape import obj
 
@@ -130,6 +131,10 @@ class ContinueVideo(Video):
 
 
 class VideoDetail(Video):
+    tags: list[TagOut] = Field(
+        default=[],
+        description="Its curated tags and its channel's (tagging.py), in the menu's order of types.",
+    )
     plays: int
     last_played: str | None
     description: str | None = Field(
@@ -487,6 +492,33 @@ class QuotaUsage(Answer):
     refused: str | None
     today: QuotaToday
     days: list[QuotaDay]
+
+
+class TagStatValue(Answer):
+    name: str
+    items: int
+
+
+class TagStat(Answer):
+    """One tag type's figures (`GET /api/tag-stats`)."""
+
+    type: str
+    name: str
+    colour: int
+    values: int = Field(description="How many values the type has.")
+    items: int = Field(description="Videos and channels tagged with it, counted once per value they carry.")
+    videos: int = Field(description="Videos with a value of it, a channel's tags counted for each of its videos.")
+    single: int = Field(description="Values only one item has (usually noise).")
+    sources: dict[str, int] = Field(description="Tags by who gave them: person, plex, iplayer, rule, model.")
+    top: list[TagStatValue] = Field(description="The five biggest values.")
+
+
+class TagStats(Answer):
+    """What the tags amount to, for the admin page."""
+
+    videos: int = Field(description="Every video in the library.")
+    sources: dict[str, int]
+    types: list[TagStat]
 
 
 # --- suggestions and history -----------------------------------------------------------------------------------------------------

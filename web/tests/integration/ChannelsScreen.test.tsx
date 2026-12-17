@@ -13,8 +13,9 @@ describe('Channels', () => {
   it('shows every channel with its picture and count, each a link to its page', async () => {
     const { user, router } = openApp('/channels')
     const list = await screen.findByRole('list', { name: 'Channels' })
-    expect(within(list).getAllByRole('link').map(l => l.querySelector('span:not([aria-hidden]) > span')?.textContent)).toEqual(['Kitchen Science', 'Night Sky', 'Rivers and Coasts', 'Workshop Notes'])
+    expect(within(list).getAllByRole('link').map(l => l.querySelector('.text-tube-base')?.textContent)).toEqual(['Kitchen Science', 'Night Sky', 'Rivers and Coasts', 'Workshop Notes'])
     expect(within(list).getAllByText('6 videos')).toHaveLength(4)
+    expect(within(list).getAllByText('6', { selector: '[aria-hidden]' })).toHaveLength(4)          // each picture carries its count
     await user.click(within(list).getByRole('link', { name: /Workshop Notes/ }))
     expect(router.state.location.pathname).toBe(`/channels/${workshop.id}`)
   })
@@ -146,7 +147,7 @@ describe('An iPlayer programme', () => {
 
   it('orders by name and narrows by source', async () => {
     const { router } = openApp('/channels?sort=name')
-    const names = async () => within(await screen.findByRole('list', { name: 'Channels' })).getAllByRole('link').map(l => l.querySelector('span:not([aria-hidden]) > span')?.textContent)
+    const names = async () => within(await screen.findByRole('list', { name: 'Channels' })).getAllByRole('link').map(l => l.querySelector('.text-tube-base')?.textContent)
     expect(await names()).toEqual(['Kitchen Science', 'Night Sky', 'Rivers and Coasts', 'Workshop Notes'])
     await act(() => router.navigate('/channels?source=plex'))
     expect(await screen.findByText('No channels match')).toBeInTheDocument()
@@ -157,6 +158,6 @@ describe('An iPlayer programme', () => {
     await screen.findByRole('list', { name: `Videos from ${workshop.title}` })
     expect(screen.getByRole('group', { name: 'Narrow the videos' })).toBeInTheDocument()
     await user.type(screen.getByRole('searchbox', { name: 'Search these videos' }), 'zzzzqq')
-    expect(await screen.findByText('No videos yet')).toBeInTheDocument()
+    expect(await screen.findByText('No videos match')).toBeInTheDocument()
   })
 })

@@ -4,23 +4,15 @@
 import { useParams } from 'react-router'
 import { DataView, HttpError, describeHttpError, useLoad } from 'strata-react'
 import { api, keys, type VideoGroup } from '../api'
-import { GridSkeleton, More, VideoGrid } from './cards'
 import { videoCount } from './format'
 import { FromHere } from './from'
-import { useVideoNarrow } from './Narrow'
-import { Nothing, trouble } from './Shown'
-import { useVideos } from './useVideos'
+import { trouble } from './Shown'
+import { VideoList } from './VideoList'
 
 function Videos({ g }: { g: VideoGroup }) {
-  const { bar, narrow } = useVideoNarrow({ leave: [] })
-  const list = useVideos({ ...narrow, group: String(g.id) })
   return (
-    <>
-    {bar}
-    <DataView error={trouble} state={list} skeleton={<GridSkeleton cards={8} />} isEmpty={vs => vs.length === 0} empty={<Nothing title="Nothing to watch here just now">Every video in this group is hidden: gone, not offered here, or left out by the settings.</Nothing>}>
-      {vs => <><VideoGrid videos={vs} label={`Videos in ${g.name}`} /><More list={list} skeleton={<GridSkeleton cards={4} />} /></>}
-    </DataView>
-    </>
+    <VideoList scope={{ group: String(g.id) }} label={`Videos in ${g.name}`}
+      empty={{ title: 'Nothing to watch here just now', text: 'Every video in this group is hidden: gone, not offered here, or left out by the settings.' }} />
   )
 }
 

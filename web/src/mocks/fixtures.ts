@@ -2,7 +2,7 @@
 // tests, every Storybook story and the visual suite's screenshots, so a screen looks the same in
 // each. Dates are fixed, so screenshots do not change from day to day. Pictures are flat SVG
 // tiles as data URLs, so nothing is fetched from outside.
-import type { SkipMode, PlexChoice, PlexSection, PlexStatus, CacheItem, CacheReport, Channel, ChannelVisit, Outcome, Play, PlaySource, PlaySummary, Segment, SegmentKind, ChannelOverview, HistorySource, HistoryStats, LibraryStatus, QuotaTotals, QuotaUsage, RelatedStatus, Settings, ShownFilters, Stream, Suggestion, SuggestionGroup, SyncJob, SystemStatus, Video, VideoGroup, ContinueVideo } from '../api'
+import type { SkipMode, PlexChoice, PlexSection, PlexStatus, CacheItem, CacheReport, Channel, ChannelVisit, Outcome, Play, PlaySource, PlaySummary, Segment, SegmentKind, ChannelOverview, HistorySource, HistoryStats, LibraryStatus, QuotaTotals, QuotaUsage, RelatedStatus, Settings, ShownFilters, Stream, Suggestion, SuggestionGroup, SyncJob, SystemStatus, Video, VideoGroup, ContinueVideo, TagOut, TagType, TagValue, TagStats } from '../api'
 
 export const GB = 1e9
 
@@ -114,6 +114,22 @@ const groupOf = (id: number, name: string, kind: string, pictured = true): Video
   return { id, name, kind, videos: groupMembers[id].length, thumbnail: pictured ? best.thumbnail : null, thumbnail_video: pictured ? best.id : null }
 }
 export const groups: VideoGroup[] = [groupOf(3, 'Sky and sea', 'topic'), groupOf(1, 'Workshop basics', 'show or franchise'), groupOf(2, 'Birds and bread', 'mixed', false)]
+
+/** Curated tags: two types (a colour slot each), their values and the videos each holds. A video can be in several, of one type or of two. */
+export const tagTypes: TagType[] = [{ type: 'theme', name: 'Theme', colour: 0, values: 2 }, { type: 'occasion', name: 'Occasion', colour: 1, values: 1 }]
+export const tagMembers: Record<string, string[]> = {
+  'theme:birds': videos.filter(v => /bird|bread/i.test(v.title)).map(v => v.id),
+  'theme:woodwork': videos.filter(v => v.id.startsWith('wo')).map(v => v.id).slice(0, 4),
+  'occasion:spring': videos.filter(v => /bird|star/i.test(v.title)).map(v => v.id),
+}
+const tagName: Record<string, string> = { 'theme:birds': 'Birds', 'theme:woodwork': 'Woodwork', 'occasion:spring': 'Spring' }
+export const tagValueOf = (ref: string, pictured = true): TagValue => {
+  const [type, key] = ref.split(':')
+  const pick = videos.find(v => v.id === tagMembers[ref][0])!
+  return { type, key, name: tagName[ref], colour: tagTypes.find(t => t.type === type)!.colour, items: tagMembers[ref].length, thumbnail: pictured ? pick.thumbnail : null, thumbnail_item: pictured ? pick.id : null }
+}
+/** A video's tags as its page lists them: its own, in the order of the types. */
+export const tagsOf = (id: string): TagOut[] => Object.keys(tagMembers).filter(r => tagMembers[r].includes(id)).map(r => { const v = tagValueOf(r); return { type: v.type, key: v.key, name: v.name, colour: v.colour } })
 
 /** A long channel, for paging: 60 videos, so its list needs three pages of 24. */
 export const longChannel: Video[] = Array.from({ length: 60 }, (_, i) => ({
@@ -424,3 +440,16 @@ export const plexFilm: Video = {
   id: 'plex-101', platform: 'plex', channel_id: 'plex-films', channel: 'Films', title: 'Harbour Lights', published: '2023-09-21T00:00:00+00:00', duration: 5400,
   thumbnail: tile(20, 'Harbour Lights'), views: null, cache_state: null, cache_bytes: null, gone: null, expires: null, series: null, episode: null,
 }
+
+/** `GET /api/tag-stats`: three types, one with a value only one item has. */
+export const tagStats: TagStats = {
+  videos: 120,
+  sources: { iplayer: 40, plex: 310 },
+  types: [
+    { type: 'genre', name: 'Genre', colour: 0, values: 12, items: 180, videos: 95, single: 0, sources: { iplayer: 30, plex: 150 }, top: [{ name: 'Drama', items: 40 }, { name: 'Comedy', items: 31 }] },
+    { type: 'cast', name: 'Cast', colour: 1, values: 60, items: 120, videos: 70, single: 3, sources: { plex: 120 }, top: [{ name: 'Big Name', items: 9 }] },
+    { type: 'rating', name: 'Rating', colour: 2, values: 0, items: 0, videos: 0, single: 0, sources: {}, top: [] },
+  ],
+}
+
+export const tagStatsEmpty: TagStats = { videos: 120, sources: {}, types: [] }

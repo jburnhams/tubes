@@ -4,7 +4,7 @@
 import { Link } from 'react-router'
 import { DataView, useLoad } from 'strata-react'
 import { api, keys } from '../api'
-import { Avatar } from './cards'
+import { Avatar, Counted } from './cards'
 import { countFor } from './format'
 import { fromState } from './from'
 import { CHANNEL_FIELDS, useRowsNarrow, narrowChannels } from './Narrow'
@@ -32,7 +32,7 @@ export function ChannelsScreen() {
             {cs.map((c, i) => (
               <li key={c.id}>
                 <Link to={`/channels/${encodeURIComponent(c.id)}`} state={fromState({ source: 'channels' }, i)} className="grid justify-items-center gap-3 text-center">
-                  <Avatar channel={c} size="aspect-square w-3/4 text-tube-xl" />
+                  <Counted n={c.videos} round className="w-3/4"><Avatar channel={c} size="aspect-square w-full text-tube-xl" /></Counted>
                   <span className="grid gap-0.5">
                     <span className="text-tube-base font-medium">{c.title}</span>
                     <span className="text-tube-xs text-tube-quiet">{countFor(c)}</span>
