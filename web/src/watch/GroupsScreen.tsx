@@ -8,6 +8,7 @@ import { api, keys, type VideoGroup } from '../api'
 import { gridClass } from './cards'
 import { videoCount } from './format'
 import { fallbackThumbnail, isPlaceholder, reportMissing } from './missing'
+import { useRowsNarrow, groupFields, narrowGroups } from './Narrow'
 import { Nothing, trouble } from './Shown'
 
 /** A group's picture: its video's thumbnail, or plain grey when none of its best videos has one. */
@@ -21,16 +22,21 @@ export function GroupPicture({ g, className = '' }: { g: VideoGroup; className?:
 
 export function GroupsScreen() {
   const load = useLoad({ queryKey: keys.groups, queryFn: api.groups, staleTime: Infinity, gcTime: 0 })
+  const kinds = load.status === 'ready' ? [...new Set(load.data.map(g => g.kind).filter((k): k is string => !!k))].sort() : []
+  const { q, chosen, bar } = useRowsNarrow({ fields: groupFields(kinds), label: 'Narrow the groups', placeholder: 'Search groups' })
   return (
     <>
       <h1 className="mb-6 text-tube-lg font-bold">Groups</h1>
+      {bar}
       <DataView error={trouble}
         state={load}
         isEmpty={gs => gs.length === 0}
         skeleton={<div aria-hidden className={gridClass}>{Array.from({ length: 12 }, (_, i) => <div key={i} className="grid gap-3 motion-safe:animate-pulse"><div className="aspect-video rounded-tube bg-tube-chip" /><div className="grid gap-2"><div className="h-4 w-1/2 rounded-tube-sm bg-tube-chip" /><div className="h-3 w-1/4 rounded-tube-sm bg-tube-chip" /></div></div>)}</div>}
         empty={<Nothing title="No groups yet">Videos that belong together, whichever channel they are from, appear here once groups are loaded on the server.</Nothing>}
       >
-        {gs => (
+        {all => {
+          const gs = narrowGroups(all, q, chosen)
+          return gs.length === 0 ? <Nothing title="No groups match">Try fewer words, or loosen the filters.</Nothing> : (
           <ul aria-label="Groups" className={gridClass}>
             {gs.map(g => (
               <li key={g.id}>
@@ -44,7 +50,7 @@ export function GroupsScreen() {
               </li>
             ))}
           </ul>
-        )}
+        )}}
       </DataView>
     </>
   )

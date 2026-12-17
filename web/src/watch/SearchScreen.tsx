@@ -24,14 +24,15 @@ const SWITCHES: FilterSwitch[] = [{ param: 'captions', label: 'Captions only' },
 /** A language's name in the viewer's own language, from its base code (`fr` → "French"). */
 export const languageName = (code: string) => { try { return new Intl.DisplayNames(undefined, { type: 'language' }).of(code)! } catch { return code } }   // `of` answers a string for any well-formed code
 
-function useFields(): FilterSelect[] {
+/** The selects of the search page; a channel's or group's own page leaves out the one it is already narrowed by (and a channel's the source). */
+export function useFields(leave: string[] = []): FilterSelect[] {
   const channels = useLoad({ queryKey: keys.channels, queryFn: api.channels })
   const groups = useLoad({ queryKey: keys.groups, queryFn: api.groups })
   const shown = useLoad({ queryKey: keys.shown, queryFn: api.shown })
   const channelChoices = channels.status === 'ready' ? channels.data.filter(c => c.videos > 0).map(c => ({ value: c.id, label: c.title })) : []
   const groupChoices = groups.status === 'ready' ? groups.data.map(g => ({ value: String(g.id), label: g.name })) : []
   const languages = shown.status === 'ready' ? shown.data.language_counts.filter(l => l.code).map(l => ({ value: l.code!, label: languageName(l.code!) })) : []
-  return [
+  const all: FilterSelect[] = [
     { param: 'channel', label: 'Channel', any: 'Any channel', options: channelChoices },
     { param: 'group', label: 'Group', any: 'Any group', options: groupChoices },
     { param: 'sort', label: 'Order', any: 'Newest first', options: SORT },
@@ -42,6 +43,14 @@ function useFields(): FilterSelect[] {
     { param: 'language', label: 'Language', any: 'Any language', options: languages, more: true },
     { param: 'watched', label: 'Watched', any: 'Watched or not', options: WATCHED, more: true },
   ]
+  return all.filter(f => !leave.includes(f.param))
+}
+
+export { SWITCHES }
+
+/** The narrowings the URL holds, as a video filter (the search page's, and a channel's or group's page's). */
+export function narrowOf(c: Record<string, string>): VideoFilter {
+  return { channel: c.channel, group: c.group, sort: c.sort, source: c.source, length: c.length, when: c.when as When | undefined, kind: c.kind, language: c.language, watched: c.watched, captions: !!c.captions, hd: !!c.hd, saved: !!c.saved }
 }
 
 function Results({ q, narrow }: { q: string; narrow: VideoFilter }) {
@@ -65,7 +74,7 @@ export function SearchScreen() {
   const fields = useFields()
   const c = chosenFilters(params, fields, SWITCHES)
   // A choice the lists have not loaded yet is held back, so the first read is not for a channel it cannot name: an unknown one is dropped by `chosenFilters`.
-  const narrow: VideoFilter = { channel: c.channel, group: c.group, sort: c.sort, source: c.source, length: c.length, when: c.when as When | undefined, kind: c.kind, language: c.language, watched: c.watched, captions: !!c.captions, hd: !!c.hd, saved: !!c.saved }
+  const narrow = narrowOf(c)
   return (
     <div className="mx-auto max-w-5xl">
       <h1 className="sr-only">{q ? `Search: ${q}` : 'Search'}</h1>

@@ -10,6 +10,7 @@ import { api, keys, type Channel, type Video } from '../api'
 import { Avatar, GridSkeleton, More, VideoGrid } from './cards'
 import { countFor } from './format'
 import { FromHere, useArrivedFrom } from './from'
+import { useVideoNarrow } from './Narrow'
 import { Nothing, trouble } from './Shown'
 import { useVideos } from './useVideos'
 
@@ -40,11 +41,15 @@ function Episodes({ c, vs }: { c: Channel; vs: Video[] }) {
 }
 
 function Videos({ c }: { c: Channel }) {
-  const list = useVideos({ channel: c.id })
+  const { bar, narrow } = useVideoNarrow({ leave: ['source'] })
+  const list = useVideos({ ...narrow, channel: c.id })
   return (
+    <>
+    {bar}
     <DataView error={trouble} state={list} skeleton={<GridSkeleton cards={8} />} isEmpty={vs => vs.length === 0} empty={<Nothing title={c.platform === 'iplayer' ? 'No episodes to watch' : 'No videos yet'}>{c.platform === 'iplayer' ? 'iPlayer offers none of its episodes just now. New ones arrive with the next sync.' : 'The library has this channel but none of its videos. They arrive with its next sync.'}</Nothing>}>
       {vs => <>{c.platform === 'iplayer' ? <Episodes c={c} vs={vs} /> : <VideoGrid videos={vs} label={`Videos from ${c.title}`} showChannel={false} />}<More list={list} skeleton={<GridSkeleton cards={4} />} /></>}
     </DataView>
+    </>
   )
 }
 
