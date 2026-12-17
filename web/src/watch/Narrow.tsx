@@ -1,5 +1,5 @@
 // What a list page gives for finding a video or a channel: a words box held in the URL (?q=), and the same filters and order the
-// search page has. A channel's or group's page narrows its videos on the server (as Search does); the Channels and Groups pages
+// search page has. A channel's or tag's page narrows its videos on the server (as Search does); the Channels page and a tag type's
 // hold every row already, so they narrow and order them here.
 import { Search } from 'lucide-react'
 import { useEffect, useState } from 'react'
@@ -76,21 +76,6 @@ export function narrowChannels<C extends { title: string; handle: string | null;
   else if (chosen.sort === 'videos') out.sort((a, b) => b.videos - a.videos)
   else if (chosen.sort === 'fewest') out.sort((a, b) => a.videos - b.videos)
   else if (chosen.sort === 'latest') out.sort((a, b) => (b.latest ?? '').localeCompare(a.latest ?? ''))
-  return out
-}
-
-/** The selects of the Groups page: what a group is of (where any say), and the order. */
-export const groupFields = (kinds: string[]): FilterSelect[] => [
-  ...(kinds.length ? [{ param: 'kind', label: 'Kind', any: 'Any kind', options: kinds.map(k => ({ value: k, label: k })) }] : []),
-  { param: 'sort', label: 'Order', any: 'Largest first', options: [{ value: 'small', label: 'Smallest first' }, { value: 'name', label: 'Name A to Z' }] },
-]
-
-/** The groups whose name has every word, of the kind asked for, in the order chosen (the server's, largest first, unless A to Z). */
-export function narrowGroups<G extends { name: string; kind: string | null; videos: number }>(gs: G[], q: string, chosen: Record<string, string>): G[] {
-  const words = q.split(/\s+/).filter(Boolean)
-  const out = gs.filter(g => (!chosen.kind || g.kind === chosen.kind) && words.every(w => same(g.name, w)))
-  if (chosen.sort === 'name') out.sort((a, b) => a.name.localeCompare(b.name))
-  else if (chosen.sort === 'small') out.sort((a, b) => a.videos - b.videos)
   return out
 }
 

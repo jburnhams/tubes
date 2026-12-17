@@ -1,7 +1,7 @@
 // The watching side's frame, as the old Tubes app laid it out: a fixed top bar (menu button, the
-// mark, a search box in the middle), a left rail (Home, Channels, Groups, then Admin) and the page. The menu button folds the rail to icons; on a phone it starts
+// mark, a search box in the middle), a left rail (Home, Channels, Tags with its types beneath, then Admin) and the page. The menu button folds the rail to icons; on a phone it starts
 // folded. The admin area has its own frame (screens/Layout.tsx) in Strata's look.
-import { Home, Layers, Menu, Search, Settings, Tag, Tv } from 'lucide-react'
+import { Home, Menu, Search, Settings, Tag, Tv } from 'lucide-react'
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { Link, NavLink, Outlet, useNavigate, useSearchParams } from 'react-router'
 import { useLoad } from 'strata-react'
@@ -79,7 +79,6 @@ function Rail({ wide }: { wide: boolean }) {
     <nav aria-label="Main" className={`fixed top-14 bottom-0 left-0 overflow-y-auto bg-tube-page px-1 py-2 ${wide ? 'w-60 px-3' : 'w-18'}`}>
       <RailLink to="/" end icon={<Home className={icon} strokeWidth={1.75} />} label="Home" wide={wide} />
       <RailLink to="/channels" icon={<Tv className={icon} strokeWidth={1.75} />} label="Channels" wide={wide} />
-      <RailLink to="/groups" icon={<Layers className={icon} strokeWidth={1.75} />} label="Groups" wide={wide} />
       <RailLink to="/tags" icon={<Tag className={icon} strokeWidth={1.75} />} label="Tags" wide={wide} />
       {wide && <TagTypes />}
       <div className={wide ? 'mt-3 border-t border-tube-line pt-3' : ''}>

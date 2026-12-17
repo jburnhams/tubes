@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { groupFields, narrowChannels, narrowGroups } from '../../src/watch/Narrow'
+import { narrowChannels } from '../../src/watch/Narrow'
 
 const ch = (title: string, over: object = {}) => ({ title, handle: null as string | null, platform: 'youtube', videos: 1, latest: null as string | null, ...over })
 
@@ -16,20 +16,5 @@ describe('narrowChannels', () => {
     expect(narrowChannels(cs, 'first alp', {}).map(c => c.title)).toEqual(['alpha'])
     expect(narrowChannels(cs, 'alpha', { source: 'youtube' })).toEqual([])
     expect(narrowChannels(cs, 'a', { source: 'plex' }).map(c => c.title)).toEqual(['alpha'])
-  })
-})
-
-describe('narrowGroups', () => {
-  const gs = [{ name: 'Zoo', kind: 'topic' as string | null, videos: 9 }, { name: 'Apple show', kind: 'show' as string | null, videos: 2 }, { name: 'Ants', kind: null as string | null, videos: 5 }]
-  it('filters by kind and words and orders A to Z on request', () => {
-    expect(narrowGroups(gs, '', {}).map(g => g.name)).toEqual(['Zoo', 'Apple show', 'Ants'])
-    expect(narrowGroups(gs, '', { sort: 'name' }).map(g => g.name)).toEqual(['Ants', 'Apple show', 'Zoo'])
-    expect(narrowGroups(gs, '', { sort: 'small' }).map(g => g.videos)).toEqual([2, 5, 9])
-    expect(narrowGroups(gs, 'an', { kind: 'show' })).toEqual([])
-    expect(narrowGroups(gs, 'zoo', { kind: 'topic' }).map(g => g.name)).toEqual(['Zoo'])
-  })
-  it('offers a kind select only when groups have kinds', () => {
-    expect(groupFields([]).map(f => f.param)).toEqual(['sort'])
-    expect(groupFields(['show', 'topic']).map(f => f.param)).toEqual(['kind', 'sort'])
   })
 })

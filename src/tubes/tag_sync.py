@@ -1,9 +1,11 @@
-"""Automatic tags from what Plex and iPlayer already say about each item (`tubes tag-sync`). Nothing here is hand-made: the sync works out the
+"""Automatic tags from what Plex and iPlayer already say about each item, and from the groups of videos (`tubes tag-sync`). Nothing here is hand-made: the sync works out the
 tags every Plex film and show and every iPlayer programme and episode should carry, drops each value too few items share (`min_items` at least, more for a type with many values: `max_values`, so
 a one-film actor or a rare country never becomes a tag and nobody decides per item which values are worth keeping), and replaces the
-tags an earlier sync gave (source `plex` or `iplayer`) with the result, leaving a person's or rule's tags alone.
+tags an earlier sync gave (source `plex`, `iplayer` or `group`) with the result, leaving a person's or rule's tags alone.
 
-Types (curated here, once): Genre, Topic, Studio (Plex), Network (iPlayer), Director, Cast, Country, Decade, Rating. Shows and programmes
+Types (curated here, once): Genre, Topic, Studio (Plex), Network (iPlayer), Director, Cast, Country, Decade, Rating; and from the groups
+(video_groups, groups.py) one type per group kind: Franchise ("show or franchise"), Activity ("activity or format"), Occasion, Topic, any other kind its
+own (GROUP_TYPES), each group a value tagged on its videos with source `group`. Shows and programmes
 are tagged on the channel (their episodes inherit, tagging.py); films and one-off episodes on the video."""
 
 from collections import defaultdict
@@ -16,8 +18,14 @@ from tubes.db import Row
 
 MIN_ITEMS = 1  # the least items a value may have
 MAX_VALUES = 300  # a type keeps about this many values at most: its minimum rises until it fits
-SOURCES = ("plex", "iplayer")
+SOURCES = ("plex", "iplayer", "group")
 TYPES = ("Genre", "Topic", "Studio", "Network", "Director", "Cast", "Country", "Decade", "Rating")
+GROUP_TYPES = {
+    "show or franchise": "Franchise",
+    "activity or format": "Activity",
+    "occasion": "Occasion",
+    "topic": "Topic",
+}  # a group's kind -> tag type
 
 
 class Result(TypedDict):
@@ -112,6 +120,14 @@ def _wanted(con: db.Connection) -> list[tuple[str, str, str, str, str]]:
         r = items.get((c["owner"], c["owner_id"]))
         if r is not None:
             add(r, "Cast" if c["role"] == "actor" else "Director", c["name"])
+    for g in db.rows(
+        con.execute(
+            """SELECT g.name, g.kind, m.video_id FROM video_groups g JOIN video_group_members m ON m.group_id = g.id
+               JOIN videos v ON v.id = m.video_id"""
+        )
+    ):
+        kind = GROUP_TYPES.get((g["kind"] or "").lower()) or (g["kind"] or "Group").title()
+        add({"owner": "video", "id": g["video_id"], "source": "group"}, kind, g["name"])
     return out
 
 
@@ -133,8 +149,10 @@ def sync(min_items: int = MIN_ITEMS, apply: bool = True, max_values: int = MAX_V
         aliases = tagging.aliases(con)
         found: dict[tuple[str, str], set[tuple[str, str, str]]] = defaultdict(set)
         names: dict[tuple[str, str], str] = {}
+        kinds: dict[str, str] = {}  # type slug -> its name, for the types a group's kind brings
         for owner, owner_id, kind, text, source in _wanted(con):
             slug = shared.type_slug(kind)
+            kinds.setdefault(slug, kind)
             try:
                 ref = aliases.resolve(slug, text)
             except shared.BadTag:
@@ -156,6 +174,8 @@ def sync(min_items: int = MIN_ITEMS, apply: bool = True, max_values: int = MAX_V
         )
         if not apply:
             return result
+        for slug in {k[0] for k in kept}:
+            tagging.add_type(kinds[slug])
         marks = ",".join("?" for _ in SOURCES)
         con.execute(f"DELETE FROM item_tags WHERE source IN ({marks})", SOURCES)  # noqa: S608
         for (kind, key), owners in kept.items():

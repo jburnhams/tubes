@@ -11,8 +11,6 @@ import { HomeScreen } from './watch/HomeScreen'
 import { SearchScreen } from './watch/SearchScreen'
 import { ChannelsScreen } from './watch/ChannelsScreen'
 import { ChannelScreen } from './watch/ChannelScreen'
-import { GroupsScreen } from './watch/GroupsScreen'
-import { GroupScreen } from './watch/GroupScreen'
 import { TagScreen, TagTypeScreen, TagsScreen } from './watch/TagsScreen'
 import { WatchScreen } from './watch/WatchScreen'
 import { NotFoundScreen } from './watch/NotFoundScreen'
@@ -53,8 +51,7 @@ export const routes: RouteObject[] = [
       { path: 'search', element: <SearchScreen /> },
       { path: 'channels', element: <ChannelsScreen /> },
       { path: 'channels/:id', element: <ChannelScreen /> },
-      { path: 'groups', element: <GroupsScreen /> },
-      { path: 'groups/:id', element: <GroupScreen /> },
+      { path: 'groups/*', element: <Navigate to="/tags" replace /> },      // groups became tags (tag_sync.py): the old links go to the Tags page
       { path: 'tags', element: <TagsScreen /> },
       { path: 'tags/:type', element: <TagTypeScreen /> },
       { path: 'tags/:type/:key', element: <TagScreen /> },

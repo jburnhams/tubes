@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { videos } from '../../src/mocks/fixtures'
+import { groupMembers, videos } from '../../src/mocks/fixtures'
 import { videosError, videosFrom } from '../../src/mocks/handlers'
 import { openApp, screen, waitFor, within } from '../utils/render'
 import { server } from '../utils/server'
@@ -42,6 +42,12 @@ describe('Search', () => {
     server.use(videosError)
     openApp('/search?q=moon')
     expect(await screen.findByRole('alert')).toHaveTextContent('The server could not answer (503)')
+  })
+
+  it('narrows to one group of videos (groups are still searchable, though they are tags now)', async () => {
+    openApp('/search?q=a&group=3')
+    const list = await screen.findByRole('list', { name: 'Videos matching “a”' })
+    expect(within(list).getAllByRole('link').length).toBeLessThanOrEqual(groupMembers[3].length)
   })
 
   it('narrows by channel, order and the more filters, all held in the URL', async () => {

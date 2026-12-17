@@ -289,10 +289,6 @@ export const handlers = [
     return tagMembers[ref] ? HttpResponse.json(tagValueOf(ref)) : refused(`There is no tag ${ref}.`, 404)
   }),
   http.get(at(paths.groups), () => HttpResponse.json(groups)),
-  http.get(at('/api/groups/:id'), ({ params }) => {
-    const g = groups.find(x => x.id === Number(params.id))
-    return g ? HttpResponse.json(g) : refused(`There is no group ${String(params.id)}.`, 404)
-  }),
   http.get(at('/api/channels/:id'), ({ params }) => {
     const c = mock.channels.find(c => c.id === params.id)
     return c ? HttpResponse.json(c) : refused(`There is no channel ${params.id} in the library.`, 404)
@@ -476,9 +472,6 @@ export const channelsLoading = http.get(at(paths.channels), () => delay('infinit
 export const channelsEmpty = http.get(at(paths.channels), () => HttpResponse.json([]))
 export const channelsError = http.get(at(paths.channels), down)
 
-export const groupsLoading = http.get(at(paths.groups), () => delay('infinite'))
-export const groupsEmpty = http.get(at(paths.groups), () => HttpResponse.json([]))
-export const groupsError = http.get(at(paths.groups), down)
 
 export const shuffleLoading = http.get(at(paths.shuffle), () => delay('infinite'))
 export const shuffleEmpty = http.get(at(paths.shuffle), () => HttpResponse.json([]))

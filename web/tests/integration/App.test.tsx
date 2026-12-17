@@ -2,18 +2,18 @@ import { describe, expect, it } from 'vitest'
 import { openApp, screen, waitFor, within } from '../utils/render'
 
 describe('the watching frame', () => {
-  it('marks the current page in the rail, with one link to the channels and one to the groups, and moves between pages by link', async () => {
+  it('marks the current page in the rail, with one link to the channels and one to the tags, and moves between pages by link', async () => {
     const { user, router } = openApp('/')
     const rail = screen.getByRole('navigation', { name: 'Main' })
     expect(within(rail).getByRole('link', { name: 'Home' })).toHaveAttribute('aria-current', 'page')
-    await waitFor(() => expect(within(rail).getAllByRole('link').map(l => l.textContent)).toEqual(['Home', 'Channels', 'Groups', 'Tags', 'Theme', 'Occasion', 'Admin']))   // the tag types arrive under Tags
+    await waitFor(() => expect(within(rail).getAllByRole('link').map(l => l.textContent)).toEqual(['Home', 'Channels', 'Tags', 'Theme', 'Occasion', 'Admin']))   // the tag types arrive under Tags
 
     await user.click(within(rail).getByRole('link', { name: 'Channels' }))
     expect(await screen.findByRole('heading', { level: 1, name: 'Channels' })).toBeInTheDocument()
     expect(router.state.location.pathname).toBe('/channels')
-    await user.click(within(rail).getByRole('link', { name: 'Groups' }))
-    expect(await screen.findByRole('heading', { level: 1, name: 'Groups' })).toBeInTheDocument()
-    expect(within(rail).getByRole('link', { name: 'Groups' })).toHaveAttribute('aria-current', 'page')
+    await user.click(within(rail).getByRole('link', { name: 'Tags' }))
+    expect(await screen.findByRole('heading', { level: 1, name: 'Tags' })).toBeInTheDocument()
+    expect(within(rail).getByRole('link', { name: 'Tags' })).toHaveAttribute('aria-current', 'page')
     await user.click(screen.getByRole('link', { name: 'Tubes home' }))
     expect(router.state.location.pathname).toBe('/')
   })
