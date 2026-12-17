@@ -10,6 +10,7 @@ its picture a random one of them, picked anew on each read. The tables are model
 `tubes tag` is how a person writes them for now."""
 
 import time
+from typing import Any
 
 from strata_python import tags as shared
 
@@ -181,11 +182,11 @@ def ref(text: str) -> tuple[str, str]:
         raise TagError(str(e)) from e
 
 
-_VALUES: dict[tuple[str, str | None], tuple[float, tuple, list[Row]]] = {}
+_VALUES: dict[tuple[str, str | None], tuple[float, tuple[Any, ...], list[Row]]] = {}
 _VALUES_CEILING = 3600.0
 
 
-def _stamp() -> tuple:
+def _stamp() -> tuple[Any, ...]:
     """What changes when the tags or the videos do (a tag-sync, a sync, a scan): the tag and video counts and the latest channel sync."""
     with db.connect() as con:
         return (

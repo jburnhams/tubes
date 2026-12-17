@@ -153,3 +153,29 @@ def test_scale_runs_ffmpeg(monkeypatch, tmp_path):
     os.remove(out)
     with pytest.raises(OSError, match="scaled"):
         tag_images._scale(b"data", out)
+
+
+def test_a_broken_note_is_ignored_and_a_failed_scale_leaves_no_file(monkeypatch):
+    _setup(monkeypatch)
+    a, b = _videos(2)
+    tagging.tag("video", a, "theme", "Winter")
+    tagging.tag("video", b, "theme", "Spring")
+    assert tag_images.image("theme", "winter")
+    (note,) = (p for p in pathlib.Path(tag_images._path("theme", "winter")).parent.glob("*.json"))
+    note.write_text("not json")
+    left = []
+
+    def scale(data, out):
+        pathlib.Path(out).write_bytes(data)
+        left.append(out)
+        raise OSError("bad")
+
+    monkeypatch.setattr(tag_images, "_scale", scale)
+    assert tag_images.image("theme", "spring") is None and left and not any(os.path.exists(f) for f in left)
+
+
+def test_values_at_a_given_time_are_not_remembered():
+    seed()
+    tagging.add_type("Theme")
+    tagging.tag("video", _videos(1)[0], "theme", "Winter")
+    assert [v["key"] for v in tagging.values("theme", now="2026-01-01T00:00:00Z")] == ["winter"]

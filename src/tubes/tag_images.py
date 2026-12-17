@@ -15,6 +15,7 @@ import urllib.parse
 import urllib.request
 
 from tubes import db, library, plex, settings
+from tubes.db import Row
 
 FOLDER = "tag-images"  # under the data folder: <type>/<hash of the key>.jpg, and .json beside it ({"video", "source"})
 WIDTH = 480
@@ -32,7 +33,7 @@ def address(type_slug: str, key: str) -> str:
     return f"api/tags/{urllib.parse.quote(type_slug, safe='')}/{urllib.parse.quote(key, safe='')}/image"
 
 
-def _candidates(type_slug: str, key: str) -> list[dict]:
+def _candidates(type_slug: str, key: str) -> list[Row]:
     """The videos of a value that can be shown and have a picture, in a random order: `[{id, thumbnail}]`."""
     ok, args = library.shown(_now())
     with db.connect() as con:
@@ -122,8 +123,6 @@ def _scale(data: bytes, out: str) -> None:
 def image(type_slug: str, key: str) -> str | None:
     """The file of a value's picture, made when it is missing; None when no video of the value has a picture that can be fetched."""
     base = _path(type_slug, key)
-    if os.path.exists(base + ".jpg"):
-        return base + ".jpg"
     with _LOCK:
         if os.path.exists(base + ".jpg"):
             return base + ".jpg"
@@ -146,17 +145,21 @@ def image(type_slug: str, key: str) -> str | None:
     return None
 
 
+def _one(value: tuple[str, str]) -> str | None:
+    return image(value[0], value[1])
+
+
 def warm(workers: int = 4) -> int:
     """Make the pictures of every value that has none (tag-sync runs this); returns how many were made."""
     from concurrent.futures import ThreadPoolExecutor
 
     with db.connect() as con:
-        values = [
+        values: list[tuple[str, str]] = [
             (r["type"], r["key"]) for r in db.rows(con.execute("SELECT type, key FROM tag_values ORDER BY type, key"))
         ]
     missing = [v for v in values if not os.path.exists(_path(*v) + ".jpg")]
     with ThreadPoolExecutor(workers) as pool:
-        return sum(1 for f in pool.map(lambda v: image(*v), missing) if f)
+        return sum(1 for f in pool.map(_one, missing) if f)
 
 
 def forget() -> int:
