@@ -18,14 +18,19 @@ describe('Home', () => {
     await waitFor(() => expect(mock.playsFrom).toEqual([{ source: 'up_next', rank: 1 }]))
   })
 
-  it('has no Up next row when there is nothing to offer, or it cannot be read, and the page is the same', async () => {
+  it('has no Up next row when there is nothing to offer', async () => {
     server.use(shuffleEmpty)
     openApp('/')
     await screen.findByRole('list', { name: 'Newest videos' })
     expect(screen.queryByRole('list', { name: 'Up next' })).not.toBeInTheDocument()
+  })
+
+  it('has no Up next row, and no alert, when it cannot be read', async () => {
     server.use(shuffleError)
     openApp('/')
-    await screen.findAllByRole('list', { name: 'Newest videos' })
+    await screen.findByRole('list', { name: 'Newest videos' })
+    await act(() => new Promise(done => setTimeout(done, 100)))                 // the failed read has come back by now
+    expect(screen.queryByRole('list', { name: 'Up next' })).not.toBeInTheDocument()
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 

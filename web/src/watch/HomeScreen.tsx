@@ -32,19 +32,17 @@ export const HOME_UP_NEXT = 12
 export function UpNext() {
   const load = useLoad({ queryKey: keys.shuffle, queryFn: () => api.shuffle(HOME_UP_NEXT) })
   const byId = useChannelsById()
+  const vs = load.status === 'ready' ? load.data : []                   // loading, a failed read and no picks all leave the row out
+  if (vs.length === 0) return null
   return (
-    <DataView error={() => null} state={load} skeleton={null} isEmpty={vs => vs.length === 0} empty={null}>
-      {vs => (
-        <section aria-labelledby="home-up-next" className="mb-10 grid gap-4">
-          <h2 id="home-up-next" className="text-tube-lg font-bold">Up next</h2>
-          <FromHere source="up_next">
-            <ul aria-label="Up next" className="relative flex gap-4 overflow-x-auto pb-2">
-              {vs.map((v, i) => <VideoCard key={v.id} v={v} channel={byId.get(v.channel_id)} rank={i} className="w-72 shrink-0" />)}
-            </ul>
-          </FromHere>
-        </section>
-      )}
-    </DataView>
+    <section aria-labelledby="home-up-next" className="mb-10 grid gap-4">
+      <h2 id="home-up-next" className="text-tube-lg font-bold">Up next</h2>
+      <FromHere source="up_next">
+        <ul aria-label="Up next" className="relative flex gap-4 overflow-x-auto pb-2">
+          {vs.map((v, i) => <VideoCard key={v.id} v={v} channel={byId.get(v.channel_id)} rank={i} className="w-72 shrink-0" />)}
+        </ul>
+      </FromHere>
+    </section>
   )
 }
 
