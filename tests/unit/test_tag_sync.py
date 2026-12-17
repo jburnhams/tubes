@@ -133,4 +133,4 @@ def test_accessibility_and_children_channel_categories_are_not_genres():
             )
     tag_sync.sync(min_items=4)
     assert names("genre") == {"Drama", "Documentaries"}
-    assert {"Signed", "Audio Described"} <= names("topic") and names("network") >= {"Cbeebies", "CBBC"}
+    assert {"Signed", "Audio Described"} <= names("topic") and names("network") >= {"CBeebies", "CBBC"}

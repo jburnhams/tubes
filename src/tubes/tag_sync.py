@@ -94,7 +94,7 @@ def _wanted(con: db.Connection) -> list[tuple[str, str, str, str, str]]:
         elif t["kind"] == "category":
             top = t["value"].split("-", 1)[0]
             if t["value"] in CHANNELS:
-                add(r, "Network", _words(t["value"]).upper() if t["value"] == "cbbc" else _words(t["value"]))
+                add(r, "Network", CHANNELS[t["value"]])
             elif t["value"] in ACCESS:
                 add(r, "Topic", _words(t["value"]))
             else:
@@ -102,7 +102,7 @@ def _wanted(con: db.Connection) -> list[tuple[str, str, str, str, str]]:
                 if "-" in t["value"]:
                     add(r, "Topic", _words(t["value"]))
         elif t["value"].lower() in CHANNELS:
-            add(r, "Network", "CBBC" if t["value"].lower() == "cbbc" else "CBeebies")
+            add(r, "Network", CHANNELS[t["value"].lower()])
         else:
             add(r, "Topic", t["value"])
     for c in db.rows(
