@@ -386,6 +386,17 @@ describe('Watch a Plex film', () => {
     expect(within(section).getByRole('button', { name: 'Show less' })).toHaveAttribute('aria-expanded', 'true')
   })
 
+  it('shows a tagline alone, and a short synopsis of many lines folded', async () => {
+    server.use(http.get(`*/api/videos/${id}`, () => HttpResponse.json({ ...videos.find(v => v.id === id), plays: 0, last_played: null, tagline: 'Only a line', description: null })))
+    const { unmount } = openApp(`/watch/${id}`)
+    const section = await screen.findByRole('region', { name: 'Description' })
+    expect(within(section).queryByRole('button')).not.toBeInTheDocument()
+    unmount()
+    server.use(http.get(`*/api/videos/${id}`, () => HttpResponse.json({ ...videos.find(v => v.id === id), plays: 0, last_played: null, description: 'a\nb\nc\nd\ne' })))
+    openApp(`/watch/${id}`)
+    expect(await screen.findByRole('button', { name: 'Show more' })).toBeInTheDocument()
+  })
+
   it('shows no description section when the source gave none', async () => {
     openApp(`/watch/${id}`)
     await screen.findByRole('heading', { level: 1, name: 'Building a bird box' })

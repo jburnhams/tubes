@@ -139,6 +139,7 @@ describe('An iPlayer programme', () => {
     await waitFor(() => expect(within(screen.getByRole('list', { name: 'Channels' })).getAllByRole('link')).toHaveLength(1))
     expect(within(screen.getByRole('list', { name: 'Channels' })).getByRole('link')).toHaveTextContent('Night Sky')
     await user.clear(screen.getByRole('searchbox', { name: 'Narrow the channels' }))
+    await waitFor(() => expect(within(screen.getByRole('list', { name: 'Channels' })).getAllByRole('link')).toHaveLength(4))
     await user.type(screen.getByRole('searchbox', { name: 'Narrow the channels' }), 'zzz')
     expect(await screen.findByText('No channels match')).toBeInTheDocument()
   })
