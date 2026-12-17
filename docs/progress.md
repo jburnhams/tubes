@@ -391,3 +391,7 @@ _The entries below are python-app-template's own history, kept for where the sca
 
 - Extracted the shared Python + React full-stack structure from `strata-360` and `strata-stills` into `python-app-template`.
 - Included cross-platform `oslib.py`, atomic JSON `settings.py`, FastAPI server with `landing.html` fallback and static asset mounting from `src/app/server/static/`, React 19 + Vite 7 + Tailwind v4 web app with `withBase()` reverse-proxy path resolution, hermetic pytest and Vitest suites with MSW v3, ratcheting coverage floors, and multi-OS GitHub Actions workflows (`unit.yml` and `integration.yml`).
+
+## 2026-12-17: Up next is the Home page's first row
+
+Home leads with Up next, the same engine picks as the watch page's list (`GET /api/videos/shuffle`, so each list is one decision in the shared log), as a row that scrolls sideways above Continue watching. A play from it is kept as `up_next` with its place in the row. With no picks, or a failed read, the row is not drawn and the page is unchanged. Next: the player's own end-of-video grid (strata-react #569).
