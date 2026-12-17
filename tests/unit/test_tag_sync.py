@@ -105,3 +105,15 @@ def test_the_command(capsys):
     assert "dry run" in capsys.readouterr().out
     assert cli.main(["tag-sync", "--min-items", "4", "--json"]) == 0
     assert '"values"' in capsys.readouterr().out
+
+
+def test_a_type_with_many_values_asks_more_of_each():
+    assert tag_sync.minimum([1, 1, 2, 5, 9], floor=2, cap=10) == 2
+    assert tag_sync.minimum([1, 1, 2, 5, 9], floor=2, cap=2) == 3  # the 5 and the 9 pass 3
+    assert tag_sync.minimum([], floor=2, cap=3) == 2
+
+
+def test_the_cap_applies_to_each_type_alone():
+    fill()
+    r = tag_sync.sync(min_items=1, max_values=1)
+    assert r["minimums"]["cast"] > r["minimums"]["rating"] - 1 and all(n <= 1 for n in r["types"].values())

@@ -1,5 +1,5 @@
 """Automatic tags from what Plex and iPlayer already say about each item (`tubes tag-sync`). Nothing here is hand-made: the sync works out the
-tags every Plex film and show and every iPlayer programme and episode should carry, drops each value too few items share (`min_items`, so
+tags every Plex film and show and every iPlayer programme and episode should carry, drops each value too few items share (`min_items` at least, more for a type with many values: `max_values`, so
 a one-film actor or a rare country never becomes a tag and nobody decides per item which values are worth keeping), and replaces the
 tags an earlier sync gave (source `plex` or `iplayer`) with the result, leaving a person's or rule's tags alone.
 
@@ -14,13 +14,15 @@ from strata_python import tags as shared
 from tubes import db, tagging
 from tubes.db import Row
 
-MIN_ITEMS = 5
+MIN_ITEMS = 2  # the least items a value may have
+MAX_VALUES = 300  # a type keeps about this many values at most: its minimum rises until it fits
 SOURCES = ("plex", "iplayer")
 TYPES = ("Genre", "Topic", "Studio", "Network", "Director", "Cast", "Country", "Decade", "Rating")
 
 
 class Result(TypedDict):
-    types: dict[str, int]  # tags kept, by type
+    types: dict[str, int]  # values kept, by type
+    minimums: dict[str, int]  # the minimum each type ended with
     dropped: int  # (type, value) pairs under the minimum
     tags: int
     values: int
@@ -99,8 +101,17 @@ def _wanted(con: db.Connection) -> list[tuple[str, str, str, str, str]]:
     return out
 
 
-def sync(min_items: int = MIN_ITEMS, apply: bool = True) -> Result:
-    """Work out the tags and (with `apply`) replace the earlier sync's with them. A value stays only when `min_items` items have it."""
+def minimum(sizes: list[int], floor: int, cap: int) -> int:
+    """The least number of items a value of one type needs: `floor`, raised until no more than `cap` values pass it (`sizes`: each value's items)."""
+    m = floor
+    while sum(1 for n in sizes if n >= m) > cap:
+        m += 1
+    return m
+
+
+def sync(min_items: int = MIN_ITEMS, apply: bool = True, max_values: int = MAX_VALUES) -> Result:
+    """Work out the tags and (with `apply`) replace the earlier sync's with them. A value stays only when enough items have it: at least `min_items`,
+    and for each type as many as brings its values down to `max_values`, so a type of many rare values (cast) asks more than one of few."""
     for name in TYPES:
         if apply:
             tagging.add_type(name)
@@ -116,13 +127,19 @@ def sync(min_items: int = MIN_ITEMS, apply: bool = True) -> Result:
                 continue
             found[(ref.type, ref.key)].add((owner, owner_id, source))
             names.setdefault((ref.type, ref.key), ref.name)
-        kept = {k: v for k, v in found.items() if len(v) >= min_items}
+        sizes: dict[str, list[int]] = defaultdict(list)
+        for (kind, _key), owners in found.items():
+            sizes[kind].append(len(owners))
+        floors = {kind: minimum(n, min_items, max_values) for kind, n in sizes.items()}
+        kept = {k: v for k, v in found.items() if len(v) >= floors[k[0]]}
         by_type: dict[str, int] = defaultdict(int)
         total = 0
         for (kind, _key), owners in kept.items():
             by_type[kind] += 1
             total += len(owners)
-        result = Result(types=dict(by_type), dropped=len(found) - len(kept), tags=total, values=len(kept))
+        result = Result(
+            types=dict(by_type), minimums=floors, dropped=len(found) - len(kept), tags=total, values=len(kept)
+        )
         if not apply:
             return result
         marks = ",".join("?" for _ in SOURCES)

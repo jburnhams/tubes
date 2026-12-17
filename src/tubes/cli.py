@@ -190,11 +190,9 @@ def cmd_plex_channels(args: argparse.Namespace) -> int:
 
 def cmd_tag_sync(args: argparse.Namespace) -> int:
     """Rebuild the automatic tags from Plex's and iPlayer's metadata (tag_sync.py); `--dry-run` only counts."""
-    r = tag_sync.sync(args.min_items, apply=not args.dry_run)
-    lines = [f"  {t:12} {n} value(s)" for t, n in sorted(r["types"].items())]
-    lines.append(
-        f"  {r['values']} value(s), {r['tags']} tag(s); {r['dropped']} value(s) under {args.min_items} item(s) left out"
-    )
+    r = tag_sync.sync(args.min_items, apply=not args.dry_run, max_values=args.max_values)
+    lines = [f"  {t:12} {n} value(s), each on {r['minimums'][t]}+ item(s)" for t, n in sorted(r["types"].items())]
+    lines.append(f"  {r['values']} value(s), {r['tags']} tag(s); {r['dropped']} rarer value(s) left out")
     return out(args, r, "\n".join(lines) + ("\n  (dry run: nothing changed)" if args.dry_run else ""))
 
 
@@ -640,7 +638,16 @@ def main(argv: list[str] | None = None) -> int:
         help="rebuild the automatic tags (genre, studio, director, cast, ...) from Plex and iPlayer, dropping values few items share",
     )
     ts.add_argument(
-        "--min-items", type=int, default=tag_sync.MIN_ITEMS, help="a value needs this many items (default %(default)s)"
+        "--min-items",
+        type=int,
+        default=tag_sync.MIN_ITEMS,
+        help="a value needs at least this many items (default %(default)s)",
+    )
+    ts.add_argument(
+        "--max-values",
+        type=int,
+        default=tag_sync.MAX_VALUES,
+        help="a type keeps about this many values: its minimum rises to fit (default %(default)s)",
     )
     ts.add_argument("--dry-run", action="store_true")
     ts.add_argument("--json", action="store_true")
