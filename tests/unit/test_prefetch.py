@@ -85,6 +85,16 @@ def test_home_first_then_nothing_twice(monkeypatch):
     )
 
 
+def test_a_list_is_fetched_from_its_first_video(monkeypatch):
+    seed()
+    done = runs(monkeypatch)
+    p = prefetch.Prefetcher(clock=lambda: DAY)
+    p.want(["aaaaaaaaaaa", "bbbbbbbbbbb", "ccccccccccc"])
+    p.step()
+    p.step()
+    assert [v for v, _ in done] == ["aaaaaaaaaaa", "bbbbbbbbbbb"]
+
+
 def test_offered_videos_go_first_latest_first(monkeypatch):
     seed()
     done = runs(monkeypatch)
@@ -96,7 +106,9 @@ def test_offered_videos_go_first_latest_first(monkeypatch):
     p.step()
     assert [v for v, _ in done] == ["ddddddddddd", "ccccccccccc", "aaaaaaaaaaa"]
     p.want([f"x{i:010d}" for i in range(prefetch.ASKED + 5)])
-    assert len(p.asked) == prefetch.ASKED and "x0000000000" not in p.asked
+    assert (
+        len(p.asked) == prefetch.ASKED and "x0000000000" in p.asked and "x0000000104" not in p.asked
+    )  # a long list keeps its first videos
 
 
 def test_videos_that_cannot_or_need_not_be_prefetched_are_passed_over(monkeypatch):
