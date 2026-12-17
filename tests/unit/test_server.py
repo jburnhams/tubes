@@ -625,9 +625,9 @@ def test_offered_videos_are_prefetched_and_system_says_how_it_goes(monkeypatch):
     app = create_app()
     c = TestClient(app)
     shown = [v["id"] for v in c.get("/api/videos/shuffle", params=dict(count=2)).json()]
-    assert list(reversed(app.state.prefetch.asked)) == list(reversed(shown))
+    assert list(reversed(app.state.prefetch.asked)) == shown  # the first offered is the first considered
     c.get("/api/videos", params=dict(channel=CHANNELS[1]["id"]))
-    assert list(app.state.prefetch.asked)[-2:] == ["ccccccccccc", "ddddddddddd"]
+    assert list(app.state.prefetch.asked)[-2:] == ["ddddddddddd", "ccccccccccc"]
     before = list(app.state.prefetch.asked)
     c.get("/api/videos")
     c.get("/api/videos", params=dict(q="shelf"))

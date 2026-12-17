@@ -78,9 +78,10 @@ class Prefetcher:
         self.last: Row | None = None
 
     def want(self, video_ids: Iterable[str]) -> None:
-        """These videos were just offered (Up next, a channel's page): prefetch them first."""
+        """These videos were just offered (Up next, a channel's page): prefetch them first, the first of the list first (it is the one most
+        likely to be played; `candidates` goes latest first, so the list is put in backwards)."""
         with self.lock:
-            for v in video_ids:
+            for v in reversed(list(video_ids)):
                 self.asked.pop(v, None)
                 self.asked[v] = None
             while len(self.asked) > ASKED:

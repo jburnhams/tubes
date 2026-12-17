@@ -409,3 +409,7 @@ On strata-react 2.7.1 (`MediaPlayer next`, strata-react #569) the watch page's p
 ## 2026-12-17: groups are tags
 
 `tag_sync.py` also turns every group (video_groups) into a tag value of the type its kind names (show or franchise -> Franchise, activity or format -> Activity, occasion -> Occasion, topic -> Topic, any other kind its own type), tagged on the group's videos with source `group`; a rerun replaces them. The Groups page, a group's page and the rail's Groups entry are gone (`/groups/*` redirects to `/tags`); the tag-type pages do the same job with the same pictures, counts and sorts. Kept: the groups data and loading (`tubes groups load`, the weekly regroup), `GET /api/groups` and the `group` filter on `/api/videos` (Search's Group select).
+
+## 2026-12-17: an offered list is prefetched from its first video
+
+`Prefetcher.want` kept each list's videos in the order they came and `candidates` read them latest first, so a list of Up next was fetched from its last video to its first: a play of the second video, 24 s after the list was offered, found no copy. The list is now put in backwards, so its first video is fetched first (the one most likely to be played).
