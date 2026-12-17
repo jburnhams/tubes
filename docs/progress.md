@@ -395,3 +395,7 @@ _The entries below are python-app-template's own history, kept for where the sca
 ## 2026-12-17: Up next is the Home page's first row
 
 Home leads with Up next, the same engine picks as the watch page's list (`GET /api/videos/shuffle`, so each list is one decision in the shared log), as a row that scrolls sideways above Continue watching. A play from it is kept as `up_next` with its place in the row. With no picks, or a failed read, the row is not drawn and the page is unchanged. Next: the player's own end-of-video grid (strata-react #569).
+
+## 2026-12-17: the player offers Up next when a video ends
+
+On strata-react 2.7.1 (`MediaPlayer next`, strata-react #569) the watch page's player shows a grid of the same Up next list in the picture's place when the video ends, as many choices as fit the player (a few in a window, a page in full screen). A choice opens its watch page as a play from `up_next` beside the video that ended, with its place in the list (`useNextChoices`, `web/src/watch/WatchScreen.tsx`). Nothing is offered while the list is unread, empty or failed.

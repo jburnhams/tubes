@@ -2,7 +2,9 @@ import { describe, expect, it, vi } from 'vitest'
 import { http, HttpResponse } from 'msw'
 import userEvent from '@testing-library/user-event'
 import { episodes, kindsFor, sampleSegments, streams, videos } from '../../src/mocks/fixtures'
-import { channelsLoading, playFails, playLoading, shuffleError, videoLoading, withProgramme } from '../../src/mocks/handlers'
+import { channelsLoading, continueError, playFails, playLoading, shuffleError, videoLoading, withProgramme } from '../../src/mocks/handlers'
+import { fireEvent } from '@testing-library/react'
+import { flush } from '../../src/watch/missing'
 import { act, openApp, screen, waitFor, within } from '../utils/render'
 import { mock, server } from '../utils/server'
 
@@ -177,6 +179,74 @@ describe('Watch', () => {
     server.use(http.get(`*/api/videos/${id}`, () => new HttpResponse(null, { status: 503 })))
     openApp(`/watch/${id}`)
     expect(await screen.findByText(/\(503\)/)).toBeInTheDocument()
+  })
+})
+
+describe('When a video ends', () => {
+  const video = () => screen.getByLabelText('Building a bird box, video', { selector: 'video' }) as HTMLVideoElement
+  const ended = () => act(() => {
+    Object.defineProperty(video(), 'readyState', { configurable: true, value: 1 })
+    Object.defineProperty(video(), 'duration', { configurable: true, value: 400 }); video().dispatchEvent(new Event('durationchange'))
+    Object.defineProperty(video(), 'ended', { configurable: true, value: true }); video().dispatchEvent(new Event('ended'))
+  })
+
+  it('offers the Up next list as a grid in the picture\'s place, and a choice is a play from Up next', async () => {
+    const { user, router } = openApp(`/watch/${id}`)
+    await screen.findByRole('group', { name: 'Building a bird box' })
+    expect(screen.queryByRole('group', { name: 'Up next' })).not.toBeInTheDocument()
+    ended()
+    const grid = await screen.findByRole('group', { name: 'Up next' })
+    const choices = within(grid).getAllByRole('button').filter(b => b.closest('li'))
+    expect(choices.length).toBeGreaterThan(0)
+    expect(within(grid).queryByText('Building a bird box')).not.toBeInTheDocument()   // not the video that just ended
+    const title = choices[0].textContent
+    await user.click(choices[0])
+    await waitFor(() => expect(router.state.location.pathname).toMatch(/^\/watch\//))
+    await waitFor(() => expect(mock.playsFrom.at(-1)).toEqual({ source: 'up_next', detail: id, rank: 0 }))
+    expect(title).toBeTruthy()
+  })
+
+  it('names a choice by its channel\'s title when the video has none, and draws it without a picture', async () => {
+    const bare = { ...videos[1], channel: null, thumbnail: null, channel_id: 'UCworkshop00000000000001' }
+    server.use(http.get('*/api/videos/shuffle', () => HttpResponse.json([bare])))
+    openApp(`/watch/${id}`)
+    await screen.findByRole('group', { name: 'Building a bird box' })
+    ended()
+    const grid = await screen.findByRole('group', { name: 'Up next' })
+    expect(within(grid).getByRole('button', { name: new RegExp(bare.title) })).toHaveTextContent('Workshop Notes')
+    expect(grid.querySelector('img')).toBeNull()
+  })
+
+  it('still offers the picks when the part-watched videos cannot be read', async () => {
+    server.use(continueError)
+    openApp(`/watch/${id}`)
+    await screen.findByRole('group', { name: 'Building a bird box' })
+    ended()
+    expect(await screen.findByRole('group', { name: 'Up next' })).toBeInTheDocument()
+  })
+
+  it('leaves out a video the thumbnail check found missing', async () => {
+    const { container } = openApp(`/watch/${id}`)
+    const column = await screen.findByRole('list', { name: 'Up next' })
+    const [row] = within(column).getAllByRole('listitem')
+    const gone = within(row).getAllByRole('link')[0].getAttribute('href')!.replace('/watch/', '')
+    mock.gone = [gone]
+    fireEvent.error(row.querySelector('img')!)
+    await act(flush)
+    await waitFor(() => expect(within(column).queryAllByRole('listitem').some(r => r.querySelector(`a[href="/watch/${gone}"]`))).toBe(false))
+    ended()
+    const grid = await screen.findByRole('group', { name: 'Up next' })
+    expect(grid.querySelectorAll('li').length).toBeGreaterThan(0)
+    expect(container.querySelector(`[role=group] a[href="/watch/${gone}"]`)).toBeNull()
+  })
+
+  it('offers nothing when the list cannot be read', async () => {
+    server.use(shuffleError)
+    openApp(`/watch/${id}`)
+    await screen.findByRole('group', { name: 'Building a bird box' })
+    ended()
+    await act(() => new Promise(done => setTimeout(done, 100)))
+    expect(screen.queryByRole('group', { name: 'Up next' })).not.toBeInTheDocument()
   })
 })
 
