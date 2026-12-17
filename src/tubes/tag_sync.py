@@ -14,7 +14,7 @@ from strata_python import tags as shared
 from tubes import db, tagging
 from tubes.db import Row
 
-MIN_ITEMS = 2  # the least items a value may have
+MIN_ITEMS = 1  # the least items a value may have
 MAX_VALUES = 300  # a type keeps about this many values at most: its minimum rises until it fits
 SOURCES = ("plex", "iplayer")
 TYPES = ("Genre", "Topic", "Studio", "Network", "Director", "Cast", "Country", "Decade", "Rating")
