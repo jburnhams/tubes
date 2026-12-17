@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { http, HttpResponse } from 'msw'
 import userEvent from '@testing-library/user-event'
 import { episodes, kindsFor, sampleSegments, streams, videos } from '../../src/mocks/fixtures'
-import { channelsLoading, playFails, playLoading, shuffleError, videoLoading, withProgramme } from '../../src/mocks/handlers'
+import { channelsLoading, continueError, playFails, playLoading, shuffleError, videoLoading, withProgramme } from '../../src/mocks/handlers'
 import { act, openApp, screen, waitFor, within } from '../utils/render'
 import { mock, server } from '../utils/server'
 
@@ -202,6 +202,25 @@ describe('When a video ends', () => {
     await waitFor(() => expect(router.state.location.pathname).toMatch(/^\/watch\//))
     await waitFor(() => expect(mock.playsFrom.at(-1)).toEqual({ source: 'up_next', detail: id, rank: 0 }))
     expect(title).toBeTruthy()
+  })
+
+  it('names a choice by its channel\'s title when the video has none, and draws it without a picture', async () => {
+    const bare = { ...videos[1], channel: null, thumbnail: null, channel_id: 'UCworkshop00000000000001' }
+    server.use(http.get('*/api/videos/shuffle', () => HttpResponse.json([bare])))
+    openApp(`/watch/${id}`)
+    await screen.findByRole('group', { name: 'Building a bird box' })
+    ended()
+    const grid = await screen.findByRole('group', { name: 'Up next' })
+    expect(within(grid).getByRole('button', { name: new RegExp(bare.title) })).toHaveTextContent('Workshop Notes')
+    expect(grid.querySelector('img')).toBeNull()
+  })
+
+  it('still offers the picks when the part-watched videos cannot be read', async () => {
+    server.use(continueError)
+    openApp(`/watch/${id}`)
+    await screen.findByRole('group', { name: 'Building a bird box' })
+    ended()
+    expect(await screen.findByRole('group', { name: 'Up next' })).toBeInTheDocument()
   })
 
   it('offers nothing when the list cannot be read', async () => {
