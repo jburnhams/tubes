@@ -23,6 +23,8 @@ from tubes import (
     iplayer_suggest,
     library,
     loudness,
+    plex,
+    plex_channels,
     quota,
     related,
     settings,
@@ -146,6 +148,42 @@ def cmd_remove(args: argparse.Namespace) -> int:
     except catalogue.NotFound as e:
         sys.exit(str(e))
     return out(args, r, f"  removed {r['channel']} and {r['videos']} video(s)")
+
+
+def cmd_plex_channels(args: argparse.Namespace) -> int:
+    """Work out the channels for a Plex film library (plex_channels.py) and show them; with --apply follow each and sync it (rarer first, as
+    the planner orders them; a film is kept under the most specific one whatever the order)."""
+    if not plex.configured():
+        sys.exit("PLEX_URL and PLEX_TOKEN are not in the environment.")
+    sec = next(
+        (s for s in plex.sections() if s["type"] == "movie" and (not args.section or s["key"] == args.section)), None
+    )
+    if sec is None:
+        sys.exit("Plex has no film library" + (f" {args.section}." if args.section else "."))
+    films = plex.everything(sec["key"])
+    channels = plex_channels.plan(
+        films,
+        min_studio=args.min_studio,
+        min_director=args.min_director,
+        min_country=args.min_country,
+        min_genre=args.min_genre,
+    )
+    if args.apply:
+        # A genre is followed by Plex's number, the same as one made by hand (so it matches an existing one). A studio, director or country goes by
+        # name: a real server takes the name for each (measured: the same count as by key; a studio's key is its url-encoded name, which matches nothing).
+        genres = {g["title"]: g["key"] for g in plex.choices(sec["key"], "genre")}
+        for c in channels:
+            params = {k: genres.get(v, v) if k == "genre" else v for k, v in c["params"].items()}
+            r = catalogue.add_plex_filter(sec["key"], params, c["title"])
+            catalogue.sync_plex(r["channel"]["id"])
+    return out(
+        args,
+        channels,
+        f"  {len(channels)} channel(s) for {len(films)} film(s)"
+        + (" followed and synced" if args.apply else " (--apply follows them)")
+        + "\n"
+        + "\n".join(f"  {c['title']:44} {json.dumps(c['params'])}" for c in channels),
+    )
 
 
 def cmd_channels(args: argparse.Namespace) -> int:
@@ -520,6 +558,18 @@ def main(argv: list[str] | None = None) -> int:
     )
     n.add_argument("--json", action="store_true")
     n.set_defaults(fn=cmd_loudness)
+    pc = sub.add_parser(
+        "plex-channels",
+        help="channels for a Plex film library: a studio, director, country or genre each, the rest in Films: More (shows the plan; --apply follows it)",
+    )
+    pc.add_argument("--section", default=None, help="the film library's key (default: the first)")
+    pc.add_argument("--min-studio", type=int, default=plex_channels.MIN_STUDIO)
+    pc.add_argument("--min-director", type=int, default=plex_channels.MIN_DIRECTOR)
+    pc.add_argument("--min-country", type=int, default=plex_channels.MIN_COUNTRY)
+    pc.add_argument("--min-genre", type=int, default=plex_channels.MIN_GENRE)
+    pc.add_argument("--apply", action="store_true")
+    pc.add_argument("--json", action="store_true")
+    pc.set_defaults(fn=cmd_plex_channels)
     g = sub.add_parser("plays", help="show the latest plays here, where each was started from and how much was watched")
     g.add_argument("--limit", type=int, default=20)
     g.add_argument("--days", type=int, default=30, help="the summary covers this many days")

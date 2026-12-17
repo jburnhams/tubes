@@ -104,7 +104,19 @@ class FakePlex:
             )
         ]
 
-    def film(self, key, title, genres=(), rating=None, age=None, year=2023, codec="h264", hdr=False, updated=1):
+    def film(
+        self,
+        key,
+        title,
+        genres=(),
+        rating=None,
+        age=None,
+        year=2023,
+        codec="h264",
+        hdr=False,
+        updated=1,
+        studio="Harbour Studios",
+    ):
         self.items[key] = dict(
             ratingKey=str(key),
             key=f"/library/metadata/{key}",
@@ -115,7 +127,7 @@ class FakePlex:
             summary=f"All about {title}",
             tagline=f"{title}, the film",
             year=year,
-            studio="Harbour Studios",
+            studio=studio,
             contentRating=rating,
             contentRatingAge=age,
             originallyAvailableAt=f"{year}-09-21",
@@ -249,6 +261,10 @@ class FakePlex:
                         GENRES.index(g["tag"]) == int(q["genre"]) for g in i.get("Genre") or [] if g["tag"] in GENRES
                     )
                 ]
+            if "studio" in q:  # by name, as a real server takes it
+                items = [i for i in items if i.get("studio") == q["studio"]]
+            if "country" in q:
+                items = [i for i in items if any(c["tag"] == q["country"] for c in i.get("Country") or [])]
             if "contentRating" in q:
                 items = [i for i in items if i.get("contentRating") in q["contentRating"].split(",")]
             if "title" in q:

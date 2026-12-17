@@ -374,4 +374,35 @@ describe('Watch a Plex film', () => {
       paused.mockRestore()
     }
   })
+
+  it("shows the source's synopsis under the details, longer ones folded until Show more", async () => {
+    const long = 'A long synopsis. '.repeat(30)
+    server.use(http.get(`*/api/videos/${id}`, () => HttpResponse.json({ ...videos.find(v => v.id === id), plays: 0, last_played: null, tagline: 'Built to last', description: long })))
+    const { user } = openApp(`/watch/${id}`)
+    const section = await screen.findByRole('region', { name: 'Description' })
+    expect(within(section).getByText('Built to last')).toBeInTheDocument()
+    const body = within(section).getByText(long.trim())
+    expect(body).toHaveClass('line-clamp-4')                                              // folded to four lines
+    const more = within(section).getByRole('button', { name: 'Show more' })
+    await user.click(more)
+    expect(body).not.toHaveClass('line-clamp-4')
+    expect(within(section).getByRole('button', { name: 'Show less' })).toHaveAttribute('aria-expanded', 'true')
+  })
+
+  it('shows a tagline alone, and a short synopsis of many lines folded', async () => {
+    server.use(http.get(`*/api/videos/${id}`, () => HttpResponse.json({ ...videos.find(v => v.id === id), plays: 0, last_played: null, tagline: 'Only a line', description: null })))
+    const { unmount } = openApp(`/watch/${id}`)
+    const section = await screen.findByRole('region', { name: 'Description' })
+    expect(within(section).queryByRole('button')).not.toBeInTheDocument()
+    unmount()
+    server.use(http.get(`*/api/videos/${id}`, () => HttpResponse.json({ ...videos.find(v => v.id === id), plays: 0, last_played: null, description: 'a\nb\nc\nd\ne' })))
+    openApp(`/watch/${id}`)
+    expect(await screen.findByRole('button', { name: 'Show more' })).toBeInTheDocument()
+  })
+
+  it('shows no description section when the source gave none', async () => {
+    openApp(`/watch/${id}`)
+    await screen.findByRole('heading', { level: 1, name: 'Building a bird box' })
+    expect(screen.queryByRole('region', { name: 'Description' })).not.toBeInTheDocument()
+  })
 })

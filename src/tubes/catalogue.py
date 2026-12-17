@@ -245,27 +245,21 @@ def add_plex_filter(
     return dict(kind="channel", channel=library.channel(cid))
 
 
-_PLEX_HOME = {
-    "show": 2,
-    "filter": 1,
-}  # how specific a Plex channel is as a home for a video; anything else (Films) is 0
-
-
 def _plex_ranks(con: db.Connection, ids: set[str]) -> dict[str, int]:
-    """How specific each of these channels is as a home for a Plex video (`_PLEX_HOME`)."""
+    """How specific each of these channels is as a home for a Plex video (`plex.home_rank`)."""
     if not ids:
         return {}
     marks = ", ".join("?" * len(ids))
     return {
-        r[0]: _PLEX_HOME.get(r[1], 0)
-        for r in con.execute(f"SELECT id, kind FROM channels WHERE id IN ({marks})", tuple(ids))
+        r[0]: plex.home_rank(r[1], r[2])
+        for r in con.execute(f"SELECT id, kind, source FROM channels WHERE id IN ({marks})", tuple(ids))
     }
 
 
 def _save_plex(channel_id: str, rows: list[Row], now: str | None = None) -> int | None:
     """Save Plex videos under a channel, holding it as _store does. One already kept under another Plex channel of the same kind (a film
     in two filters) belongs to that one: it is left as it is, and only its own channel's sync changes it or hides it. A more specific
-    home wins: a followed show takes its episodes from a filter that matched them first (`_PLEX_HOME`).
+    home wins: a followed show takes its episodes from a filter that matched them first (`plex.home_rank`).
     `gone` and `checked` come from the rows (Plex's deletedAt and updatedAt). Returns how many were new, or None when the channel was
     removed meanwhile."""
     if not rows:

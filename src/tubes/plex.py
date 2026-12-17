@@ -284,6 +284,28 @@ def image_path(path: str | None, width: int = 640) -> str | None:
     return "api/plex/image?" + urllib.parse.urlencode(dict(path=path, w=int(width)))
 
 
+FILTER_WEIGHT = dict(
+    studio=16, director=8, country=4, genre=2, decade=1
+)  # how much each filter narrows a listing (home_rank)
+SHOW_RANK = 1000
+
+
+def home_rank(kind: str | None, source: str | None) -> int:
+    """How specific a Plex channel is as the one home of a video that more than one holds: a show beats every filter, a filter counts its
+    narrowing (a studio over a director over a country over a genre, with a decade adding to it), a filter of everything is 1, and anything
+    else (Films) is 0."""
+    if kind == "show":
+        return SHOW_RANK
+    if kind != "filter":
+        return 0
+    try:
+        params = obj(json.loads(source or "{}")).get("params")
+    except ValueError:
+        params = None
+    names = {re.sub(r"(>>|<<)?=?$", "", str(k)).rstrip("!") for k in obj(params)}
+    return 1 + sum(FILTER_WEIGHT.get(n, 1) for n in names)
+
+
 def video_id(rating_key: str | int) -> str:
     return f"{PREFIX}{int(rating_key)}"
 

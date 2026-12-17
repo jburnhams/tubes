@@ -87,4 +87,13 @@ describe('A group', () => {
     openApp('/groups/1')
     expect(await screen.findByRole('alert')).toHaveTextContent('(503)')
   })
+
+  it('finds groups by the words of their name and orders them A to Z', async () => {
+    const { user } = openApp('/groups?sort=name')
+    const list = await screen.findByRole('list', { name: 'Groups' })
+    const names = [sky, workshop, birds].map(g => g.name).sort((a, b) => a.localeCompare(b))
+    expect(within(list).getAllByRole('link').map(l => l.textContent)).toEqual(names.map(n => [sky, workshop, birds].find(g => g.name === n)!).map(g => `${g.name}${g.videos} videos`))
+    await user.type(screen.getByRole('searchbox', { name: 'Narrow the groups' }), 'zzzz')
+    expect(await screen.findByText('No groups match')).toBeInTheDocument()
+  })
 })

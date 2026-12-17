@@ -131,4 +131,32 @@ describe('An iPlayer programme', () => {
     openApp(`/channels/${programme.id}`)
     expect(await screen.findByText('No episodes to watch')).toBeInTheDocument()
   })
+
+  it('finds channels by the words of their name or handle, and says when none match', async () => {
+    const { user } = openApp('/channels')
+    await screen.findByRole('list', { name: 'Channels' })
+    await user.type(screen.getByRole('searchbox', { name: 'Narrow the channels' }), 'night')
+    await waitFor(() => expect(within(screen.getByRole('list', { name: 'Channels' })).getAllByRole('link')).toHaveLength(1))
+    expect(within(screen.getByRole('list', { name: 'Channels' })).getByRole('link')).toHaveTextContent('Night Sky')
+    await user.clear(screen.getByRole('searchbox', { name: 'Narrow the channels' }))
+    await waitFor(() => expect(within(screen.getByRole('list', { name: 'Channels' })).getAllByRole('link')).toHaveLength(4))
+    await user.type(screen.getByRole('searchbox', { name: 'Narrow the channels' }), 'zzz')
+    expect(await screen.findByText('No channels match')).toBeInTheDocument()
+  })
+
+  it('orders by name and narrows by source', async () => {
+    const { router } = openApp('/channels?sort=name')
+    const names = async () => within(await screen.findByRole('list', { name: 'Channels' })).getAllByRole('link').map(l => l.querySelector('span:not([aria-hidden]) > span')?.textContent)
+    expect(await names()).toEqual(['Kitchen Science', 'Night Sky', 'Rivers and Coasts', 'Workshop Notes'])
+    await act(() => router.navigate('/channels?source=plex'))
+    expect(await screen.findByText('No channels match')).toBeInTheDocument()
+  })
+
+  it('searches the channel’s own videos and offers the filters Search has', async () => {
+    const { user } = openApp(`/channels/${workshop.id}`)
+    await screen.findByRole('list', { name: `Videos from ${workshop.title}` })
+    expect(screen.getByRole('group', { name: 'Narrow the videos' })).toBeInTheDocument()
+    await user.type(screen.getByRole('searchbox', { name: 'Search these videos' }), 'zzzzqq')
+    expect(await screen.findByText('No videos yet')).toBeInTheDocument()
+  })
 })
