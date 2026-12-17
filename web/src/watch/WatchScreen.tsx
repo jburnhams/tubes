@@ -277,7 +277,23 @@ function Stage({ v }: { v: VideoDetail }) {
           </>
         )}
       </dl>
+      <Description text={v.description} tagline={v.tagline} />
     </div>
+  )
+}
+
+/** What the source says the video is (a synopsis, a description): its tagline over it, the first lines until Show more. Nothing when there is none. */
+export function Description({ text, tagline }: { text?: string | null; tagline?: string | null }) {
+  const [open, setOpen] = useState(false)
+  const body = text?.trim()
+  if (!body && !tagline) return null
+  const long = (body?.length ?? 0) > 280 || (body?.split('\n').length ?? 0) > 4
+  return (
+    <section aria-label="Description" className="grid gap-1 text-tube-sm">
+      {tagline && <p className="font-medium italic">{tagline}</p>}
+      {body && <p className={`whitespace-pre-line ${open || !long ? '' : 'line-clamp-4'}`}>{body}</p>}
+      {long && <button type="button" className="w-fit font-medium text-tube-quiet" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? 'Show less' : 'Show more'}</button>}
+    </section>
   )
 }
 

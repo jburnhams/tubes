@@ -4601,6 +4601,18 @@
       "title": "Channel Id",
       "type": "string"
      },
+     "description": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "What the source says it is: YouTube's description, iPlayer's or Plex's synopsis.",
+      "title": "Description"
+     },
      "duration": {
       "anyOf": [
        {
@@ -4689,6 +4701,18 @@
        }
       ],
       "title": "Series"
+     },
+     "tagline": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "A line under the title (Plex's tagline), when the source has one.",
+      "title": "Tagline"
      },
      "thumbnail": {
       "anyOf": [
