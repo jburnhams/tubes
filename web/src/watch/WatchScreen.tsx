@@ -145,7 +145,7 @@ export function Player({ src, title, heading, next, segments, kinds, length, gro
   return (
     <div ref={box}>
       <MediaPlayer kind="video" label={title} sources={[{ src, title, duration: length ?? undefined }]} attach={attach} autoPlay growing={growing !== undefined ? { status: growing } : undefined}
-        spans={spans} spanKinds={spanKinds} onSpan={onSpan} warning={warning} gain={gain} boost={BOOST} heading={pause.due && breakNow?.url ? undefined : heading} next={next} stats={pause.due && breakNow?.url ? undefined : stats}
+        spans={spans} spanKinds={spanKinds} onSpan={onSpan} warning={warning} gain={gain} boost={BOOST} heading={pause.due && breakNow?.url ? undefined : heading} next={pause.due && breakNow?.url ? undefined : next} stats={pause.due && breakNow?.url ? undefined : stats}
         status={breakNow?.url && !pause.due ? <Button variant="ghost" size="sm" onClick={pause.start}>Break now · next in <span className="tabular-nums">{runningTime(pause.left)}</span></Button> : undefined}
         overlay={media => pause.due && breakNow?.url ? <BreakFrame url={breakNow.url} limitMinutes={breakNow.limit_minutes} onDone={pause.end} /> : picked && (
           <p role="status" className="absolute bottom-3 left-3 flex items-center gap-2 rounded-overlay border border-border bg-background px-3 py-1 type-body-sm text-foreground shadow-overlay">
@@ -296,7 +296,9 @@ export function useNextChoices(current: string): MediaNext | undefined {
   const byId = useChannelsById()
   const shuffled = useLoad({ queryKey: keys.shuffle, queryFn: () => api.shuffle(UP_NEXT) })
   const unfinished = useLoad({ queryKey: keys.continueWatching, queryFn: () => api.continueWatching() })
-  const list = useMemo(() => upNext(current, unfinished.status === 'ready' ? unfinished.data : [], shuffled.status === 'ready' ? shuffled.data : []), [current, unfinished, shuffled])
+  const hidden = useHidden()                                           // a video the thumbnail check just found missing leaves the grid as it leaves the column
+  // Only once the shuffle is read, as the column beside the player shows it: while it loads or failed, the grid is not offered either.
+  const list = useMemo(() => shuffled.status !== 'ready' ? [] : upNext(current, unfinished.status === 'ready' ? unfinished.data : [], shuffled.data).filter(o => !hidden.has(o.id)), [current, unfinished, shuffled, hidden])
   return useMemo(() => list.length === 0 ? undefined : {
     choices: list.map(o => ({ id: o.id, title: o.title, subtitle: o.channel ?? byId.get(o.channel_id)?.title, image: o.thumbnail ?? undefined })),
     onChoose: c => void navigate(`/watch/${encodeURIComponent(c.id)}`, { state: fromState({ source: 'up_next', detail: current }, list.findIndex(o => o.id === c.id)) }),

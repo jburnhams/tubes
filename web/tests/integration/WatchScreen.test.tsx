@@ -3,6 +3,8 @@ import { http, HttpResponse } from 'msw'
 import userEvent from '@testing-library/user-event'
 import { episodes, kindsFor, sampleSegments, streams, videos } from '../../src/mocks/fixtures'
 import { channelsLoading, continueError, playFails, playLoading, shuffleError, videoLoading, withProgramme } from '../../src/mocks/handlers'
+import { fireEvent } from '@testing-library/react'
+import { flush } from '../../src/watch/missing'
 import { act, openApp, screen, waitFor, within } from '../utils/render'
 import { mock, server } from '../utils/server'
 
@@ -221,6 +223,21 @@ describe('When a video ends', () => {
     await screen.findByRole('group', { name: 'Building a bird box' })
     ended()
     expect(await screen.findByRole('group', { name: 'Up next' })).toBeInTheDocument()
+  })
+
+  it('leaves out a video the thumbnail check found missing', async () => {
+    const { container } = openApp(`/watch/${id}`)
+    const column = await screen.findByRole('list', { name: 'Up next' })
+    const [row] = within(column).getAllByRole('listitem')
+    const gone = within(row).getAllByRole('link')[0].getAttribute('href')!.replace('/watch/', '')
+    mock.gone = [gone]
+    fireEvent.error(row.querySelector('img')!)
+    await act(flush)
+    await waitFor(() => expect(within(column).queryAllByRole('listitem').some(r => r.querySelector(`a[href="/watch/${gone}"]`))).toBe(false))
+    ended()
+    const grid = await screen.findByRole('group', { name: 'Up next' })
+    expect(grid.querySelectorAll('li').length).toBeGreaterThan(0)
+    expect(container.querySelector(`[role=group] a[href="/watch/${gone}"]`)).toBeNull()
   })
 
   it('offers nothing when the list cannot be read', async () => {
