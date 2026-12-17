@@ -28,6 +28,12 @@ class Result(TypedDict):
     values: int
 
 
+CHANNELS = frozenset(
+    {"cbeebies", "cbbc"}
+)  # iPlayer categories and labels that name a children's channel: a Network, not a genre
+ACCESS = frozenset({"signed", "audio-described"})  # categories that say how it is made accessible: a Topic, not a genre
+
+
 def _words(slug: str) -> str:
     """An iPlayer category id as words: `documentaries-history` -> Documentaries History."""
     return slug.replace("-", " ").title()
@@ -87,9 +93,16 @@ def _wanted(con: db.Connection) -> list[tuple[str, str, str, str, str]]:
             add(r, "Country", t["value"])
         elif t["kind"] == "category":
             top = t["value"].split("-", 1)[0]
-            add(r, "Genre", _words(top))
-            if "-" in t["value"]:
+            if t["value"] in CHANNELS:
+                add(r, "Network", _words(t["value"]).upper() if t["value"] == "cbbc" else _words(t["value"]))
+            elif t["value"] in ACCESS:
                 add(r, "Topic", _words(t["value"]))
+            else:
+                add(r, "Genre", _words(top))
+                if "-" in t["value"]:
+                    add(r, "Topic", _words(t["value"]))
+        elif t["value"].lower() in CHANNELS:
+            add(r, "Network", "CBBC" if t["value"].lower() == "cbbc" else "CBeebies")
         else:
             add(r, "Topic", t["value"])
     for c in db.rows(
