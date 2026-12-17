@@ -25,8 +25,8 @@
 // final, so a copy that has just arrived whole still gets its last gain. Louder beside the volume goes on to 200%.
 import { useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { Link, useParams } from 'react-router'
-import { Button, DataView, describeHttpError, format, HttpError, type Load, type MediaHeading, type MediaSpanData, type MediaStat, MediaPlayer, type PlayerWarningEvent, type SpanOutcome, useAsyncAction, useLoad, usePlayerWarnings } from 'strata-react'
+import { Link, useNavigate, useParams } from 'react-router'
+import { Button, DataView, describeHttpError, format, HttpError, type Load, type MediaHeading, type MediaNext, type MediaSpanData, type MediaStat, MediaPlayer, type PlayerWarningEvent, type SpanOutcome, useAsyncAction, useLoad, usePlayerWarnings } from 'strata-react'
 import { api, describeError, keys, paths, withBase, type Channel, type Segment, type SegmentKind, type Segments, type Stream, type Video, type VideoDetail } from '../api'
 import { attachStream, startingAt } from '../player'
 import { decodes } from '../decodes'
@@ -117,7 +117,7 @@ export const RESUME_MARGIN = 10
  *  (src/tubes/loudness.py): 100% on the player's volume is the same loudness for every video, the player glides to each new gain as a
  *  copy being fetched is measured again, and Louder takes it on to BOOST percent. `stats` are Tubes' lines on the player's stats panel,
  *  shown with the heading (strata-react #414: resolution, frame rate, dropped frames, codecs, bitrate and the gain are measured there). */
-export function Player({ src, title, heading, segments, kinds, length, growing, playId, start, warning, gain, platform, started, copy, recoveries = 0, onRecover, onGaveUp, seen }: { src: string; title: string; heading?: MediaHeading; segments: Segment[]; kinds: SegmentKind[]; length: number | null; growing?: string; playId: number; start: number; warning?: PlayerWarningEvent; gain?: number | null; platform: VideoDetail['platform']; started: Stream; copy: Stream; recoveries?: number; onRecover: (time: number, saw: { buffered: [number, number][]; readyState: number }) => void; onGaveUp: (time: number) => void; seen: Seen }) {
+export function Player({ src, title, heading, next, segments, kinds, length, growing, playId, start, warning, gain, platform, started, copy, recoveries = 0, onRecover, onGaveUp, seen }: { src: string; title: string; heading?: MediaHeading; next?: MediaNext; segments: Segment[]; kinds: SegmentKind[]; length: number | null; growing?: string; playId: number; start: number; warning?: PlayerWarningEvent; gain?: number | null; platform: VideoDetail['platform']; started: Stream; copy: Stream; recoveries?: number; onRecover: (time: number, saw: { buffered: [number, number][]; readyState: number }) => void; onGaveUp: (time: number) => void; seen: Seen }) {
   const box = useRef<HTMLDivElement>(null)
   // The <video> as a ref for the progress report, read when its effect runs (the player is in the page by then).
   const element = useMemo(() => ({ get current() { return box.current!.querySelector('video')! } }), [])
@@ -145,7 +145,7 @@ export function Player({ src, title, heading, segments, kinds, length, growing, 
   return (
     <div ref={box}>
       <MediaPlayer kind="video" label={title} sources={[{ src, title, duration: length ?? undefined }]} attach={attach} autoPlay growing={growing !== undefined ? { status: growing } : undefined}
-        spans={spans} spanKinds={spanKinds} onSpan={onSpan} warning={warning} gain={gain} boost={BOOST} heading={pause.due && breakNow?.url ? undefined : heading} stats={pause.due && breakNow?.url ? undefined : stats}
+        spans={spans} spanKinds={spanKinds} onSpan={onSpan} warning={warning} gain={gain} boost={BOOST} heading={pause.due && breakNow?.url ? undefined : heading} next={next} stats={pause.due && breakNow?.url ? undefined : stats}
         status={breakNow?.url && !pause.due ? <Button variant="ghost" size="sm" onClick={pause.start}>Break now · next in <span className="tabular-nums">{runningTime(pause.left)}</span></Button> : undefined}
         overlay={media => pause.due && breakNow?.url ? <BreakFrame url={breakNow.url} limitMinutes={breakNow.limit_minutes} onDone={pause.end} /> : picked && (
           <p role="status" className="absolute bottom-3 left-3 flex items-center gap-2 rounded-overlay border border-border bg-background px-3 py-1 type-body-sm text-foreground shadow-overlay">
@@ -231,6 +231,7 @@ function Stage({ v }: { v: VideoDetail }) {
   useEffect(() => { if (whole && v.gone) void queryClient.invalidateQueries({ queryKey: keys.video(v.id) }) }, [whole, v.gone, v.id, queryClient])
   const hidden = useHidden()
   const gone = !!v.gone || hidden.has(v.id)
+  const next = useNextChoices(v.id)
 
   return (
     <div className="grid content-start gap-3">
@@ -248,7 +249,7 @@ function Stage({ v }: { v: VideoDetail }) {
           </div>
         </Frame>
       ) : s.playable ? (
-        <Player key={rebuilt.n} src={withBase(paths.playlist(copy))} title={v.title} heading={headingOf(v, channel)} segments={skips.status === 'ready' ? skips.data.segments : NONE} kinds={skips.status === 'ready' ? skips.data.categories : NO_KINDS} length={v.duration}
+        <Player key={rebuilt.n} src={withBase(paths.playlist(copy))} title={v.title} heading={headingOf(v, channel)} next={next} segments={skips.status === 'ready' ? skips.data.segments : NONE} kinds={skips.status === 'ready' ? skips.data.categories : NO_KINDS} length={v.duration}
           growing={s.complete ? undefined : savedText(s, v.duration)} playId={started!.play_id} start={rebuilt.at ?? startAt(started!.resume, s)}
           warning={warning} gain={s.loudness.gain} platform={v.platform} started={started!} copy={s} recoveries={rebuilt.n} onRecover={recover} onGaveUp={gaveUp} seen={seen} />
       ) : (
@@ -285,6 +286,21 @@ function Stage({ v }: { v: VideoDetail }) {
 export function upNext(current: string, unfinished: Video[], shuffled: Video[]): Video[] {
   const seen = new Set([current])
   return [...unfinished, ...shuffled].filter(v => !seen.has(v.id) && (seen.add(v.id), true))
+}
+
+/** What the player offers when this video ends: the same list the Up next column shows (the reads are shared by their keys), as the player's
+ *  `next` grid. Choosing one opens its watch page as a play from Up next beside this video, with its place in the list. Nothing is offered
+ *  until the list is read, or when it is empty, so a failed read only leaves the grid out. */
+export function useNextChoices(current: string): MediaNext | undefined {
+  const navigate = useNavigate()
+  const byId = useChannelsById()
+  const shuffled = useLoad({ queryKey: keys.shuffle, queryFn: () => api.shuffle(UP_NEXT) })
+  const unfinished = useLoad({ queryKey: keys.continueWatching, queryFn: () => api.continueWatching() })
+  const list = useMemo(() => upNext(current, unfinished.status === 'ready' ? unfinished.data : [], shuffled.status === 'ready' ? shuffled.data : []), [current, unfinished, shuffled])
+  return useMemo(() => list.length === 0 ? undefined : {
+    choices: list.map(o => ({ id: o.id, title: o.title, subtitle: o.channel ?? byId.get(o.channel_id)?.title, image: o.thumbnail ?? undefined })),
+    onChoose: c => void navigate(`/watch/${encodeURIComponent(c.id)}`, { state: fromState({ source: 'up_next', detail: current }, list.findIndex(o => o.id === c.id)) }),
+  }, [list, byId, navigate, current])
 }
 
 function UpNext({ current }: { current: string }) {
