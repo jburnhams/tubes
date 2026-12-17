@@ -26,8 +26,9 @@ describe('Missing videos', () => {
     fireEvent.error(thumbnailOf(second)); fireEvent.error(thumbnailOf(third)); fireEvent.error(thumbnailOf(third))
     await act(flush)
     expect(mock.checks).toEqual([[videos[1].id, videos[2].id]])                     // one call, each video once
-    await waitFor(() => expect(screen.queryByRole('link', { name: videos[1].title })).not.toBeInTheDocument())
-    expect(screen.getByRole('link', { name: videos[2].title })).toBeInTheDocument()  // YouTube still has it: it stays
+    const newest = () => within(screen.getByRole('list', { name: 'Newest videos' }))
+    await waitFor(() => expect(newest().queryByRole('link', { name: videos[1].title })).not.toBeInTheDocument())
+    expect(newest().getByRole('link', { name: videos[2].title })).toBeInTheDocument()  // YouTube still has it: it stays
   })
 
   it('tries YouTube\'s hqdefault size before reporting a thumbnail that fails', async () => {
@@ -80,7 +81,7 @@ describe('Missing videos', () => {
     openApp('/')
     const [, second] = await cards()
     fireEvent.error(thumbnailOf(second)); await act(flush)
-    expect(screen.getByRole('link', { name: videos[1].title })).toBeInTheDocument()
+    expect(within(screen.getByRole('list', { name: 'Newest videos' })).getByRole('link', { name: videos[1].title })).toBeInTheDocument()
   })
 
   it('says a failed fetch is a video YouTube no longer has', async () => {

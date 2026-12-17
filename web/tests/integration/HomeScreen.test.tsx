@@ -1,11 +1,40 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { installFakeIntersectionObserver } from 'strata-react/testing'
 import { channels } from '../../src/mocks/fixtures'
-import { channelsLoading, videosError, videosFrom, videosLaterPageError, videosLaterPageLoading, videosLong, videosNone } from '../../src/mocks/handlers'
+import { channelsLoading, shuffleEmpty, shuffleError, videosError, videosFrom, videosLaterPageError, videosLaterPageLoading, videosLong, videosNone } from '../../src/mocks/handlers'
 import { act, openApp, screen, waitFor, within } from '../utils/render'
-import { server } from '../utils/server'
+import { mock, server } from '../utils/server'
 
 describe('Home', () => {
+  it('leads with Up next, the recommender\'s picks as a row, and a play from it says so', async () => {
+    const { user, router } = openApp('/')
+    const row = await screen.findByRole('list', { name: 'Up next' })
+    const links = within(row).getAllByRole('link').filter(l => l.getAttribute('href')?.startsWith('/watch/'))
+    expect(links.length).toBeGreaterThan(1)
+    const page = screen.getAllByRole('heading', { level: 2 }).map(h => h.textContent)
+    expect(page[0]).toBe('Up next')
+    await user.click(links[1])
+    await waitFor(() => expect(router.state.location.pathname).toMatch(/^\/watch\//))
+    await waitFor(() => expect(mock.playsFrom).toEqual([{ source: 'up_next', rank: 1 }]))
+  })
+
+  it('has no Up next row when there is nothing to offer', async () => {
+    server.use(shuffleEmpty)
+    openApp('/')
+    await screen.findByRole('list', { name: 'Newest videos' })
+    expect(screen.queryByRole('list', { name: 'Up next' })).not.toBeInTheDocument()
+  })
+
+  it('has no Up next row, and no alert, when it cannot be read', async () => {
+    server.use(shuffleError)
+    openApp('/')
+    await screen.findByRole('list', { name: 'Newest videos' })
+    await act(() => new Promise(done => setTimeout(done, 100)))                 // the failed read has come back by now
+    expect(screen.queryByRole('list', { name: 'Up next' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Up next' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
   let observer: ReturnType<typeof installFakeIntersectionObserver> | undefined
   afterEach(() => { observer?.uninstall(); observer = undefined })
 
@@ -54,7 +83,7 @@ describe('Home', () => {
     const { user } = openApp('/')
     await user.click(await screen.findByRole('button', { name: 'Show more' }))
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Show more' })).toBeNull())
-    expect(screen.getAllByRole('listitem')).toHaveLength(24)
+    expect(within(screen.getByRole('list', { name: 'Newest videos' })).getAllByRole('listitem')).toHaveLength(24)
   })
 
   it('says why a later page failed, with Try again', async () => {
