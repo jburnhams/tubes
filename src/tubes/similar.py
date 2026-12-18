@@ -38,8 +38,13 @@ SNIPPET = 300  # characters of the description that go into the text
 NEAR_COPY = 0.98  # distinct episodes of one series reach 0.96, a re-upload 0.99 and up
 PER_CHANNEL = 3
 READ = 5000  # nearest rows looked at, to take each channel's best few from: one templated channel can fill the nearest thousand
-PRE_CAP = 10  # from one channel, before the library's filters and the near copies take theirs out (PER_CHANNEL stay)
-CANDIDATES = 400  # raw neighbours read for one list, before the library's filters and the rules above take theirs out (a series' own channel can fill 300)
+PRE_CAP = (
+    10  # distinct videos kept from one channel before the library's filters take theirs out (PER_CHANNEL of them stay)
+)
+PRE_COPIES = 3  # near copies of those, kept as well: one stands in when the one it copies is hidden
+CANDIDATES = (
+    400  # videos kept from those READ, best first, to be checked against the library's filters and the rules above
+)
 REFRESH = 600.0  # seconds before the matrix is read again (new embeddings come in with each sync)
 
 _lock = threading.Lock()
@@ -125,13 +130,21 @@ def similar(video_id: str, count: int = 12, now: str | None = None) -> list[Row]
         return []
     near: list[int] = [int(i) for i in scores.argpartition(-k)[-k:]]  # pyright: ignore[reportUnknownMemberType]
     top: list[int] = []
-    taken: dict[int, int] = {}
+    kept: dict[int, list[int]] = {}  # channel -> its distinct rows kept so far
+    copies: dict[int, int] = {}  # channel -> near copies kept (a copy stands in when the one it copies is hidden)
     for i in sorted(near, key=lambda i: -float(scores[i])):
-        if taken.get(chan[i], 0) < PRE_CAP:
-            taken[chan[i]] = taken.get(chan[i], 0) + 1
-            top.append(i)
-            if len(top) >= CANDIDATES:
-                break
+        same = kept.setdefault(chan[i], [])
+        if same and float((m[same] @ m[i]).max()) > NEAR_COPY:
+            if copies.get(chan[i], 0) >= PRE_COPIES:
+                continue
+            copies[chan[i]] = copies.get(chan[i], 0) + 1
+        elif len(same) >= PRE_CAP:
+            continue  # a channel's near copies of one another count once here too, or its distinct episodes ranked lower would never be looked at
+        else:
+            same.append(i)
+        top.append(i)
+        if len(top) >= CANDIDATES:
+            break
     ok, args = library.shown(now)
     wanted: list[str] = [ids[i] for i in top]
     with db.connect() as con:
