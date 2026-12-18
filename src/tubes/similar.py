@@ -224,7 +224,7 @@ def similar(video_id: str, count: int = 12, now: str | None = None) -> list[Row]
                 )
             )
         }
-    mine_words = words(mine[0]) if mine else frozenset[str]()
+    mine_words = words(mine[0] or "") if mine else frozenset[str]()
     final = {
         i: float(scores[i]) + TITLE_WEIGHT * title_match(mine_words, words(found[ids[i]]["title"]))
         for i in top
