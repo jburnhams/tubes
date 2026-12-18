@@ -2,13 +2,14 @@ import datetime as dt
 import os
 import threading
 
+import numpy as np
 import pytest
 import uvicorn
 from fastapi.testclient import TestClient
 from library import CHANNELS, VIDEOS, seed
 from test_cache import write_playlist
 
-from tubes import cache, fetcher, library, ytdlp
+from tubes import cache, db, fetcher, library, similar, ytdlp
 from tubes.server import app as server_app
 from tubes.server.app import create_app
 
@@ -193,6 +194,24 @@ def test_library_channels_and_videos(client, monkeypatch):
     v = client.get("/api/videos/ccccccccccc").json()
     assert (v["title"], v["channel"], v["plays"], v["last_played"]) == ("Stars in winter", "night sky", 0, None)
     assert client.get("/api/videos/zzz").status_code == 404
+    assert client.get("/api/videos/ccccccccccc/similar").json() == []  # nothing embedded yet
+    assert client.get("/api/videos/zzz/similar").status_code == 404
+    similar.forget()
+    similar.save(
+        {
+            v: np.array([1.0, i * 0.5] + [0.0] * (similar.DIMENSIONS - 2))
+            for i, v in enumerate(["aaaaaaaaaaa", "bbbbbbbbbbb", "ccccccccccc"])
+        }
+    )
+    assert [v["id"] for v in client.get("/api/videos/aaaaaaaaaaa/similar").json()] == ["bbbbbbbbbbb", "ccccccccccc"]
+    assert [v["id"] for v in client.get("/api/videos/aaaaaaaaaaa/similar?count=1").json()] == ["bbbbbbbbbbb"]
+    assert client.get("/api/videos/aaaaaaaaaaa/similar?count=0").status_code == 422
+    with db.connect() as con:
+        con.execute("UPDATE videos SET gone = '2026-01-01T00:00:00+00:00' WHERE id = 'bbbbbbbbbbb'")
+    similar.forget()
+    assert [v["id"] for v in client.get("/api/videos/aaaaaaaaaaa/similar").json()] == [
+        "ccccccccccc"
+    ]  # a hidden video is left out
 
     r = client.post("/api/library/sync")
     assert r.status_code == 503 and "without YOUTUBE_API_KEY" in r.json()["detail"]

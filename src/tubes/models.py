@@ -53,7 +53,7 @@ carry them, so they sort and compare as text on both engines.
   segments           parts of a video the player can skip (segments.py): from SponsorBlock for YouTube, from iPlayer's own intro and credits
                      points for an episode, under SponsorBlock's categories; `segment_checks` says when each video's source was last asked."""
 
-from sqlalchemy import BigInteger, Float, Index, MetaData, String, Text, false, true
+from sqlalchemy import BigInteger, Float, Index, LargeBinary, MetaData, String, Text, false, true
 from sqlalchemy.orm import DeclarativeBase, Mapped, MappedAsDataclass, mapped_column
 from strata_python.db import NAMING_CONVENTION
 from strata_python.recommend.store import recommend_tables
@@ -552,6 +552,16 @@ class VideoExtent(Base):
     guess: Mapped[float | None] = mapped_column(
         Float, default=None, kw_only=True
     )  # how likely the model thought it part of something, before a language model was asked (sorter.py)
+    at: Mapped[str] = mapped_column(String(40))
+
+
+class Embedding(Base):
+    __tablename__ = "embeddings"
+    video_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    model: Mapped[str] = mapped_column(
+        String(80)
+    )  # which text model made it; a new one means every video is embedded again
+    vector: Mapped[bytes] = mapped_column(LargeBinary)  # unit length, float16, little-endian (similar.py)
     at: Mapped[str] = mapped_column(String(40))
 
 

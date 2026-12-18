@@ -58,6 +58,24 @@ describe('Watch', () => {
     await waitFor(() => expect(router.state.location.pathname).not.toBe(`/watch/${id}`))
   })
 
+  it('offers similar videos beside Up next, and nothing when there are none', async () => {
+    openApp(`/watch/${id}`)
+    const section = await screen.findByRole('region', { name: 'Similar' })
+    const links = await within(section).findAllByRole('link')
+    expect(links.length).toBeGreaterThan(0)
+    expect(links.map(l => l.getAttribute('href'))).not.toContain(`/watch/${id}`)
+  })
+
+  it('leaves Similar out when the video has none', async () => {
+    let asked = 0
+    server.use(http.get('*/api/videos/:id/similar', () => { asked++; return HttpResponse.json([]) }))
+    openApp(`/watch/${id}`)
+    await screen.findByRole('region', { name: 'Up next' })
+    await waitFor(() => expect(asked).toBe(1))
+    await act(async () => { await new Promise(r => setTimeout(r, 50)) })     // the empty answer is read and left out
+    expect(screen.queryByRole('region', { name: 'Similar' })).toBeNull()
+  })
+
   it('says why Up next is missing', async () => {
     server.use(shuffleError)
     openApp(`/watch/${id}`)

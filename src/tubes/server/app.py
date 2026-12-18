@@ -101,6 +101,7 @@ from tubes import (
     quota,
     segments,
     settings,
+    similar,
     tag_images,
     tagging,
     upnext,
@@ -463,6 +464,14 @@ def create_app(recover: bool = True) -> FastAPI:
         if catalogue.recheck_past([v]):
             v = video_or_404(video_id, meta=True)  # it went: the page says so
         return dict(v, **cache.plays(video_id), tags=tagging.for_video(video_id))
+
+    @app.get("/api/videos/{video_id}/similar", responses=answer(list[A.Video]))
+    def get_similar(video_id: str, count: int = Query(12, ge=1, le=50)):
+        """The Watch page's Similar list: videos whose channel, title and description read like this one's (similar.py); empty until the video has been embedded."""
+        video_or_404(video_id)
+        shown = similar.similar(video_id, count)
+        ahead.want([v["id"] for v in shown[:6]])
+        return shown
 
     @app.post("/api/videos/{video_id}/play", responses=answer(A.Started))
     def post_play(video_id: str, b: FromIn | None = None):

@@ -39,7 +39,20 @@ PARTIAL = 0.1
 SHORT_SECONDS = 60
 CONTINUE_DAYS = 30
 CONTINUE_LIMIT = 12
-SOURCES = ("home", "continue", "channel", "search", "up_next", "watch", "rail", "chips", "channels", "group", "link")
+SOURCES = (
+    "home",
+    "continue",
+    "channel",
+    "search",
+    "up_next",
+    "similar",
+    "watch",
+    "rail",
+    "chips",
+    "channels",
+    "group",
+    "link",
+)
 OUTCOMES = ("none", "short", "partial", "full")
 DETAIL_MAX = 200
 RESUME_MIN = 10  # seconds: a play stopped before this starts again from the beginning

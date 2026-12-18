@@ -326,6 +326,7 @@ export const handlers = [
     return HttpResponse.json({ id: mock.channelViews.length })
   }),
   http.get(at(paths.shuffle), ({ request }) => HttpResponse.json(shown().slice(0, Number(new URL(request.url).searchParams.get('count') ?? 24)))),
+  http.get(at('/api/videos/:id/similar'), ({ params }) => HttpResponse.json(shown().filter(v => v.id !== params.id).slice(0, 4))),
   http.get(at(paths.videos), ({ request }) => HttpResponse.json(videoPage(request.url, shown()))),
   http.get(at('/api/videos/:id'), ({ params }) => {
     const found = find(String(params.id))
