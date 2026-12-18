@@ -19,7 +19,7 @@ What `similar` then does with the raw neighbours, which a list to watch from nee
   - near copies (a re-upload, a live stream and its recording, the same title in another language: cosine above NEAR_COPY to one already chosen)
     count once
   - at most PER_CHANNEL from one channel, this video's own channel included, so a list is not one channel's other episodes (a channel of templated
-    titles can fill the nearest thousand: a second query reads the nearest of the other channels, and each channel keeps its best PRE_CAP before
+    titles can fill the whole first read: a second query reads the nearest of the other channels, and each channel keeps its best PRE_CAP before
     anything else is looked at)
 """
 
@@ -45,7 +45,6 @@ PER_CHANNEL = 3
 READ = 200  # nearest rows read: the index's work grows with it (100 rows 18 ms, 1000 rows 110 ms)
 OTHER = 150  # and the nearest rows of other channels than this video's own, read separately
 PRE_CAP = 30  # videos kept from one channel before the library's filters take theirs out (PER_CHANNEL of them stay)
-CANDIDATES = 400  # videos kept, best first, to be checked against the library's filters and the rules above
 TITLE_WEIGHT = 0.25  # what a title's shared words add to the cosine (tested on the watch history: a little better, and a sequel comes first)
 TITLE_SKIP = frozenset(
     [
@@ -216,8 +215,6 @@ def similar(video_id: str, count: int = 12, now: str | None = None) -> list[Row]
         if taken.get(near[i][0], 0) < PRE_CAP:
             taken[near[i][0]] = taken.get(near[i][0], 0) + 1
             top.append(i)
-            if len(top) >= CANDIDATES:
-                break
     ok, args = library.shown(now)
     with db.connect() as con:
         found = {
