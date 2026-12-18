@@ -67,9 +67,12 @@ describe('Watch', () => {
   })
 
   it('leaves Similar out when the video has none', async () => {
-    server.use(http.get('*/api/videos/:id/similar', () => HttpResponse.json([])))
+    let asked = 0
+    server.use(http.get('*/api/videos/:id/similar', () => { asked++; return HttpResponse.json([]) }))
     openApp(`/watch/${id}`)
     await screen.findByRole('region', { name: 'Up next' })
+    await waitFor(() => expect(asked).toBe(1))
+    await act(async () => { await new Promise(r => setTimeout(r, 50)) })     // the empty answer is read and left out
     expect(screen.queryByRole('region', { name: 'Similar' })).toBeNull()
   })
 
