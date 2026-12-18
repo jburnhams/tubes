@@ -81,7 +81,7 @@ def missing(limit: int) -> list[Row]:
 
 
 def forget() -> None:
-    """Drop the held matrix (tests; and after `save`, so a new vector is found at once)."""
+    """Drop the held matrix (tests). The server otherwise reads it again every REFRESH seconds, which is how vectors made by `scripts/embed.py` reach it."""
     global _held
     with _lock:
         _held = None

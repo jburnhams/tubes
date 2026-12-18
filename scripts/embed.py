@@ -28,10 +28,12 @@ def main() -> int:
     ap.add_argument("--device", default="cpu")
     ap.add_argument("--all", action="store_true", help="embed every video again")
     a = ap.parse_args()
+    model = SentenceTransformer(
+        similar.MODEL, device=a.device
+    )  # loaded first: a failure here must not leave the table emptied
     if a.all:
         with db.connect() as con:
             con.execute("DELETE FROM embeddings")
-    model = SentenceTransformer(similar.MODEL, device=a.device)
     if a.device != "cpu":
         model.half()
     done = 0
