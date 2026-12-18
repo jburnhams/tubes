@@ -196,7 +196,6 @@ def test_library_channels_and_videos(client, monkeypatch):
     assert client.get("/api/videos/zzz").status_code == 404
     assert client.get("/api/videos/ccccccccccc/similar").json() == []  # nothing embedded yet
     assert client.get("/api/videos/zzz/similar").status_code == 404
-    similar.forget()
     similar.save(
         {
             v: np.array([1.0, i * 0.5] + [0.0] * (similar.DIMENSIONS - 2))
@@ -208,7 +207,6 @@ def test_library_channels_and_videos(client, monkeypatch):
     assert client.get("/api/videos/aaaaaaaaaaa/similar?count=0").status_code == 422
     with db.connect() as con:
         con.execute("UPDATE videos SET gone = '2026-01-01T00:00:00+00:00' WHERE id = 'bbbbbbbbbbb'")
-    similar.forget()
     assert [v["id"] for v in client.get("/api/videos/aaaaaaaaaaa/similar").json()] == [
         "ccccccccccc"
     ]  # a hidden video is left out

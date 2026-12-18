@@ -15,13 +15,6 @@ def vec(*xs: float) -> np.ndarray:
     return v
 
 
-@pytest.fixture(autouse=True)
-def fresh():
-    similar.forget()
-    yield
-    similar.forget()
-
-
 def library(n: int, channel: int = 0, start: int = 0):
     return [video(f"vid{i:08d}", channel) for i in range(start, start + n)]
 
@@ -78,9 +71,9 @@ def test_text_and_missing():
 
 
 def test_a_channel_that_fills_the_nearest_rows_does_not_hide_the_others(monkeypatch: pytest.MonkeyPatch):
-    monkeypatch.setattr(similar, "PRE_CAP", 2)
-    monkeypatch.setattr(similar, "CANDIDATES", 3)  # without the per-channel cap the three nearest are all channel 0's
-    monkeypatch.setattr(similar, "PRE_COPIES", 0)
+    monkeypatch.setattr(
+        similar, "READ", 3
+    )  # the three nearest are all channel 0's: the other channels are read separately
     seed(channels=CHANNELS[:2], videos=library(30) + library(2, channel=1, start=30))
     similar.save(
         {f"vid{i:08d}": vec(1, i * 0.001) for i in range(30)} | {"vid00000030": vec(0.2, 1), "vid00000031": vec(0.1, 1)}
@@ -125,7 +118,6 @@ def test_embed_missing_asks_the_service_for_the_models_vectors(monkeypatch: pyte
     assert similar.embed_missing(limit=3) == 3 and calls == [(3, similar.MODEL)]
     assert similar.embed_missing() == 2 and similar.embed_missing() == 0  # what is left, then nothing
     assert similar.missing(10) == []
-    similar.forget()
     assert len(similar.similar("vid00000000", 10)) > 0
 
 
