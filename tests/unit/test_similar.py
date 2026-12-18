@@ -86,3 +86,24 @@ def test_a_channel_that_fills_the_nearest_rows_does_not_hide_the_others(monkeypa
     )
     ids = [v["id"] for v in similar.similar("vid00000000", 10)]
     assert any(i in ids for i in ("vid00000030", "vid00000031"))  # the other channel's (one of two near copies)
+
+
+def test_words_and_title_match():
+    assert similar.words("Toy Story 2") == similar.words("Toy Story") == frozenset({"toy", "story"})
+    assert similar.words("The Jungle Book II") == frozenset({"jungle", "book"})
+    assert similar.title_match(similar.words("Toy Story"), similar.words("Toy Story 2")) == 1.0
+    assert similar.title_match(similar.words("Toy Story"), similar.words("Car Wash")) == 0.0
+    assert similar.title_match(frozenset(), similar.words("Toy Story")) == 0.0
+
+
+def test_a_sequel_comes_before_a_nearer_vector():
+    seed(
+        channels=CHANNELS[:2],
+        videos=[
+            dict(video("vid00000000", 0), title="Toy Story"),
+            dict(video("vid00000001", 1), title="Space Cars Compilation"),
+            dict(video("vid00000002", 0), title="Toy Story 2"),
+        ],
+    )
+    similar.save({"vid00000000": vec(1, 0), "vid00000001": vec(1, 0.3), "vid00000002": vec(1, 0.9)})
+    assert [v["id"] for v in similar.similar("vid00000000")] == ["vid00000002", "vid00000001"]

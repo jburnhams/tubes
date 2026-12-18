@@ -6,6 +6,8 @@ unit-length float16 bytes, tagged with the model, so a new model means embedding
 are read: the matrix is held in memory (the library of 220,000 videos is 340 MB as float32) and renewed after REFRESH seconds, and one video's
 neighbours are one matrix-vector product.
 
+Titles count twice: a sequel should come first (Toy Story 2 for Toy Story), which the embedding mostly does but not always, so the words two titles share add TITLE_WEIGHT of their Dice overlap to the cosine.
+
 Why this text and no more: tested against the watch history (the next video watched in a sitting, ranked among everything ever watched, across
 channels), the sentence models beat TF-IDF about three times over, the models were no different from each other, thumbnails (CLIP) added nothing, a
 description's boilerplate did no harm (its start helps, its end does not), and taking each channel's average out hurt, as the channel is part of what
@@ -21,6 +23,7 @@ What `similar` then does with the raw neighbours, which a list to watch from nee
 
 import datetime
 import logging
+import re
 import threading
 import time
 from typing import Any
@@ -45,6 +48,58 @@ PRE_COPIES = 3  # near copies of those, kept as well: one stands in when the one
 CANDIDATES = (
     400  # videos kept from those READ, best first, to be checked against the library's filters and the rules above
 )
+TITLE_WEIGHT = 0.25  # what a title's shared words add to the cosine (tested on the watch history: a little better, and a sequel comes first)
+TITLE_SKIP = frozenset(
+    [
+        "the",
+        "a",
+        "an",
+        "of",
+        "and",
+        "to",
+        "in",
+        "on",
+        "for",
+        "with",
+        "by",
+        "at",
+        "is",
+        "it",
+        "my",
+        "me",
+        "you",
+        "i",
+        "we",
+        "our",
+        "your",
+        "his",
+        "her",
+        "their",
+        "this",
+        "that",
+        "these",
+        "those",
+        "from",
+        "as",
+        "or",
+        "vs",
+        "full",
+        "official",
+        "video",
+        "videos",
+        "new",
+        "best",
+        "ii",
+        "iii",
+        "iv",
+        "v",
+        "vi",
+        "vii",
+        "viii",
+        "ix",
+        "x",
+    ]
+)  # words, and Roman numerals, that say nothing of which title it is
 REFRESH = 600.0  # seconds before the matrix is read again (new embeddings come in with each sync)
 
 _lock = threading.Lock()
@@ -56,6 +111,16 @@ _held: tuple[float, list[str], dict[str, int], NDArray[np.float32], list[int]] |
 def text(channel: str | None, title: str, description: str | None) -> str:
     """What a video's embedding is made from."""
     return f"{channel or ''}: {title}. {(description or '')[:SNIPPET]}"
+
+
+def words(title: str) -> frozenset[str]:
+    """The words of a title that tell it from others: letters only (no numbers, so a sequel's \"2\" is no difference), without TITLE_SKIP."""
+    return frozenset(w for w in re.findall(r"[^\W\d_]{2,}", title.lower()) if w not in TITLE_SKIP)
+
+
+def title_match(a: frozenset[str], b: frozenset[str]) -> float:
+    """0 to 1: how much of two titles' words are shared (Dice), 1 for the same words, as a film and its sequel have."""
+    return 2 * len(a & b) / (len(a) + len(b)) if a and b else 0.0
 
 
 def pack(vector: NDArray[Any]) -> bytes:
@@ -148,6 +213,7 @@ def similar(video_id: str, count: int = 12, now: str | None = None) -> list[Row]
     ok, args = library.shown(now)
     wanted: list[str] = [ids[i] for i in top]
     with db.connect() as con:
+        mine = con.execute("SELECT title FROM videos WHERE id = ?", (video_id,)).fetchone()
         found = {
             r["id"]: library.api_row(r)
             for r in db.rows(
@@ -158,18 +224,22 @@ def similar(video_id: str, count: int = 12, now: str | None = None) -> list[Row]
                 )
             )
         }
+    mine_words = words(mine[0] or "") if mine else frozenset[str]()
+    final = {
+        i: float(scores[i]) + TITLE_WEIGHT * title_match(mine_words, words(found[ids[i]]["title"]))
+        for i in top
+        if ids[i] in found
+    }
     per: dict[str, int] = {}
     chosen: list[int] = []
     out: list[Row] = []
-    for i in top:
-        r = found.get(ids[i])
-        if r is None:
-            continue
+    for i in sorted(final, key=lambda i: -final[i]):
+        r = found[ids[i]]
         if per.get(r["channel_id"], 0) >= PER_CHANNEL or (chosen and float((m[chosen] @ m[i]).max()) > NEAR_COPY):
             continue
         per[r["channel_id"]] = per.get(r["channel_id"], 0) + 1
         chosen.append(i)
-        out.append(dict(r, similarity=round(float(scores[i]), 3)))
+        out.append(dict(r, similarity=round(min(final[i], 1.0), 3)))
         if len(out) >= count:
             break
     return out
