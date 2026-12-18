@@ -36,7 +36,7 @@ DIMENSIONS = 384
 SNIPPET = 300  # characters of the description that go into the text
 NEAR_COPY = 0.98  # distinct episodes of one series reach 0.96, a re-upload 0.99 and up
 PER_CHANNEL = 3
-CANDIDATES = 300  # raw neighbours read for one list, before the library's filters and the rules above take theirs out
+CANDIDATES = 1000  # raw neighbours read for one list, before the library's filters and the rules above take theirs out (a series' own channel can fill 300)
 REFRESH = 600.0  # seconds before the matrix is read again (new embeddings come in with each sync)
 
 _lock = threading.Lock()
