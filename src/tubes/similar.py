@@ -153,6 +153,11 @@ def missing(limit: int) -> list[Row]:
         )
 
 
+def _cosine(a: np.ndarray[Any, Any], b: np.ndarray[Any, Any]) -> float:
+    """The cosine of two unit vectors."""
+    return float((a * b).sum())
+
+
 def vector_of(video_id: str) -> np.ndarray[Any, Any] | None:
     """A video's vector of MODEL, or None."""
     with db.connect() as con:
@@ -187,7 +192,7 @@ def _neighbours(video_id: str, k: int, own_channel: str | None = None) -> list[t
             f" WHERE e.model = ? AND e.video_id <> ?{skip}",
             (MODEL, video_id, *extra),
         ).fetchall()
-    scored = [(r[0], r[1], float(np.dot(q, np.array(json.loads(r[2]))))) for r in found]
+    scored = [(r[0], r[1], _cosine(q, np.array(json.loads(r[2]), dtype=np.float64))) for r in found]
     return sorted(scored, key=lambda t: -t[2])[:k]
 
 
@@ -235,7 +240,7 @@ def similar(video_id: str, count: int = 12, now: str | None = None) -> list[Row]
         if per.get(r["channel_id"], 0) >= PER_CHANNEL:
             continue
         v = vector_of(i)
-        if v is None or any(float(np.dot(v, c)) > NEAR_COPY for c in chosen):
+        if v is None or any(_cosine(v, c) > NEAR_COPY for c in chosen):
             continue
         per[r["channel_id"]] = per.get(r["channel_id"], 0) + 1
         chosen.append(v)
