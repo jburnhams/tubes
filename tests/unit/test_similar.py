@@ -74,3 +74,13 @@ def test_text_and_missing():
     similar.save({"vid00000001": vec(1)})
     assert {r["id"] for r in similar.missing(10)} == {"vid00000000", "vid00000002"}
     assert len(similar.missing(1)) == 1
+
+
+def test_a_channel_that_fills_the_nearest_rows_does_not_hide_the_others(monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setattr(similar, "PRE_CAP", 2)
+    seed(channels=CHANNELS[:2], videos=library(30) + library(2, channel=1, start=30))
+    similar.save(
+        {f"vid{i:08d}": vec(1, i * 0.001) for i in range(30)} | {"vid00000030": vec(0.2, 1), "vid00000031": vec(0.1, 1)}
+    )
+    ids = [v["id"] for v in similar.similar("vid00000000", 10)]
+    assert any(i in ids for i in ("vid00000030", "vid00000031"))  # the other channel's (one of two near copies)
