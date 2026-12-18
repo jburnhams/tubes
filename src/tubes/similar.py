@@ -15,7 +15,8 @@ What `similar` then does with the raw neighbours, which a list to watch from nee
   - only what the lists show (`library.shown`), never the video itself
   - near copies (a re-upload, a live stream and its recording, the same title in another language: cosine above NEAR_COPY to one already chosen)
     count once
-  - at most PER_CHANNEL from one channel, this video's own channel included, so a list is not one channel's other episodes
+  - at most PER_CHANNEL from one channel, this video's own channel included, so a list is not one channel's other episodes (a channel of templated titles can
+    fill the nearest thousand: the nearest READ are read and each channel's best PRE_CAP kept before anything else is looked at)
 """
 
 import datetime
@@ -36,11 +37,20 @@ DIMENSIONS = 384
 SNIPPET = 300  # characters of the description that go into the text
 NEAR_COPY = 0.98  # distinct episodes of one series reach 0.96, a re-upload 0.99 and up
 PER_CHANNEL = 3
-CANDIDATES = 1000  # raw neighbours read for one list, before the library's filters and the rules above take theirs out (a series' own channel can fill 300)
+READ = 5000  # nearest rows looked at, to take each channel's best few from: one templated channel can fill the nearest thousand
+PRE_CAP = (
+    10  # distinct videos kept from one channel before the library's filters take theirs out (PER_CHANNEL of them stay)
+)
+PRE_COPIES = 3  # near copies of those, kept as well: one stands in when the one it copies is hidden
+CANDIDATES = (
+    400  # videos kept from those READ, best first, to be checked against the library's filters and the rules above
+)
 REFRESH = 600.0  # seconds before the matrix is read again (new embeddings come in with each sync)
 
 _lock = threading.Lock()
-_held: tuple[float, list[str], dict[str, int], NDArray[np.float32]] | None = None  # (read at, ids, id -> row, matrix)
+_held: tuple[float, list[str], dict[str, int], NDArray[np.float32], list[int]] | None = (
+    None  # (read at, ids, id -> row, matrix, each row's channel as a number)
+)
 
 
 def text(channel: str | None, title: str, description: str | None) -> str:
@@ -87,34 +97,54 @@ def forget() -> None:
         _held = None
 
 
-def _matrix() -> tuple[list[str], dict[str, int], NDArray[np.float32]]:
+def _matrix() -> tuple[list[str], dict[str, int], NDArray[np.float32], list[int]]:
     global _held
     with _lock:
         if _held is None or time.monotonic() - _held[0] > REFRESH:
             with db.connect() as con:
-                found = con.execute("SELECT video_id, vector FROM embeddings WHERE model = ?", (MODEL,)).fetchall()
+                found = con.execute(
+                    "SELECT e.video_id, e.vector, COALESCE(v.channel_id, '') FROM embeddings e LEFT JOIN videos v ON v.id = e.video_id WHERE e.model = ?",
+                    (MODEL,),
+                ).fetchall()
             ids = [r[0] for r in found]
+            codes: dict[str, int] = {}
+            chan = [codes.setdefault(r[2], len(codes)) for r in found]
             m = np.empty((len(found), DIMENSIONS), dtype=np.float32)
             for i, r in enumerate(found):
                 m[i] = np.frombuffer(bytes(r[1]), dtype="<f2")  # pyright: ignore[reportUnknownMemberType]
-            _held = (time.monotonic(), ids, {v: i for i, v in enumerate(ids)}, m)
-        return _held[1], _held[2], _held[3]
+            _held = (time.monotonic(), ids, {v: i for i, v in enumerate(ids)}, m, chan)
+        return _held[1], _held[2], _held[3], _held[4]
 
 
 def similar(video_id: str, count: int = 12, now: str | None = None) -> list[Row]:
     """Up to `count` videos like this one, most alike first (each a library row, as every list's), each with its `similarity` 0 to 1; empty when the
     video has no vector yet."""
-    ids, where, m = _matrix()
+    ids, where, m, chan = _matrix()
     if video_id not in where:
         return []
     q = m[where[video_id]]
     scores = m @ q
     scores[where[video_id]] = -1.0
-    k = min(CANDIDATES, len(ids) - 1)
+    k = min(READ, len(ids) - 1)
     if k < 1:
         return []
-    near: list[int] = [int(i) for i in scores.argsort()[::-1][:k]]
-    top = sorted(near, key=lambda i: -float(scores[i]))
+    near: list[int] = [int(i) for i in scores.argpartition(-k)[-k:]]  # pyright: ignore[reportUnknownMemberType]
+    top: list[int] = []
+    kept: dict[int, list[int]] = {}  # channel -> its distinct rows kept so far
+    copies: dict[int, int] = {}  # channel -> near copies kept (a copy stands in when the one it copies is hidden)
+    for i in sorted(near, key=lambda i: -float(scores[i])):
+        same = kept.setdefault(chan[i], [])
+        if same and float((m[same] @ m[i]).max()) > NEAR_COPY:
+            if copies.get(chan[i], 0) >= PRE_COPIES:
+                continue
+            copies[chan[i]] = copies.get(chan[i], 0) + 1
+        elif len(same) >= PRE_CAP:
+            continue  # a channel's near copies of one another count once here too, or its distinct episodes ranked lower would never be looked at
+        else:
+            same.append(i)
+        top.append(i)
+        if len(top) >= CANDIDATES:
+            break
     ok, args = library.shown(now)
     wanted: list[str] = [ids[i] for i in top]
     with db.connect() as con:
