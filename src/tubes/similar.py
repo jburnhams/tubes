@@ -1,14 +1,14 @@
 """Similar videos: the nearest neighbours of a video's text embedding (the Watch page's Similar list).
 
-Each video's text (its channel, title and the start of its description) is turned into a vector by strata-models' `text-embed` role (the model MODEL, chosen by the eval below), by `tubes embed` after each sync for the videos
+Each video's text (its channel, title and the start of its description) is turned into a vector by strata-models' `text-embed` role (the model MODEL, the role's default), by `tubes embed` after each sync for the videos
 that have none, and kept in the `embeddings` table as unit-length float16 bytes, tagged with the model, so a new model means embedding again and
-the old rows are ignored until then. Here only the vectors are read: the matrix is held in memory (the library of 220,000 videos is 680 MB as float32) and renewed after REFRESH seconds, and one video's
+the old rows are ignored until then. Here only the vectors are read: the matrix is held in memory (the library of 220,000 videos is 900 MB as float32) and renewed after REFRESH seconds, and one video's
 neighbours are one matrix-vector product.
 
 Titles count twice: a sequel should come first (Toy Story 2 for Toy Story), which the embedding mostly does but not always, so the words two titles share add TITLE_WEIGHT of their Dice overlap to the cosine.
 
 Why this text and no more: tested against the watch history (the next video watched in a sitting, ranked among everything ever watched, across
-channels), the sentence models beat TF-IDF about three times over, the four `text-embed` models served by strata-models differed by little (cross-channel recall@10: embeddinggemma-300m 0.080, nomic-embed 0.080, bge-m3 0.075, qwen3-embedding-0.6b 0.062: the first, the smallest with the widest vectors, is MODEL), thumbnails (CLIP) added nothing, a
+channels), the sentence models beat TF-IDF about three times over, the four `text-embed` models served by strata-models differed by little (cross-channel recall@10: embeddinggemma-300m 0.080, nomic-embed 0.080, bge-m3 0.075, qwen3-embedding-0.6b 0.062; the default, bge-m3, is kept for one model across the apps), thumbnails (CLIP) added nothing, a
 description's boilerplate did no harm (its start helps, its end does not), and taking each channel's average out hurt, as the channel is part of what
 is alike (docs, tubes log 2026-12-18).
 
@@ -35,8 +35,8 @@ from tubes import db, library
 from tubes.db import Row
 
 LOG = logging.getLogger(__name__)
-MODEL = "embeddinggemma-300m"  # strata-models' key, passed with every call so the role's default (bge-m3, for mail) is not used
-DIMENSIONS = 768
+MODEL = "bge-m3"  # the `text-embed` role's default, named in every call so that a changed default cannot mix two models' vectors: follow it by changing this and embedding again
+DIMENSIONS = 1024
 BATCH = 64
 SNIPPET = 300  # characters of the description that go into the text
 NEAR_COPY = 0.98  # distinct episodes of one series reach 0.96, a re-upload 0.99 and up
