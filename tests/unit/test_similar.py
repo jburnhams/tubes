@@ -4,6 +4,7 @@ a channel's videos past PER_CHANNEL."""
 import numpy as np
 import pytest
 from library import CHANNELS, seed, video
+from strata_python.clients import models as service
 
 from tubes import db, similar
 
@@ -107,3 +108,36 @@ def test_a_sequel_comes_before_a_nearer_vector():
     )
     similar.save({"vid00000000": vec(1, 0), "vid00000001": vec(1, 0.3), "vid00000002": vec(1, 0.9)})
     assert [v["id"] for v in similar.similar("vid00000000")] == ["vid00000002", "vid00000001"]
+
+
+def fake_service(monkeypatch: pytest.MonkeyPatch, calls: list[tuple[int, str | None]]):
+    def embed_text(texts, app, priority="normal", model=None, **_):
+        calls.append((len(texts), model))
+        return service.TextEmbeddings([list(vec(1, len(t) % 7)) for t in texts], model, similar.DIMENSIONS)
+
+    monkeypatch.setattr(service, "embed_text", embed_text)
+
+
+def test_embed_missing_asks_the_service_for_the_models_vectors(monkeypatch: pytest.MonkeyPatch):
+    seed(channels=CHANNELS[:1], videos=library(5))
+    calls: list[tuple[int, str | None]] = []
+    fake_service(monkeypatch, calls)
+    assert similar.embed_missing(limit=3) == 3 and calls == [(3, similar.MODEL)]
+    assert similar.embed_missing() == 2 and similar.embed_missing() == 0  # what is left, then nothing
+    assert similar.missing(10) == []
+    similar.forget()
+    assert len(similar.similar("vid00000000", 10)) > 0
+
+
+def test_embed_missing_keeps_what_was_made_when_the_service_goes(monkeypatch: pytest.MonkeyPatch):
+    seed(channels=CHANNELS[:1], videos=library(2))
+    fake_service(monkeypatch, [])
+    assert similar.embed_missing(limit=1) == 1
+
+    def down(*a: object, **k: object):
+        raise service.Unavailable("no service")
+
+    monkeypatch.setattr(service, "embed_text", down)
+    with pytest.raises(service.Unavailable):
+        similar.embed_missing()
+    assert len(similar.missing(10)) == 1

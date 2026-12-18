@@ -394,3 +394,18 @@ def test_openapi_matches_the_committed_schema(capsys, tmp_path):
         "watched",
         "length",
     }
+
+
+def test_embed(capsys, monkeypatch):
+    from strata_python.clients import models as service
+
+    from tubes import similar
+
+    monkeypatch.setattr(similar, "embed_missing", lambda limit=0, now=None: 7)
+    assert cli.main(["embed", "--limit", "7"]) == 0 and "7 video(s) embedded" in capsys.readouterr().out
+
+    def down(limit: int = 0, now: str | None = None) -> int:
+        raise service.Unavailable("no service")
+
+    monkeypatch.setattr(similar, "embed_missing", down)
+    assert cli.main(["embed"]) == 1 and "strata-models gave no answer" in capsys.readouterr().err

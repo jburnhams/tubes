@@ -10,6 +10,7 @@ from collections.abc import Callable
 from typing import TYPE_CHECKING
 
 from strata_python import cli as strata_cli
+from strata_python.clients import models as service
 
 from tubes import (
     __version__,
@@ -28,6 +29,7 @@ from tubes import (
     quota,
     related,
     settings,
+    similar,
     sorter,
     tag_sync,
     tagging,
@@ -312,6 +314,15 @@ def cmd_sort(args: argparse.Namespace) -> int:
     return out(args, r, "\n".join(lines))
 
 
+def cmd_embed(args: argparse.Namespace) -> int:
+    try:
+        n = similar.embed_missing(args.limit)
+    except (service.Unavailable, service.JobFailed, TimeoutError) as e:
+        print(f"  strata-models gave no answer: {e}", file=sys.stderr)
+        return 1
+    return out(args, dict(embedded=n), f"  {n} video(s) embedded")
+
+
 def cmd_quota(args: argparse.Namespace) -> int:
     u = quota.usage()
     lines = [
@@ -560,6 +571,13 @@ def main(argv: list[str] | None = None) -> int:
     )
     o.add_argument("--json", action="store_true")
     o.set_defaults(fn=cmd_sort)
+    e = sub.add_parser(
+        "embed",
+        help="embed the videos that have no text embedding yet, through strata-models (Similar on the Watch page; run after a sync)",
+    )
+    e.add_argument("--limit", type=int, default=0, help="stop after this many videos (default: all that are missing)")
+    e.add_argument("--json", action="store_true")
+    e.set_defaults(fn=cmd_embed)
     w = sub.add_parser(
         "history",
         help="import a Google Takeout watch history (suggestions are made from it), sync the one in the history database (history_url, history_table), list them, remove one, or refresh the suggestions",
