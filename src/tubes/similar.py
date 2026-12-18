@@ -1,15 +1,14 @@
 """Similar videos: the nearest neighbours of a video's text embedding (the Watch page's Similar list).
 
-Each video's text (its channel, title and the start of its description) is turned into a vector by a small sentence model, made by `scripts/embed.py`
-(its libraries are its own, as `scripts/regroup.py`'s are; weekly or after a sync, for the videos that have none) and kept in the `embeddings` table as
-unit-length float16 bytes, tagged with the model, so a new model means embedding again and the old rows are ignored until then. Here only the vectors
-are read: the matrix is held in memory (the library of 220,000 videos is 340 MB as float32) and renewed after REFRESH seconds, and one video's
+Each video's text (its channel, title and the start of its description) is turned into a vector by strata-models' `text-embed` role (the model MODEL, chosen by the eval below), by `tubes embed` after each sync for the videos
+that have none, and kept in the `embeddings` table as unit-length float16 bytes, tagged with the model, so a new model means embedding again and
+the old rows are ignored until then. Here only the vectors are read: the matrix is held in memory (the library of 220,000 videos is 680 MB as float32) and renewed after REFRESH seconds, and one video's
 neighbours are one matrix-vector product.
 
 Titles count twice: a sequel should come first (Toy Story 2 for Toy Story), which the embedding mostly does but not always, so the words two titles share add TITLE_WEIGHT of their Dice overlap to the cosine.
 
 Why this text and no more: tested against the watch history (the next video watched in a sitting, ranked among everything ever watched, across
-channels), the sentence models beat TF-IDF about three times over, the models were no different from each other, thumbnails (CLIP) added nothing, a
+channels), the sentence models beat TF-IDF about three times over, the four `text-embed` models served by strata-models differed by little (cross-channel recall@10: embeddinggemma-300m 0.080, nomic-embed 0.080, bge-m3 0.075, qwen3-embedding-0.6b 0.062: the first, the smallest with the widest vectors, is MODEL), thumbnails (CLIP) added nothing, a
 description's boilerplate did no harm (its start helps, its end does not), and taking each channel's average out hurt, as the channel is part of what
 is alike (docs, tubes log 2026-12-18).
 
@@ -30,13 +29,15 @@ from typing import Any
 
 import numpy as np
 from numpy.typing import NDArray
+from strata_python.clients import models as service
 
 from tubes import db, library
 from tubes.db import Row
 
 LOG = logging.getLogger(__name__)
-MODEL = "sentence-transformers/all-MiniLM-L6-v2"
-DIMENSIONS = 384
+MODEL = "embeddinggemma-300m"  # strata-models' key, passed with every call so the role's default (bge-m3, for mail) is not used
+DIMENSIONS = 768
+BATCH = 64
 SNIPPET = 300  # characters of the description that go into the text
 NEAR_COPY = 0.98  # distinct episodes of one series reach 0.96, a re-upload 0.99 and up
 PER_CHANNEL = 3
@@ -243,3 +244,18 @@ def similar(video_id: str, count: int = 12, now: str | None = None) -> list[Row]
         if len(out) >= count:
             break
     return out
+
+
+def embed_missing(limit: int = 0, now: str | None = None) -> int:
+    """Embed videos that have no vector of MODEL yet, newest first, `limit` of them (0: all), through strata-models at low priority; how many were made.
+    Raises service.Unavailable or service.JobFailed when the service gives no answer (what was made before it is kept)."""
+    done = 0
+    while not limit or done < limit:
+        rows = missing(min(BATCH * 8, limit - done) if limit else BATCH * 8)
+        if not rows:
+            break
+        made = service.embed_text(
+            [text(r["channel"], r["title"], r["description"]) for r in rows], "tubes", "low", MODEL, batch=BATCH
+        )
+        done += save({r["id"]: np.asarray(v, dtype=np.float32) for r, v in zip(rows, made.vectors, strict=True)}, now)
+    return done
