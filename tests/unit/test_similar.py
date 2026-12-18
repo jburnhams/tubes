@@ -78,6 +78,7 @@ def test_text_and_missing():
 
 def test_a_channel_that_fills_the_nearest_rows_does_not_hide_the_others(monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setattr(similar, "PRE_CAP", 2)
+    monkeypatch.setattr(similar, "CANDIDATES", 3)  # without the per-channel cap the three nearest are all channel 0's
     seed(channels=CHANNELS[:2], videos=library(30) + library(2, channel=1, start=30))
     similar.save(
         {f"vid{i:08d}": vec(1, i * 0.001) for i in range(30)} | {"vid00000030": vec(0.2, 1), "vid00000031": vec(0.1, 1)}
