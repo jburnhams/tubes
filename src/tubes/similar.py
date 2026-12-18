@@ -42,8 +42,8 @@ BATCH = 64
 SNIPPET = 300  # characters of the description that go into the text
 NEAR_COPY = 0.98  # distinct episodes of one series reach 0.96, a re-upload 0.99 and up
 PER_CHANNEL = 3
-READ = 1000  # nearest rows read (also the most pgvector's `hnsw.ef_search` allows without a rescan)
-OTHER = 300  # and the nearest rows of other channels than this video's own, read separately
+READ = 200  # nearest rows read: the index's work grows with it (100 rows 18 ms, 1000 rows 110 ms)
+OTHER = 150  # and the nearest rows of other channels than this video's own, read separately
 PRE_CAP = 30  # videos kept from one channel before the library's filters take theirs out (PER_CHANNEL of them stay)
 CANDIDATES = 400  # videos kept, best first, to be checked against the library's filters and the rules above
 TITLE_WEIGHT = 0.25  # what a title's shared words add to the cosine (tested on the watch history: a little better, and a sequel comes first)
@@ -174,7 +174,9 @@ def _neighbours(video_id: str, k: int, own_channel: str | None = None) -> list[t
     extra: tuple[Any, ...] = (own_channel,) if own_channel else ()
     if _postgres():
         with db.connect() as con:
-            con.execute("SET LOCAL hnsw.ef_search = 1000")
+            con.execute(
+                f"SET LOCAL hnsw.ef_search = {max(40, min(k, 1000))}"
+            )  # the index finds this many before it answers
             con.execute("SET LOCAL hnsw.iterative_scan = relaxed_order")  # a filtered scan still fills k
             sql = (
                 "SELECT e.video_id, v.channel_id, 1 - (e.vector OPERATOR(public.<=>) (SELECT vector FROM embeddings WHERE video_id = ? AND model = ?)) AS cosine"  # noqa: S608
