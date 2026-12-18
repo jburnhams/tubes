@@ -7782,6 +7782,62 @@
     "summary": "Get Segments"
    }
   },
+  "/api/videos/{video_id}/similar": {
+   "get": {
+    "description": "The Watch page's Similar list: videos whose channel, title and description read like this one's (similar.py); empty until the video has been embedded.",
+    "operationId": "get_similar_api_videos__video_id__similar_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "video_id",
+      "required": true,
+      "schema": {
+       "title": "Video Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "count",
+      "required": false,
+      "schema": {
+       "default": 12,
+       "maximum": 50,
+       "minimum": 1,
+       "title": "Count",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/Video"
+         },
+         "title": "Response 200 Get Similar Api Videos  Video Id  Similar Get",
+         "type": "array"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Get Similar"
+   }
+  },
   "/api/videos/{video_id}/stall": {
    "post": {
     "description": "The player stalled with the copy ahead of it and is reconnecting: write what it saw to the log (journalctl) beside the copy's own state.",

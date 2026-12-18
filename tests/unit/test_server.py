@@ -193,6 +193,8 @@ def test_library_channels_and_videos(client, monkeypatch):
     v = client.get("/api/videos/ccccccccccc").json()
     assert (v["title"], v["channel"], v["plays"], v["last_played"]) == ("Stars in winter", "night sky", 0, None)
     assert client.get("/api/videos/zzz").status_code == 404
+    assert client.get("/api/videos/ccccccccccc/similar").json() == []  # nothing embedded yet
+    assert client.get("/api/videos/zzz/similar").status_code == 404
 
     r = client.post("/api/library/sync")
     assert r.status_code == 503 and "without YOUTUBE_API_KEY" in r.json()["detail"]

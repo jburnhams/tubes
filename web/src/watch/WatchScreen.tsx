@@ -1,6 +1,6 @@
 // The one question: "Can I watch this now?" Laid out as the old Tubes watch page: the player, the
 // title, the channel, a grey box with the views, age and how much of the video is on this server,
-// and Up next beside it (below it on a narrow screen).
+// and Similar and Up next beside it (below it on a narrow screen).
 //
 // Opening the page is the play: it records the play and starts the fetch unless the video is already
 // in the cache (POST /play). The server writes the copy as HLS while it downloads, so the player
@@ -45,6 +45,8 @@ import { BACK_UP, MAX_RECOVERIES, playbackOf, useStallWatch } from './stall'
 export const POLL_MS = 1000
 /** How many videos Up next offers. */
 export const UP_NEXT = 12
+/** How many similar videos the Similar list offers. */
+export const SIMILAR = 6
 
 /** Polling stops once the copy is whole and its loudness measured (the last measurement sets the final gain), or the fetch has failed. */
 export const settled = (s: Stream | undefined) => !!s && ((s.complete && s.loudness.final) || s.state === 'failed')
@@ -352,6 +354,25 @@ function UpNext({ current }: { current: string }) {
   )
 }
 
+/** Similar: videos that read like this one. Nothing at all (no heading either) until it has been embedded, while it loads, or if the read fails:
+ *  Up next beside it is the page's one list, this only adds to it. */
+function Similar({ current }: { current: string }) {
+  const load = useLoad({ queryKey: keys.similar(current), queryFn: () => api.similar(current, SIMILAR) })
+  const byId = useChannelsById()
+  const hidden = useHidden()
+  if (load.status !== 'ready') return null
+  const list = load.data.filter(o => !hidden.has(o.id))
+  if (list.length === 0) return null
+  return (
+    <section aria-labelledby="similar" className="grid content-start gap-3">
+      <h2 id="similar" className="text-tube-base font-medium">Similar</h2>
+      <FromHere source="similar" detail={current}>
+        <ul aria-label="Similar" className="grid gap-3">{list.map((o, i) => <VideoRow key={o.id} v={o} channel={byId.get(o.channel_id)} size="small" rank={i} />)}</ul>
+      </FromHere>
+    </section>
+  )
+}
+
 export function WatchScreen() {
   const { id = '' } = useParams()
   const video = useLoad({
@@ -365,7 +386,7 @@ export function WatchScreen() {
         {v => <Stage key={v.id} v={v} />}
       </DataView>
       </div>
-      <div className="shrink-0 xl:w-96"><UpNext current={id} /></div>
+      <div className="grid shrink-0 content-start gap-6 xl:w-96"><Similar current={id} /><UpNext current={id} /></div>
     </div>
   )
 }
