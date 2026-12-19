@@ -2,7 +2,7 @@
 
 A play of a video with no copy waits for yt-dlp's probe and the first segment: about 4 s signed in, longer when YouTube makes the download
 wait (fetcher.py). Here, in a background thread of the server, the first `prefetch_seconds` (default 20) of each video at the top of the Recommended
-order (recommended.py: what Home lists first) are fetched one at a time, best first, and kept as partial copies (cache.py). Nothing else is prefetched:
+order (recommended.py: what Home lists first), taken turn about with Home's "Similar to last watched" list (upnext.py), are fetched one at a time, best first, and kept as partial copies (cache.py). Nothing else is prefetched:
 what a channel's page, a search or Up next offers is not asked for, as the Recommended order is the one idea of what is likely to be played. Played,
 such a copy starts from its prefix while the whole video is fetched behind it: the download runs at 20-50 times playback speed, so it is
 level with the prefix within a few seconds.
@@ -17,6 +17,7 @@ episodes are prefetched too (their first segment comes 0.5-2.3 s after Play; the
 live and scheduled streams are not."""
 
 import datetime
+import itertools
 import re
 import sys
 import time
@@ -24,7 +25,7 @@ from collections.abc import Callable
 
 from strata_python.tasks import Ticker
 
-from tubes import cache, fetcher, library, segments, settings, ytdlp
+from tubes import cache, fetcher, library, segments, settings, upnext, ytdlp
 from tubes.db import Row
 from tubes.shape import arr, obj
 
@@ -73,12 +74,16 @@ class Prefetcher:
         self.last: Row | None = None
 
     def candidates(self) -> list[str]:
-        """Video ids to consider, in order: the top of the Recommended order."""
+        """Video ids to consider, in order: the top of the Recommended order and Home's "Similar to last watched" list, taken turn about so both
+        are ready."""
         try:
-            return [v["id"] for v in library.videos(limit=TOP, sort=library.RECOMMENDED)["videos"]]
+            top = [v["id"] for v in library.videos(limit=TOP, sort=library.RECOMMENDED)["videos"]]
+            near = [v["id"] for v in upnext.stored()]
         except Exception as e:
-            print(f"tubes: prefetch could not read the Recommended order: {e}", file=sys.stderr, flush=True)
+            print(f"tubes: prefetch could not read what to warm: {e}", file=sys.stderr, flush=True)
             return []
+        turns = [i for pair in itertools.zip_longest(near, top) for i in pair if i]
+        return list(dict.fromkeys(turns))
 
     def eligible(self, video_id: str, now: float) -> bool:
         if now - self.tried.get(video_id, -1e12) < RETRY_HOURS * 3600:

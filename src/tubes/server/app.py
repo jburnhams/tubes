@@ -436,9 +436,9 @@ def create_app(recover: bool = True) -> FastAPI:
 
     @app.get("/api/videos/similar-to-last", responses=answer(list[A.Video]))
     def get_similar_to_last(count: int = Query(12, ge=1, le=50)):
-        """Home's "Similar to last watched": videos near the last 10 watched by their embeddings, mixed with how recommended each is (upnext.py);
-        empty when none of those has been embedded yet."""
-        rows = upnext.suggested(count, seeds=viewing.last_watched(), home=True)
+        """Home's "Similar to last watched": a static list, made again whenever a video newly counts as watched, of videos near the last 10 watched by
+        their embeddings, mixed with how recommended each is (upnext.py); empty when none of those has been embedded yet."""
+        rows = upnext.stored(count)
         gone = catalogue.recheck_past(rows)
         return [v for v in rows if v["id"] not in gone]
 

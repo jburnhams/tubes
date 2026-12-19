@@ -3,6 +3,7 @@
 import datetime
 
 import numpy as np
+import pytest
 from library import CHANNELS, seed, video
 
 from tubes import db, recommended, settings, similar, upnext
@@ -212,3 +213,33 @@ def test_no_videos_by_id_is_no_query() -> None:
     from tubes import library as lib
 
     assert lib.by_ids([]) == []
+
+
+def test_the_kept_list_is_made_when_a_video_newly_counts_as_watched_and_is_read_as_it_is(monkeypatch) -> None:
+    from tubes import viewing
+
+    library(big=3, small=3)
+    embed({"big00000000": (1, 0), "big00000001": (0, 1), "big00000002": (1, 1), "sml00000000": (1, 0.5)})
+    assert upnext.stored_ids() == []  # nothing watched
+    first = viewing.start("big00000000")
+    viewing.report(first["play_id"], position=5, watched=5, length=600)  # a look: not watched
+    assert upnext.stored_ids() == []
+    viewing.report(first["play_id"], position=300, watched=300, length=600)
+    ids = upnext.stored_ids()
+    assert ids and "big00000000" not in ids
+    monkeypatch.setattr(
+        upnext, "refresh", lambda *a, **k: pytest.fail("a second report of the same play does not make it again")
+    )
+    viewing.report(first["play_id"], position=310, watched=310, length=600)
+    assert upnext.stored_ids() == ids and [v["id"] for v in upnext.stored(2)] == ids[:2]
+
+
+def test_a_damaged_kept_list_is_made_again(monkeypatch) -> None:
+    library()
+    with db.connect() as con:
+        con.execute("INSERT INTO meta (key, value) VALUES (?, 'not json')", (upnext.STORED_KEY,))
+    assert upnext.stored_ids() == []
+    monkeypatch.setattr(upnext, "suggested", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("no")))
+    with db.connect() as con:
+        con.execute("INSERT INTO plays (video_id, at, outcome) VALUES ('big00000000', ?, 'full')", (NOW,))
+    assert upnext.refresh() == []  # a failure is logged, never raised

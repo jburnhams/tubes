@@ -21,13 +21,19 @@ are what "shown lately" is read from, and both are what later work learns from (
 LOG_DAYS and pruned as new ones come in.
 
 `Settings` `up_next_engine` (default on) turns the draw off, back to the best of the blend first; so does any failure here, which is logged and never
-reaches the page."""
+reaches the page.
+
+Home's "Similar to last watched" is a static list: made again (`refresh`, in a thread) whenever a video newly counts as watched (viewing.report),
+kept in `meta` under STORED_KEY and read as it is (`stored`), so the row is the same until the next watch and prefetch can warm exactly those
+videos. Its one decision and `offered` events are logged when it is made."""
 
 import datetime
+import json
 import logging
 import secrets
+import threading
 from collections import defaultdict
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 
 from strata_python import recommend
 from strata_python.recommend.store import DecisionLog
@@ -48,6 +54,9 @@ LOG_DAYS = 30
 PLAY_WINDOW_HOURS = 12  # a play this soon after an offer counts as what it led to
 SURFACE = "up_next"
 HOME_SURFACE = "home_similar"
+STORED_KEY = "similar_last"
+HOME_COUNT = 12  # videos in the stored list
+
 PERSON = "home"  # one library, one household: the log has no one else to tell apart
 
 
@@ -194,3 +203,50 @@ def suggested(
     except Exception:
         LOG.exception("Up next's picking failed; showing the best of the blend instead")
         return best(count, now, current, seeds, home)
+
+
+def _spawn(work: Callable[[], object]) -> None:  # replaced in tests, which run it at once
+    threading.Thread(target=work, name="tubes-similar-last", daemon=True).start()
+
+
+SPAWN: Callable[[Callable[[], object]], None] = _spawn
+
+
+def refresh(now: str | None = None) -> list[str]:
+    """Make Home's "Similar to last watched" again from the last videos watched and keep it: the ids, best of the draw first. Never raises."""
+    from tubes import viewing
+
+    try:
+        seeds = viewing.last_watched()
+        ids = [v["id"] for v in suggested(HOME_COUNT, now, seeds=seeds, home=True)] if seeds else []
+        value = json.dumps(dict(seeds=seeds, ids=ids, at=_time(now).isoformat(timespec="seconds")))
+        with db.connect() as con:
+            con.execute(
+                "INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                (STORED_KEY, value),
+            )
+        return ids
+    except Exception:
+        LOG.exception("Similar to last watched could not be made")
+        return []
+
+
+def refresh_later() -> None:
+    SPAWN(refresh)
+
+
+def stored_ids() -> list[str]:
+    """The kept list's ids; made now if there is none yet (nothing was watched since this was added, or the library was just set up)."""
+    with db.connect() as con:
+        row = con.execute("SELECT value FROM meta WHERE key = ?", (STORED_KEY,)).fetchone()
+    if row is None:
+        return refresh()
+    try:
+        return [str(i) for i in json.loads(row[0])["ids"]]
+    except (ValueError, KeyError, TypeError):
+        return refresh()
+
+
+def stored(count: int = HOME_COUNT, now: str | None = None) -> list[Row]:
+    """Home's "Similar to last watched" as it was last made, the videos the lists still show, at most `count`."""
+    return library.by_ids(stored_ids(), now, shown_only=True)[:count]

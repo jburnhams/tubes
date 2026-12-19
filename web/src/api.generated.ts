@@ -878,8 +878,8 @@ export interface paths {
         };
         /**
          * Get Similar To Last
-         * @description Home's "Similar to last watched": videos near the last 10 watched by their embeddings, mixed with how recommended each is (upnext.py);
-         *     empty when none of those has been embedded yet.
+         * @description Home's "Similar to last watched": a static list, made again whenever a video newly counts as watched, of videos near the last 10 watched by
+         *     their embeddings, mixed with how recommended each is (upnext.py); empty when none of those has been embedded yet.
          */
         get: operations["get_similar_to_last_api_videos_similar_to_last_get"];
         put?: never;

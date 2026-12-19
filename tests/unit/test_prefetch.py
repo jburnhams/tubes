@@ -230,3 +230,13 @@ def test_page_needs_to_be_reloaded_pauses_prefetching(monkeypatch):
 
     runs(monkeypatch, reload_err)
     assert p.step() == "aaaaaaaaaaa" and p.step() == "paused" and p.state()["paused_until"] is not None
+
+
+def test_homes_similar_list_is_warmed_turn_about_with_the_recommended_top(monkeypatch):
+    seed()
+    top = [v["id"] for v in library.videos(limit=prefetch.TOP, sort=library.RECOMMENDED)["videos"]]
+    near = list(reversed(top))[:2]
+    monkeypatch.setattr(prefetch.upnext, "stored", lambda *a, **k: [dict(id=i) for i in near])
+    got = prefetch.Prefetcher().candidates()
+    assert got[0] == near[0] and got[1] == top[0]
+    assert sorted(got) == sorted(top)

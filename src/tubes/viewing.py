@@ -128,7 +128,7 @@ def report(
     with db.connect() as con:
         r = db.row(
             con.execute(
-                "SELECT p.video_id, p.watched, p.length, p.position, v.duration FROM plays p LEFT JOIN videos v ON v.id = p.video_id WHERE p.id = ?",
+                "SELECT p.video_id, p.watched, p.length, p.position, p.outcome, v.duration FROM plays p LEFT JOIN videos v ON v.id = p.video_id WHERE p.id = ?",
                 (play_id,),
             )
         )
@@ -146,6 +146,8 @@ def report(
             "UPDATE plays SET watched = ?, position = ?, length = ?, outcome = ?, updated = ? WHERE id = ?",
             (seen, position, length, result, now, play_id),
         )
+    if result in ("partial", "full") and r["outcome"] not in ("partial", "full"):
+        upnext.refresh_later()  # a video newly counts as watched: Home's "Similar to last watched" is made again
     return dict(play_id=play_id, video_id=r["video_id"], watched=seen, position=position, length=length, outcome=result)
 
 

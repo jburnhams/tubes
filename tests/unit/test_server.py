@@ -701,7 +701,7 @@ def test_break_schedule_must_be_dates_and_minutes(client):
     assert client.get("/api/settings").json()["break_schedule"] == ""
 
 
-def test_home_similar_row_route_reads_the_last_watched(client):
+def test_home_similar_row_is_a_static_list_made_again_when_a_video_is_watched(client):
     from tubes import db, similar
 
     def vec(*xs: float) -> np.ndarray:
@@ -711,11 +711,15 @@ def test_home_similar_row_route_reads_the_last_watched(client):
 
     seed()
     assert client.get("/api/videos/similar-to-last").json() == []  # nothing watched
-    with db.connect() as con:
-        con.execute(
-            "INSERT INTO plays (video_id, at, outcome) VALUES ('aaaaaaaaaaa', '2026-02-01T10:00:00+00:00', 'full')"
-        )
-    assert client.get("/api/videos/similar-to-last").json() == []  # nothing embedded
     similar.save({"aaaaaaaaaaa": vec(1, 0), "bbbbbbbbbbb": vec(1, 0.5), "ccccccccccc": vec(0.4, 1)})
-    got = client.get("/api/videos/similar-to-last").json()
-    assert sorted(v["id"] for v in got) == ["bbbbbbbbbbb", "ccccccccccc"]
+    assert client.get("/api/videos/similar-to-last").json() == []  # as made: nothing was watched
+    play = client.post("/api/videos/aaaaaaaaaaa/play", json={}).json()["play_id"]
+    assert client.get("/api/videos/similar-to-last").json() == []  # a play just started is not yet watched
+    client.post(f"/api/plays/{play}", json=dict(position=500, watched=500, length=600))
+    got = [v["id"] for v in client.get("/api/videos/similar-to-last").json()]
+    assert sorted(got) == ["bbbbbbbbbbb", "ccccccccccc"]
+    with db.connect() as con:  # reading does not change it: it stays as it was made until the next watch
+        con.execute("UPDATE videos SET gone = '2026-01-01T00:00:00+00:00' WHERE id = 'ccccccccccc'")
+    assert [v["id"] for v in client.get("/api/videos/similar-to-last").json()] == [
+        "bbbbbbbbbbb"
+    ]  # but a hidden one is left out

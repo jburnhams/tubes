@@ -27,6 +27,14 @@ def database(db_env):
 
 
 @pytest.fixture(autouse=True)
+def similar_last_at_once(monkeypatch):
+    """Home's static list is made in a thread when a play newly counts as watched (upnext.refresh_later); here at once, so a test sees it."""
+    from tubes import upnext
+
+    monkeypatch.setattr(upnext, "SPAWN", lambda work: work())
+
+
+@pytest.fixture(autouse=True)
 def loudness_waits(monkeypatch):
     """Reading a stream's status starts measuring its copy's loudness in a thread (loudness.ensure), which would run ffmpeg over every test's
     stand-in segments while the test goes on. Here it is only noted (`loudness.START.started`); the loudness tests run it."""
