@@ -1,6 +1,5 @@
 """Recommended: what makes a video appeal, the order that makes of a list (a search counting how close each title is), and the lists reading it."""
 
-
 import pytest
 from library import CHANNELS, seed, video
 
