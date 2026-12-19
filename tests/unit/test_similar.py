@@ -117,3 +117,8 @@ def test_halfvector_column_types() -> None:
 
     assert HalfVector(1024).compile(dialect=postgresql.dialect()) == "public.halfvec(1024)"
     assert HalfVector(1024).compile(dialect=sqlite.dialect()) == "TEXT"
+
+
+def test_cosine_of_any_two_vectors():
+    assert similar.cosine(vec(2, 0), vec(1, 1)) == pytest.approx(0.7071, abs=1e-3)
+    assert similar.cosine(vec(0, 0), vec(1, 1)) == 0.0
