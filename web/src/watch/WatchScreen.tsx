@@ -1,6 +1,7 @@
 // The one question: "Can I watch this now?" Laid out as the old Tubes watch page: the player, the
 // title, the channel, a grey box with the views, age and how much of the video is on this server,
-// and Similar and Up next beside it (below it on a narrow screen).
+// and Up next beside it (below it on a narrow screen): the page's one list, videos near this one by their embeddings mixed with how
+// recommended each is (src/tubes/upnext.py).
 //
 // Opening the page is the play: it records the play and starts the fetch unless the video is already
 // in the cache (POST /play). The server writes the copy as HLS while it downloads, so the player
@@ -15,8 +16,7 @@
 // The play is kept with where it was started from (the list the link was in, from.tsx), and the player
 // reports how much of it is seen as it goes (progress.ts), which is what Continue watching and later
 // suggestions are made from. A video part watched lately picks up where it stopped, if that part is
-// already on the server, with Start over beside the picture for a few seconds. Up next offers the part
-// watched videos first, then a shuffle of the library. Every so many minutes of playing, a break may pause it
+// already on the server, with Start over beside the picture for a few seconds. Every so many minutes of playing, a break may pause it
 // and show another page over the picture until that page says it is done (break.tsx, Admin > Settings > Breaks);
 // Break now under the player takes the next one at once, and counts down the playing time to it.
 // A player that stands still with the copy ahead of it is rebuilt from where it stood, and its stats panel says what it is doing (stall.ts).
@@ -45,8 +45,6 @@ import { BACK_UP, MAX_RECOVERIES, playbackOf, useStallWatch } from './stall'
 export const POLL_MS = 1000
 /** How many videos Up next offers. */
 export const UP_NEXT = 12
-/** How many similar videos the Similar list offers. */
-export const SIMILAR = 6
 
 /** Polling stops once the copy is whole and its loudness measured (the last measurement sets the final gain), or the fetch has failed. */
 export const settled = (s: Stream | undefined) => !!s && ((s.complete && s.loudness.final) || s.state === 'failed')
@@ -314,23 +312,15 @@ export function Description({ text, tagline }: { text?: string | null; tagline?:
   )
 }
 
-/** Up next: the part-watched videos first (not this one), then the shuffle, each video once. */
-export function upNext(current: string, unfinished: Video[], shuffled: Video[]): Video[] {
-  const seen = new Set([current])
-  return [...unfinished, ...shuffled].filter(v => !seen.has(v.id) && (seen.add(v.id), true))
-}
-
 /** What the player offers when this video ends: the same list the Up next column shows (the reads are shared by their keys), as the player's
  *  `next` grid. Choosing one opens its watch page as a play from Up next beside this video, with its place in the list. Nothing is offered
  *  until the list is read, or when it is empty, so a failed read only leaves the grid out. */
 export function useNextChoices(current: string): MediaNext | undefined {
   const navigate = useNavigate()
   const byId = useChannelsById()
-  const shuffled = useLoad({ queryKey: keys.shuffle, queryFn: () => api.shuffle(UP_NEXT) })
-  const unfinished = useLoad({ queryKey: keys.continueWatching, queryFn: () => api.continueWatching() })
+  const next = useLoad({ queryKey: keys.upNext(current), queryFn: () => api.upNext(current, UP_NEXT) })
   const hidden = useHidden()                                           // a video the thumbnail check just found missing leaves the grid as it leaves the column
-  // Only once the shuffle is read, as the column beside the player shows it: while it loads or failed, the grid is not offered either.
-  const list = useMemo(() => shuffled.status !== 'ready' ? [] : upNext(current, unfinished.status === 'ready' ? unfinished.data : [], shuffled.data).filter(o => !hidden.has(o.id)), [current, unfinished, shuffled, hidden])
+  const list = useMemo(() => next.status !== 'ready' ? [] : next.data.filter(o => !hidden.has(o.id)), [next, hidden])   // while it loads or failed, the grid is not offered either
   return useMemo(() => list.length === 0 ? undefined : {
     choices: list.map(o => ({ id: o.id, title: o.title, subtitle: o.channel ?? byId.get(o.channel_id)?.title, image: o.thumbnail ?? undefined })),
     onChoose: c => void navigate(`/watch/${encodeURIComponent(c.id)}`, { state: fromState({ source: 'up_next', detail: current }, list.findIndex(o => o.id === c.id)) }),
@@ -338,36 +328,16 @@ export function useNextChoices(current: string): MediaNext | undefined {
 }
 
 function UpNext({ current }: { current: string }) {
-  const load = useLoad({ queryKey: keys.shuffle, queryFn: () => api.shuffle(UP_NEXT) })
-  const unfinished = useLoad({ queryKey: keys.continueWatching, queryFn: () => api.continueWatching() })
+  const load = useLoad({ queryKey: keys.upNext(current), queryFn: () => api.upNext(current, UP_NEXT) })
   const byId = useChannelsById()
-  const first = unfinished.status === 'ready' ? unfinished.data : []          // a failed read of these only leaves them out
+  const hidden = useHidden()
   return (
     <section aria-labelledby="up-next" className="grid content-start gap-3">
       <h2 id="up-next" className="text-tube-base font-medium">Up next</h2>
       <FromHere source="up_next" detail={current}>
         <DataView error={trouble} state={load} skeleton={<RowsSkeleton rows={6} size="small" />} isEmpty={() => false} empty={null}>
-          {vs => <ul aria-label="Up next" className="grid gap-3">{upNext(current, first, vs).map((o, i) => <VideoRow key={o.id} v={o} channel={byId.get(o.channel_id)} size="small" rank={i} />)}</ul>}
+          {vs => <ul aria-label="Up next" className="grid gap-3">{vs.filter(o => !hidden.has(o.id)).map((o, i) => <VideoRow key={o.id} v={o} channel={byId.get(o.channel_id)} size="small" rank={i} />)}</ul>}
         </DataView>
-      </FromHere>
-    </section>
-  )
-}
-
-/** Similar: videos that read like this one. Nothing at all (no heading either) until it has been embedded, while it loads, or if the read fails:
- *  Up next beside it is the page's one list, this only adds to it. */
-function Similar({ current }: { current: string }) {
-  const load = useLoad({ queryKey: keys.similar(current), queryFn: () => api.similar(current, SIMILAR) })
-  const byId = useChannelsById()
-  const hidden = useHidden()
-  if (load.status !== 'ready') return null
-  const list = load.data.filter(o => !hidden.has(o.id))
-  if (list.length === 0) return null
-  return (
-    <section aria-labelledby="similar" className="grid content-start gap-3">
-      <h2 id="similar" className="text-tube-base font-medium">Similar</h2>
-      <FromHere source="similar" detail={current}>
-        <ul aria-label="Similar" className="grid gap-3">{list.map((o, i) => <VideoRow key={o.id} v={o} channel={byId.get(o.channel_id)} size="small" rank={i} />)}</ul>
       </FromHere>
     </section>
   )
@@ -386,7 +356,7 @@ export function WatchScreen() {
         {v => <Stage key={v.id} v={v} />}
       </DataView>
       </div>
-      <div className="grid shrink-0 content-start gap-6 xl:w-96"><Similar current={id} /><UpNext current={id} /></div>
+      <div className="grid shrink-0 content-start gap-6 xl:w-96"><UpNext current={id} /></div>
     </div>
   )
 }

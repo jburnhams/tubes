@@ -15,13 +15,23 @@ def database(db_env):
     """Every test gets its own migrated database (strata_python.db's `db_env`: a SQLite copy of a template migrated once, or a throwaway
     Postgres database with `pytest --pg`), through the same TUBES_DATABASE_URL a deployment would set, so subprocesses (the integration
     suite) use it too. Tubes keeps an engine per URL (db.py), so it forgets them around each test."""
-    from tubes import db, tagging
+    from tubes import db, recommended, tagging
 
     db.reset()
     tagging._VALUES.clear()
+    recommended.reset()
     yield db_env
     db.reset()
     tagging._VALUES.clear()
+    recommended.reset()
+
+
+@pytest.fixture(autouse=True)
+def similar_last_at_once(monkeypatch):
+    """Home's static list is made in a thread when a play newly counts as watched (upnext.refresh_later); here at once, so a test sees it."""
+    from tubes import upnext
+
+    monkeypatch.setattr(upnext, "SPAWN", lambda work: work())
 
 
 @pytest.fixture(autouse=True)

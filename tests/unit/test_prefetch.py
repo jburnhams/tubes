@@ -1,5 +1,6 @@
 """prefetch.py: how much of a start is prefetched, which videos and when, and going easy on YouTube."""
 
+import datetime
 import threading
 import time
 
@@ -85,30 +86,38 @@ def test_home_first_then_nothing_twice(monkeypatch):
     )
 
 
-def test_a_list_is_fetched_from_its_first_video(monkeypatch):
+def test_the_top_of_the_recommended_order_is_fetched_best_first(monkeypatch):
     seed()
     done = runs(monkeypatch)
     p = prefetch.Prefetcher(clock=lambda: DAY)
-    p.want(["aaaaaaaaaaa", "bbbbbbbbbbb", "ccccccccccc"])
-    p.step()
-    p.step()
-    assert [v for v, _ in done] == ["aaaaaaaaaaa", "bbbbbbbbbbb"]
+    top = [v["id"] for v in library.videos(limit=prefetch.TOP, sort=library.RECOMMENDED)["videos"]]
+    assert p.candidates() == top
+    for _ in top:
+        p.step()
+    assert [v for v, _ in done] == top
 
 
-def test_offered_videos_go_first_latest_first(monkeypatch):
+def test_a_watched_channels_videos_move_up_and_nothing_offered_elsewhere_is_asked_for(monkeypatch):
     seed()
-    done = runs(monkeypatch)
+    runs(monkeypatch)
     p = prefetch.Prefetcher(clock=lambda: DAY)
-    p.want(["ccccccccccc"])
-    p.want(["ddddddddddd", "zzzzzzzzzzz"])  # one not in the library is passed over
-    p.step()
-    p.step()
-    p.step()
-    assert [v for v, _ in done] == ["ddddddddddd", "ccccccccccc", "aaaaaaaaaaa"]
-    p.want([f"x{i:010d}" for i in range(prefetch.ASKED + 5)])
-    assert (
-        len(p.asked) == prefetch.ASKED and "x0000000000" in p.asked and "x0000000104" not in p.asked
-    )  # a long list keeps its first videos
+    before = p.candidates()
+    from tubes import db, recommended
+
+    with db.connect() as con:
+        channel = con.execute("SELECT channel_id FROM videos WHERE id = ?", (before[-1],)).scalar_one()
+        con.execute(
+            "INSERT INTO plays (video_id, at, outcome) VALUES (?, ?, 'full')",
+            (
+                before[-1],
+                (datetime.datetime.now(datetime.UTC) - datetime.timedelta(hours=1)).isoformat(timespec="seconds"),
+            ),
+        )
+    recommended.reset()
+    after = p.candidates()
+    assert after != before and set(after) == set(before)
+    assert library.videos(channel_id=channel, limit=1)["videos"][0]["id"] in after[:2]
+    assert not hasattr(p, "want")  # a channel's page, a search or Up next do not feed it
 
 
 def test_videos_that_cannot_or_need_not_be_prefetched_are_passed_over(monkeypatch):
@@ -121,8 +130,7 @@ def test_videos_that_cannot_or_need_not_be_prefetched_are_passed_over(monkeypatc
         con.execute("UPDATE videos SET platform = 'elsewhere' WHERE id = 'aaaaaaaaaaa'")
         con.execute("UPDATE videos SET live = 'upcoming' WHERE id = 'bbbbbbbbbbb'")
     cache.begin("ccccccccccc", cache.stamp())  # already has a copy
-    p.want(["aaaaaaaaaaa", "bbbbbbbbbbb"])
-    assert p.step() == "ddddddddddd" and p.step() == "none"
+    assert p.step() not in ("none", "aaaaaaaaaaa", "bbbbbbbbbbb", "ccccccccccc") and p.step() == "none"
 
 
 def test_it_waits_while_a_play_is_fetched_and_stops_at_the_days_limit(monkeypatch):
@@ -175,7 +183,7 @@ def test_a_failure_is_forgotten_and_tried_again_a_day_later_and_a_slow_down_paus
 
 
 def test_the_thread_runs_steps_until_stopped(monkeypatch, capsys):
-    """An error is logged and waits as long as a pause, never ending the loop; each step's answer sets the next wait; want() pokes it."""
+    """An error is logged and waits as long as a pause, never ending the loop; each step's answer sets the next wait; a poke cuts it short."""
     p = prefetch.Prefetcher()
     calls = []
     third = threading.Event()
@@ -196,20 +204,18 @@ def test_the_thread_runs_steps_until_stopped(monkeypatch, capsys):
     while len(calls) < 2 and time.time() < deadline:
         time.sleep(0.01)
     assert len(calls) == 2 and "prefetch failed: the database went away" in capsys.readouterr().err
-    p.want(["aaaaaaaaaaa"])
-    assert third.wait(10)  # the hour's wait is cut short by an offered video
+    p.ticker.poke()
+    assert third.wait(10)  # the hour's wait is cut short by a poke
     p.stop()
     assert not p.ticker.running
 
 
-def test_home_that_cannot_be_read_still_leaves_the_offered_ones(monkeypatch):
+def test_a_recommended_order_that_cannot_be_read_leaves_nothing_to_fetch(monkeypatch):
     def broken(**kw):
         raise RuntimeError("no database")
 
     monkeypatch.setattr(library, "videos", broken)
-    p = prefetch.Prefetcher()
-    p.want(["aaaaaaaaaaa"])
-    assert p.candidates() == ["aaaaaaaaaaa"]
+    assert prefetch.Prefetcher().candidates() == []
 
 
 def test_page_needs_to_be_reloaded_pauses_prefetching(monkeypatch):
@@ -224,3 +230,13 @@ def test_page_needs_to_be_reloaded_pauses_prefetching(monkeypatch):
 
     runs(monkeypatch, reload_err)
     assert p.step() == "aaaaaaaaaaa" and p.step() == "paused" and p.state()["paused_until"] is not None
+
+
+def test_homes_similar_list_is_warmed_turn_about_with_the_recommended_top(monkeypatch):
+    seed()
+    top = [v["id"] for v in library.videos(limit=prefetch.TOP, sort=library.RECOMMENDED)["videos"]]
+    near = list(reversed(top))[:2]
+    monkeypatch.setattr(prefetch.upnext, "stored", lambda *a, **k: [dict(id=i) for i in near])
+    got = prefetch.Prefetcher().candidates()
+    assert got[0] == near[0] and got[1] == top[0]
+    assert sorted(got) == sorted(top)

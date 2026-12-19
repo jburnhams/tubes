@@ -413,3 +413,9 @@ On strata-react 2.7.1 (`MediaPlayer next`, strata-react #569) the watch page's p
 ## 2026-12-17: an offered list is prefetched from its first video
 
 `Prefetcher.want` kept each list's videos in the order they came and `candidates` read them latest first, so a list of Up next was fetched from its last video to its first: a play of the second video, 24 s after the list was offered, found no copy. The list is now put in backwards, so its first video is fetched first (the one most likely to be played).
+
+## 2026-12-19: Recommended order everywhere
+
+Home, a channel's page, a tag's page and Search list in Recommended order by default (`recommended.py`: how much the channel is watched lately, unwatched, new; a search adds how close the title is to the words), with Newest first, Oldest first, Most viewed, Longest and Shortest as the strict orders in the Order select. Prefetch takes only the top of the Recommended order. The Watch page has one list beside the player, Up next, a blend of embedding similarity to the video playing and Recommended (`GET /api/videos/{id}/up-next`, replacing the Similar list and `/shuffle`), and Home has Still watching (was Continue watching), Similar to last watched (the last 10 videos, `GET /api/videos/similar-to-last`) and then the recommended grid, in place of the Up next row. Similarity is only the embeddings' cosine: the title-word bonus of the old Similar list is gone.
+
+Similar to last watched is a static list: `upnext.refresh` makes it again in a thread whenever a play newly counts as watched (`viewing.report`), keeps it in `meta` and `GET /api/videos/similar-to-last` reads it as it is; prefetch warms it turn about with the top of the Recommended order. The generic ranking pieces (blend, match, spread, order) are in `strata_python.recommend.rank` (strata-python #276) so Flashtap can reuse them.

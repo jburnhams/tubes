@@ -25,8 +25,9 @@ API (JSON):
   GET  /api/channels/{id}/overview         a channel's library state, watch history (per month, per account, videos watched most) and suggestion
   DELETE /api/channels/{id}                remove a channel and its videos
   POST /api/channels/{id}/restart          forget a channel's videos and sync state, then sync it again from the start
-  GET  /api/videos?channel=&q=&after=&limit=   a page of videos, newest first: {videos, has_more}; `after` is the last one's cursor (`published|id`)
-  GET  /api/videos/shuffle?count=&channel=     videos picked at random
+  GET  /api/videos?channel=&q=&after=&limit=&sort=   a page of videos: {videos, has_more}; in Recommended order (recommended.py) unless `sort` names another (new, old, views, longest, shortest); `after` is the last one's cursor (`published|id`)
+  GET  /api/videos/similar-to-last?count=  Home's "Similar to last watched": near the last 10 watched by embedding, mixed with how recommended each is
+  GET  /api/videos/{id}/up-next?count=     the Watch page's Up next: near this video by embedding, mixed with how recommended each is
   GET  /api/videos/{id}                    one video, with its copy's state, plays and last play
   GET  /api/videos/continue?limit=         Continue watching: videos part watched in the last 30 days, latest first, with `resume` and `progress`
   POST /api/videos/{id}/play {source, detail, rank}   record a play of a library video (and where it was started from, all optional) and
@@ -101,7 +102,6 @@ from tubes import (
     quota,
     segments,
     settings,
-    similar,
     tag_images,
     tagging,
     upnext,
@@ -392,7 +392,7 @@ def create_app(recover: bool = True) -> FastAPI:
         source: Literal["youtube", "iplayer", "plex"] | None = None,
         length: Literal["short", "medium", "long"] | None = None,
         since: str | None = Query(None, max_length=40),
-        sort: Literal["new", "old", "views", "longest", "shortest"] | None = None,
+        sort: Literal["recommended", "new", "old", "views", "longest", "shortest"] | None = None,
         kind: Literal["video", "episode", "film"] | None = None,
         language: str | None = Query(None, max_length=16),
         captions: bool = False,
@@ -415,7 +415,7 @@ def create_app(recover: bool = True) -> FastAPI:
                 source=source,
                 length=length,
                 since=since,
-                sort=sort,
+                sort=sort or (None if group is not None else library.RECOMMENDED),
                 kind=kind,
                 language=language.lower() if language else None,
                 captions=captions,
@@ -425,10 +425,6 @@ def create_app(recover: bool = True) -> FastAPI:
                 tag=held,
             )
             gone = catalogue.recheck_past(r["videos"])
-            if (channel or group is not None) and not q and not after:
-                ahead.want(
-                    [v["id"] for v in r["videos"] if v["id"] not in gone][:12]
-                )  # the first a channel's or group's page offers: prefetch their starts (Home's are anyway)
             if not gone:
                 return r
             shown = [v for v in r["videos"] if v["id"] not in gone]
@@ -438,13 +434,13 @@ def create_app(recover: bool = True) -> FastAPI:
                 r["videos"][-1]
             )  # every one went: the page reads on from the cursor, so read the next
 
-    @app.get("/api/videos/shuffle", responses=answer(list[A.Video]))
-    def get_shuffle(count: int = Query(24, ge=1, le=200), channel: str | None = None):
-        rows = upnext.suggested(count, channel)
+    @app.get("/api/videos/similar-to-last", responses=answer(list[A.Video]))
+    def get_similar_to_last(count: int = Query(12, ge=1, le=50)):
+        """Home's "Similar to last watched": a static list, made again whenever a video newly counts as watched, of videos near the last 10 watched by
+        their embeddings, mixed with how recommended each is (upnext.py); empty when none of those has been embedded yet."""
+        rows = upnext.stored(count)
         gone = catalogue.recheck_past(rows)
-        shown = [v for v in rows if v["id"] not in gone]
-        ahead.want([v["id"] for v in shown[:12]])
-        return shown  # Up next: prefetch their starts
+        return [v for v in rows if v["id"] not in gone]
 
     @app.get("/api/videos/continue", responses=answer(list[A.ContinueVideo]))
     def get_continue(limit: int = Query(viewing.CONTINUE_LIMIT, ge=1, le=100)):
@@ -465,13 +461,14 @@ def create_app(recover: bool = True) -> FastAPI:
             v = video_or_404(video_id, meta=True)  # it went: the page says so
         return dict(v, **cache.plays(video_id), tags=tagging.for_video(video_id))
 
-    @app.get("/api/videos/{video_id}/similar", responses=answer(list[A.Video]))
-    def get_similar(video_id: str, count: int = Query(12, ge=1, le=50)):
-        """The Watch page's Similar list: videos whose channel, title and description read like this one's (similar.py); empty until the video has been embedded."""
+    @app.get("/api/videos/{video_id}/up-next", responses=answer(list[A.Video]))
+    def get_up_next(video_id: str, count: int = Query(12, ge=1, le=50)):
+        """Up next beside a playing video, the Watch page's one list: videos near it by their embeddings, mixed with how recommended each is
+        (upnext.py); without embeddings, the top of the Recommended order."""
         video_or_404(video_id)
-        shown = similar.similar(video_id, count)
-        ahead.want([v["id"] for v in shown[:6]])
-        return shown
+        rows = upnext.suggested(count, current=video_id)
+        gone = catalogue.recheck_past(rows)
+        return [v for v in rows if v["id"] not in gone]
 
     @app.post("/api/videos/{video_id}/play", responses=answer(A.Started))
     def post_play(video_id: str, b: FromIn | None = None):
