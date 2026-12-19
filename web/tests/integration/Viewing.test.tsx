@@ -1,5 +1,5 @@
 // What is kept of each play and channel visit (src/tubes/viewing.py), and what comes of it: Continue
-// watching on Home, part-watched videos first in Up next, and a play that picks up where the last stopped.
+// watching on Home, and a play that picks up where the last stopped.
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { http, HttpResponse } from 'msw'
 import { channels, unfinished, videos } from '../../src/mocks/fixtures'
@@ -68,6 +68,13 @@ describe('Where a play was started from', () => {
     expect(new Set(hrefs).size).toBe(hrefs.length)                          // each once
     await user.click(within(next).getAllByRole('link')[0])
     await waitFor(() => expect(mock.playsFrom).toEqual([null, { source: 'up_next', detail: unfinished[0].id, rank: 0 }]))
+  })
+
+  it('says how far a part-watched video got when Up next offers it', async () => {
+    server.use(http.get('*/api/videos/:id/up-next', () => HttpResponse.json([unfinished[1]])))
+    openApp(`/watch/${id}`)
+    const next = await screen.findByRole('list', { name: 'Up next' })
+    expect(await within(next).findByRole('link', { name: /25% watched/ })).toHaveAttribute('href', `/watch/${unfinished[1].id}`)
   })
 
   it('is nothing for an address typed or shared', async () => {
