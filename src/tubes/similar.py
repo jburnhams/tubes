@@ -114,7 +114,8 @@ def title_match(a: frozenset[str], b: frozenset[str]) -> float:
     return 2 * len(a & b) / (len(a) + len(b)) if a and b else 0.0
 
 
-def _postgres() -> bool:
+def postgres() -> bool:
+    """Whether the database is PostgreSQL (pgvector), not the SQLite of the tests."""
     return db.engine().dialect.name == "postgresql"
 
 
@@ -126,7 +127,7 @@ def _literal(vector: Any) -> str:
 def save(vectors: dict[str, Any], now: str | None = None) -> int:
     """Keep these videos' vectors (made by MODEL, normalised here), replacing any earlier."""
     at = now or datetime.datetime.now(datetime.UTC).isoformat(timespec="seconds")
-    marker = "CAST(? AS public.vector)" if _postgres() else "?"
+    marker = "CAST(? AS public.vector)" if postgres() else "?"
     with db.connect() as con:
         for video_id, vector in vectors.items():
             v = np.asarray(vector, dtype=np.float64)
@@ -157,6 +158,12 @@ def _cosine(a: np.ndarray[Any, Any], b: np.ndarray[Any, Any]) -> float:
     return float((a * b).sum())
 
 
+def cosine(a: np.ndarray[Any, Any], b: np.ndarray[Any, Any]) -> float:
+    """The cosine of any two vectors (0 if either has no length)."""
+    size = float(np.sqrt((a * a).sum() * (b * b).sum()))
+    return float((a * b).sum()) / size if size else 0.0
+
+
 def vector_of(video_id: str) -> np.ndarray[Any, Any] | None:
     """A video's vector of MODEL, or None."""
     with db.connect() as con:
@@ -171,7 +178,7 @@ def _neighbours(video_id: str, k: int, own_channel: str | None = None) -> list[t
     tests) every row is compared here. With `own_channel`, that channel's videos are left out."""
     skip = " AND v.channel_id <> ?" if own_channel else ""
     extra: tuple[Any, ...] = (own_channel,) if own_channel else ()
-    if _postgres():
+    if postgres():
         with db.connect() as con:
             con.execute(
                 f"SET LOCAL hnsw.ef_search = {max(40, min(k, 1000))}"

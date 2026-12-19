@@ -133,3 +133,8 @@ def test_embed_missing_keeps_what_was_made_when_the_service_goes(monkeypatch: py
     with pytest.raises(service.Unavailable):
         similar.embed_missing()
     assert len(similar.missing(10)) == 1
+
+
+def test_cosine_of_any_two_vectors():
+    assert similar.cosine(vec(2, 0), vec(1, 1)) == pytest.approx(0.7071, abs=1e-3)
+    assert similar.cosine(vec(0, 0), vec(1, 1)) == 0.0
