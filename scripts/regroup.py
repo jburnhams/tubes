@@ -15,6 +15,12 @@ nothing. A group's name in words is the phrase its titles share; every title tha
 (setting `sort_model`, through strata-models, counted against `sort_usd`) names those that are new, and says when a "group" is only a channel or a
 mixture, which is left out, as is one it cannot make sense of; a group that was there keeps its name and kind, and is not asked about.
 
+Videos are placed by meaning: the joins come from their text embeddings (similar.py: the `text-embed` role's bge-m3, kept by `tubes embed`), not from
+their words, which still say how a group is cut again and what its phrases are; a video with no embedding yet is left to `tubes sort`. A new group
+is named from its phrases and the titles nearest its centre; the name is kept while the group is much as it was (at least NAME_SAME of the union of its videos then and now are in both), and asked for again when it
+has changed more. Two groups given one name are one only where their videos are near the larger
+one's centre (TRIM); the rest are dropped.
+
 It is repeatable: the same library gives the same groups. Memory is about 4 GB for 90,000 videos, and a few minutes."""
 
 import collections
@@ -37,7 +43,7 @@ from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.preprocessing import normalize
 from strata_python.clients import models as service
 
-from tubes import db, groups, library, settings, sorter
+from tubes import db, groups, library, settings, similar, sorter
 
 PLAIN = frozenset(
     [
@@ -126,6 +132,8 @@ EDGE = frozenset(
 STOP = sorted(PLAIN | EDGE)
 NEIGHBOURS = 16
 USEFUL = ("show or franchise", "topic", "occasion", "activity or format")
+NAME_SAME = 0.7  # the share of a group's videos then and now that are in both, at least, for its name to stay
+TRIM = 0.6  # cosine to the larger group's centre, at least, for a video of a second group of one name to stay
 LEAST = 15  # videos in a group
 FEWEST = 300  # videos in the library
 SAID = re.compile(r"[a-z0-9][a-z0-9']+")
@@ -168,6 +176,20 @@ def read() -> list[dict[str, Any]]:
             tags.setdefault(vid, []).append(value)
     extra = repeats(found)
     videos = [v for v in found if v["id"] not in extra]
+    with db.connect() as con:
+        vec = {
+            r[0]: np.asarray(json.loads(r[1]), dtype=np.float32)
+            for r in con.execute(
+                "SELECT video_id, CAST(vector AS TEXT) FROM embeddings WHERE model = ?", (similar.MODEL,)
+            )
+        }
+    left = [v for v in videos if v["id"] not in vec]
+    if left:
+        print(f"  {len(left)} videos have no embedding yet (tubes embed): left to `tubes sort`", flush=True)
+    videos = [v for v in videos if v["id"] in vec]
+    for v in videos:
+        x = vec[v["id"]]
+        v["vec"] = x / (np.linalg.norm(x) or 1.0)
     size = collections.Counter(v["channel_id"] for v in videos)
     used = collections.Counter((v["channel_id"], t) for v in videos for t in {t.lower() for t in tags.get(v["id"], ())})
     for v in videos:
@@ -252,7 +274,9 @@ class Finder:
             stop_words=STOP,
         )
         self.matrix = tf.fit_transform([v["said"] for v in videos])
-        self.z = vectors(self.matrix, min(200, self.matrix.shape[1] - 1, len(videos) - 1))
+        self.z = np.array(
+            [v["vec"] for v in videos], dtype=np.float32
+        )  # joined by meaning; the words still cut and name
         self.uses = collections.Counter(p for v in videos for p in v["phrases"])
         self.found: list[dict[str, Any]] = []
         self.build(self.joined(thick(self.z, NEIGHBOURS, 0.35, 10)))
@@ -387,8 +411,8 @@ def usable(w: Sequence[str]) -> bool:
 
 # --- names ---------------------------------------------------------------------------------------------------------------------------
 
-SYSTEM = """Groups of videos came out of automatic clustering of a home video library. For each group you get its distinctive phrases, sample titles and channels. Give: name, the short plain name a person would use for what these videos share (a show's proper name, a topic, an occasion), 1 to 4 words; type; coherent: true if at least 80% of the sample titles clearly fit the name. If the videos only share a channel, network or style, type is "channel or network"; if nothing, "mixed". Use only what the samples show."""
-TYPES = [*USEFUL, "channel or network", "mixed"]
+SYSTEM = """Groups of videos came out of automatic clustering of a home video library. For each group you get its most distinctive phrases, the titles nearest its centre (marked *) and a few other titles (marked -). Give: name, the short plain name a person would use as a tag for what these videos share (a show's proper name, a topic, an occasion), 1 to 4 words, title case, the show, franchise or topic itself, without words that only say its format (Compilation, Episodes, Mega Mix, Learn, Explores) and without the channel's boilerplate; type; coherent: true if at least 80% of the titles clearly fit the name. A real person or creator is type "person or creator". If the videos only share a channel, network or style, type is "channel or network"; if nothing, "mixed". Use only what the titles show."""
+TYPES = [*USEFUL, "person or creator", "channel or network", "mixed"]
 SCHEMA: dict[str, Any] = {
     "type": "object",
     "additionalProperties": False,
@@ -410,6 +434,20 @@ SCHEMA: dict[str, Any] = {
         }
     },
 }
+CENTRE = 12  # titles nearest a group's centre that are shown to the model
+OTHERS = 4
+
+
+def centre(videos: Sequence[dict[str, Any]], rows: Sequence[int]) -> np.ndarray:
+    """A group's centre: the mean of its videos' embeddings, as a unit vector."""
+    c = np.mean([videos[i]["vec"] for i in rows], axis=0)
+    return (c / (np.linalg.norm(c) or 1.0)).astype(np.float32)
+
+
+def nearest_centre(videos: Sequence[dict[str, Any]], rows: Sequence[int]) -> list[int]:
+    """The group's rows, nearest its centre first."""
+    c = centre(videos, rows)
+    return sorted(rows, key=lambda i: (-float(videos[i]["vec"] @ c), i))
 
 
 def name(new: Sequence[dict[str, Any]], videos: Sequence[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -418,13 +456,14 @@ def name(new: Sequence[dict[str, Any]], videos: Sequence[dict[str, Any]]) -> lis
     for start in range(0, len(new), 8):
         lines: list[str] = []
         for n, g in enumerate(new[start : start + 8]):
-            rows = sorted(g["all"])
-            some = rows[:: max(1, len(rows) // 14)][:14]
-            top = collections.Counter(videos[i]["channel"] or "" for i in rows).most_common(4)
+            rows = nearest_centre(videos, sorted(g["all"]))
+            others = rows[CENTRE :: max(1, (len(rows) - CENTRE) // OTHERS)][:OTHERS]
+            top = collections.Counter(videos[i]["channel"] or "" for i in rows).most_common(3)
             lines.append(
                 f"[{n}] {len(rows)} videos; phrases: {', '.join(m[1] for m in g['marks'])}; channels: {', '.join(f'{c} ({k})' for c, k in top)}"
             )
-            lines += [f"   - {videos[i]['title'][:95]}" for i in some]
+            lines += [f"   * {videos[i]['title'][:95]}" for i in rows[:CENTRE]]
+            lines += [f"   - {videos[i]['title'][:95]}" for i in others]
         if sorter.spent() >= settings.get_float("sort_usd"):
             print(
                 "  the month's dollars for the language model are spent (sort_usd): the rest of the new groups wait",
@@ -453,27 +492,40 @@ def key(text: str) -> str:
 def settle(
     found: Sequence[dict[str, Any]], finder: Finder, kept: dict[int, tuple[str, str | None]]
 ) -> list[dict[str, Any]]:
-    """The groups to keep, named: one that was there under its name and kind, a new one under the model's when it makes sense of it. Two of one
-    name are one."""
+    """The groups to keep, named: one that was there under its name and kind while it is much as it was (NAME_SAME), else, and for a new one, the
+    model's name when it makes sense of the group. Two of one name are one, where the second's videos are near the first's centre (TRIM)."""
     old = groups.members()
     ids = groups.same([dict.fromkeys((finder.videos[i]["id"] for i in g["all"]), 1.0) for g in found], old)
-    new = [g for g, gid in zip(found, ids, strict=True) if gid is None]
-    said = iter(name(new, finder.videos)) if settings.get("sort_model") else iter([{} for _ in new])
+    asked = bool(settings.get("sort_model"))
+    again: set[int] = set()  # indexes of the found groups to be named now: new, or named before and no longer fitting
+    if asked:
+        for n, gid in enumerate(ids):
+            if gid is not None:
+                now = {finder.videos[i]["id"] for i in found[n]["all"]}
+                if len(now & old[gid]) < NAME_SAME * len(now | old[gid]):
+                    again.add(n)  # changed enough that the name may no longer say what it holds
+        if again:
+            print(f"  {len(again)} kept groups changed too much to keep their names: named again", flush=True)
+        again |= {n for n, gid in enumerate(ids) if gid is None}
+    todo = sorted(again)
+    said = dict(zip(todo, name([found[n] for n in todo], finder.videos), strict=True)) if todo else {}
     out: dict[str, dict[str, Any]] = {}
-    for g, gid in zip(found, ids, strict=True):
-        if gid is not None:
-            g["name"], g["kind"] = kept[gid]
-        else:
-            x = next(said)
+    for n, (g, gid) in sorted(enumerate(zip(found, ids, strict=True)), key=lambda p: -len(p[1][0]["all"])):
+        if n in again or gid is None:
+            x = said.get(n)
             if not x or x["type"] not in USEFUL or not x["coherent"] or not str(x["name"]).strip():
                 continue
             g["name"], g["kind"] = str(x["name"]).strip(), x["type"]
+        else:
+            g["name"], g["kind"] = kept[gid]
         g["new"] = gid is None
         k = key(g["name"])
         if k in out:
             if g.get("again") and plain(g["name"]) != g["phrase"]:
                 continue  # a word like "friends" gathers too much under a show's name
-            out[k]["all"] |= g["all"]
+            rows = sorted(out[k]["all"])
+            c = centre(finder.videos, rows)
+            out[k]["all"] |= {i for i in g["all"] if float(finder.videos[i]["vec"] @ c) >= TRIM}
             out[k]["new"] = out[k]["new"] and g["new"]
         else:
             out[k] = g
