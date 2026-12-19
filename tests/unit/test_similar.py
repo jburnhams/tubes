@@ -110,6 +110,15 @@ def test_embed_missing_keeps_what_was_made_when_the_service_goes(monkeypatch: py
     assert len(similar.missing(10)) == 1
 
 
+def test_halfvector_column_types() -> None:
+    from sqlalchemy.dialects import postgresql, sqlite
+
+    from tubes.models import HalfVector
+
+    assert HalfVector(1024).compile(dialect=postgresql.dialect()) == "public.halfvec(1024)"
+    assert HalfVector(1024).compile(dialect=sqlite.dialect()) == "TEXT"
+
+
 def test_cosine_of_any_two_vectors():
     assert similar.cosine(vec(2, 0), vec(1, 1)) == pytest.approx(0.7071, abs=1e-3)
     assert similar.cosine(vec(0, 0), vec(1, 1)) == 0.0

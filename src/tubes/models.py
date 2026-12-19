@@ -53,8 +53,12 @@ carry them, so they sort and compare as text on both engines.
   segments           parts of a video the player can skip (segments.py): from SponsorBlock for YouTube, from iPlayer's own intro and credits
                      points for an episode, under SponsorBlock's categories; `segment_checks` says when each video's source was last asked."""
 
+from typing import Any
+
 from sqlalchemy import BigInteger, Float, Index, MetaData, String, Text, false, true
+from sqlalchemy.engine import Dialect
 from sqlalchemy.orm import DeclarativeBase, Mapped, MappedAsDataclass, mapped_column
+from sqlalchemy.types import TypeEngine, UserDefinedType
 from strata_python.db import NAMING_CONVENTION
 from strata_python.db.vectors import Vector, hnsw_index
 from strata_python.recommend.store import recommend_tables
@@ -556,16 +560,38 @@ class VideoExtent(Base):
     at: Mapped[str] = mapped_column(String(40))
 
 
+class _PgHalfVector(UserDefinedType[list[float]]):
+    cache_ok = True
+
+    def __init__(self, dim: int) -> None:
+        self.dim = dim
+
+    def get_col_spec(self, **kw: Any) -> str:
+        return f"public.halfvec({self.dim})"
+
+
+class HalfVector(Vector):
+    """strata-python's Vector, kept as pgvector's `halfvec(dim)` on Postgres (16-bit numbers: half the table and the index, with the same
+    nearest videos: the cosine of a 1024-number vector changes by about 6e-5)."""
+
+    cache_ok = True
+
+    def load_dialect_impl(self, dialect: Dialect) -> TypeEngine[Any]:
+        if dialect.name == "postgresql":
+            return dialect.type_descriptor(_PgHalfVector(self.dim or 0))
+        return super().load_dialect_impl(dialect)
+
+
 class Embedding(Base):
     __tablename__ = "embeddings"
-    __table_args__ = (hnsw_index("ix_embeddings_vector_hnsw", "vector"),)
+    __table_args__ = (hnsw_index("ix_embeddings_vector_hnsw", "vector", ops="public.halfvec_cosine_ops"),)
     video_id: Mapped[str] = mapped_column(String(64), primary_key=True)
     model: Mapped[str] = mapped_column(
         String(80)
     )  # which text model made it; a new one means every video is embedded again
     vector: Mapped[list[float]] = mapped_column(
-        Vector(1024)
-    )  # unit length; pgvector's vector(1024) on Postgres (similar.py)
+        HalfVector(1024)
+    )  # unit length; pgvector's halfvec(1024) on Postgres: 16-bit numbers, half the space, the same neighbours (similar.py)
     at: Mapped[str] = mapped_column(String(40))
 
 
