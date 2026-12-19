@@ -12,7 +12,7 @@ page, a tag's, Search) is put in this order by default as "Recommended" (`librar
 its videos from the top of it, so the one idea of "what is likely to appeal" runs through all of them. A person who wants a strict order picks
 another (newest, oldest, most viewed...).
 
-A Search adds how close each title is to the words typed: the score is MATCH_SHARE of that closeness (all the words as whole words, the words
+A Search adds (strata_python.recommend.rank, shared with the other apps) how close each title is to the words typed: the score is MATCH_SHARE of that closeness (all the words as whole words, the words
 together as a phrase, and few other words in the title) and the rest the video's desirability, so the top result is a close match that is also
 likely to appeal. Every word has to be in the title anyway (library.videos); this only orders what matches.
 
@@ -24,15 +24,15 @@ The ranking of a whole list (all its videos, so that a page can say where to rea
 one scroll agree, whatever is played meanwhile, and a scroll does not score the library again for each page."""
 
 import datetime
-import re
 import threading
 import time
 from collections import defaultdict
 from collections.abc import Callable, Hashable, Iterable, Mapping
 from typing import Any
 
+from strata_python.recommend import rank
+
 from tubes import db, settings
-from tubes.db import Row
 
 WEIGHTS = dict(affinity=0.5, unseen=0.3, fresh=0.2)
 PLAY_WEIGHT = {"full": 1.0, "partial": 0.5, "short": 0.1}
@@ -109,41 +109,19 @@ class Taste:
         return sum(WEIGHTS[k] * parts[k] for k in WEIGHTS)
 
 
-def words(q: str | None) -> list[str]:
-    return [w.lower() for w in (q or "").split()]
-
-
-def match(query: list[str], title: str | None) -> float:
-    """0 to 1: how close a title is to the words searched for (which it contains): 0.4 for each as a whole word, 0.3 for them together in order,
-    0.3 for how much of the title they make."""
-    if not query:
-        return 0.0
-    in_title = re.findall(r"\w+", (title or "").lower())
-    whole = sum(w in in_title for w in query) / len(query)
-    phrase = float(" ".join(query) in " ".join(in_title))
-    share = min(1.0, len(query) / len(in_title)) if in_title else 0.0
-    return 0.4 * whole + 0.3 * phrase + 0.3 * share
-
-
 def order(rows: Iterable[Mapping[str, Any]], q: str | None = None, now: str | None = None) -> list[str]:
-    """The ids of these videos (`id`, `channel_id`, `published`, `title`) in Recommended order: best first, a tie to the newer and then by id."""
-    taste, query = Taste(now_of(now)), words(q)
-    scored: list[tuple[float, str, str, str]] = []  # score, published, id, channel
+    """The ids of these videos (`id`, `channel_id`, `published`, `title`) in Recommended order: best first, a tie to the newer and then by id. A
+    search's words count by how close each title is to them (strata_python.recommend.rank), and one channel's k-th video loses SPREAD x k."""
+    taste, query = Taste(now_of(now)), rank.words(q)
+    scores: dict[str, float] = {}
+    groups: dict[str, str | None] = {}
+    published: dict[str, str] = {}
     for v in rows:
         s = taste.desirability(v)
-        if query:
-            s = MATCH_SHARE * match(query, v.get("title")) + (1 - MATCH_SHARE) * s
-        scored.append((s, str(v.get("published") or ""), v["id"], v.get("channel_id") or ""))
-    scored.sort(key=lambda t: t[2])
-    scored.sort(key=lambda t: t[1], reverse=True)
-    scored.sort(key=lambda t: t[0], reverse=True)
-    seen: dict[str, int] = defaultdict(int)
-    spread: list[tuple[float, str]] = []
-    for s, _, vid, channel in scored:
-        spread.append((s - SPREAD * seen[channel], vid))
-        seen[channel] += 1
-    spread.sort(key=lambda t: t[0], reverse=True)  # stable: equal scores keep the order above
-    return [vid for _, vid in spread]
+        scores[v["id"]] = rank.with_match(rank.match(query, v.get("title")), s, MATCH_SHARE) if query else s
+        groups[v["id"]] = v.get("channel_id")
+        published[v["id"]] = str(v.get("published") or "")
+    return rank.order(rank.spread(scores, groups, SPREAD, published), published)
 
 
 def kept(key: Hashable, build: Callable[[], list[str]], clock: Callable[[], float] = time.monotonic) -> list[str]:
@@ -166,14 +144,3 @@ def reset() -> None:
     """Forget every kept ranking (tests; a change that must show at once)."""
     with _LOCK:
         _KEPT.clear()
-
-
-def blend(similarity: Mapping[str, float], taste: Taste, rows: Iterable[Row], share: float) -> dict[str, float]:
-    """A desirability for each video that mixes its similarity (0 to 1 over the list: the best match 1, the weakest 0) with its own desirability,
-    `share` of the one and the rest of the other."""
-    lo, hi = min(similarity.values(), default=0.0), max(similarity.values(), default=0.0)
-    out: dict[str, float] = {}
-    for v in rows:
-        sim = (similarity.get(v["id"], lo) - lo) / (hi - lo) if hi > lo else 1.0
-        out[v["id"]] = share * sim + (1 - share) * taste.desirability(v)
-    return out

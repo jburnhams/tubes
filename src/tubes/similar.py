@@ -24,6 +24,7 @@ from typing import Any
 
 import numpy as np
 from strata_python.clients import models as service
+from strata_python.recommend import rank
 
 from tubes import db
 from tubes.db import Row
@@ -141,12 +142,7 @@ def neighbours(seeds: list[str]) -> dict[str, float]:
         for i, _, s in _neighbours(seed, OTHER, mine[0] if mine else None):
             near.setdefault(i, s)
         each.append(near)
-    if not each:
-        return {}
-    skip = set(seeds) | {i for near in each for i, s in near.items() if s > NEAR_COPY}
-    floors = [min(near.values()) for near in each]
-    every = {i for near in each for i in near} - skip
-    return {i: max(0.0, sum(near.get(i, f) for near, f in zip(each, floors, strict=True)) / len(each)) for i in every}
+    return rank.average_near(each, set(seeds), NEAR_COPY)
 
 
 def embed_missing(limit: int = 0, now: str | None = None) -> int:

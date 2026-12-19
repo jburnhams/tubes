@@ -1,6 +1,5 @@
 """Recommended: what makes a video appeal, the order that makes of a list (a search counting how close each title is), and the lists reading it."""
 
-import datetime
 
 import pytest
 from library import CHANNELS, seed, video
@@ -70,11 +69,6 @@ def test_a_search_puts_the_closest_title_first_unless_the_other_appeals_much_mor
     )
     page = library.videos(search="shelf building", sort="recommended", now=NOW)
     assert ids(page)[0] == "bbbbbbbbbbb"  # the same words, nothing else: the closest
-    assert recommended.match(["shelf", "building"], "Shelf building") == 1.0
-    assert recommended.match(["shelf", "building"], "Building a wooden shelf") < recommended.match(
-        ["shelf", "building"], "Shelf building tips"
-    )
-    assert recommended.match([], "x") == 0.0
 
 
 def test_pages_read_on_after_the_cursor_and_agree_whatever_is_played_meanwhile():
@@ -129,18 +123,3 @@ def test_a_ranking_is_kept_for_its_time_only():
     t[0] += recommended.TTL + 1
     recommended.kept("k", build, lambda: t[0])
     assert len(calls) == 2
-
-
-def test_blend_scales_similarity_over_the_list():
-    seed(videos=vids(("aaaaaaaaaaa", 0, "2026-01-02T00:00:00Z", "A"), ("bbbbbbbbbbb", 0, "2026-01-02T00:00:00Z", "B")))
-    taste = recommended.Taste(recommended.now_of(NOW))
-    rows = [dict(id="aaaaaaaaaaa", channel_id=CHANNELS[0]["id"], published="2026-01-02T00:00:00Z")]
-    rows.append(dict(rows[0], id="bbbbbbbbbbb"))
-    got = recommended.blend({"aaaaaaaaaaa": 0.9, "bbbbbbbbbbb": 0.5}, taste, rows, 0.6)
-    assert got["aaaaaaaaaaa"] - got["bbbbbbbbbbb"] == pytest.approx(
-        0.6
-    )  # the nearest is worth all the share, the farthest none
-    assert recommended.blend({}, taste, rows, 0.6)["aaaaaaaaaaa"] == pytest.approx(
-        0.6 + 0.4 * taste.desirability(rows[0])
-    )
-    assert datetime.datetime.fromisoformat(NOW).year == 2026

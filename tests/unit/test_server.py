@@ -702,7 +702,7 @@ def test_break_schedule_must_be_dates_and_minutes(client):
 
 
 def test_home_similar_row_is_a_static_list_made_again_when_a_video_is_watched(client):
-    from tubes import db, similar
+    from tubes import db, similar, viewing
 
     def vec(*xs: float) -> np.ndarray:
         v = np.zeros(similar.DIMENSIONS, dtype=np.float32)
@@ -713,7 +713,7 @@ def test_home_similar_row_is_a_static_list_made_again_when_a_video_is_watched(cl
     assert client.get("/api/videos/similar-to-last").json() == []  # nothing watched
     similar.save({"aaaaaaaaaaa": vec(1, 0), "bbbbbbbbbbb": vec(1, 0.5), "ccccccccccc": vec(0.4, 1)})
     assert client.get("/api/videos/similar-to-last").json() == []  # as made: nothing was watched
-    play = client.post("/api/videos/aaaaaaaaaaa/play", json={}).json()["play_id"]
+    play = viewing.start("aaaaaaaaaaa")["play_id"]  # not through the route: fetching is not supported on every OS
     assert client.get("/api/videos/similar-to-last").json() == []  # a play just started is not yet watched
     client.post(f"/api/plays/{play}", json=dict(position=500, watched=500, length=600))
     got = [v["id"] for v in client.get("/api/videos/similar-to-last").json()]

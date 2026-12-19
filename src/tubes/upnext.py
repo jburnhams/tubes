@@ -36,6 +36,7 @@ from collections import defaultdict
 from collections.abc import Callable, Mapping
 
 from strata_python import recommend
+from strata_python.recommend import rank
 from strata_python.recommend.store import DecisionLog
 
 from tubes import db, library, recommended, settings, similar
@@ -90,7 +91,7 @@ def activities(
     rows: list[Row], now: datetime.datetime, log: DecisionLog, near: dict[str, float] | None = None
 ) -> list[recommend.Activity]:
     taste, shown = recommended.Taste(now), shown_lately(log, now)
-    worth = recommended.blend(near, taste, rows, SIMILARITY_SHARE) if near else {}
+    worth = rank.blend(near, {v["id"]: taste.desirability(v) for v in rows}, SIMILARITY_SHARE) if near else {}
     out: list[recommend.Activity] = []
     for v in rows:
         parts = taste.parts(v)
