@@ -2,7 +2,7 @@
 (upnext.py; similarity is the embeddings' match and nothing else).
 
 Each video's text (its channel, title and the start of its description) is turned into a vector by strata-models' `text-embed` role (the model MODEL, the
-role's default), by `tubes embed` after each sync for the videos that have none, and kept in the `embeddings` table as a pgvector `vector(1024)` with an
+role's default), by `tubes embed` after each sync for the videos that have none, and kept in the `embeddings` table as a pgvector `halfvec(1024)` with an
 HNSW index (strata_python.db.vectors; on SQLite, as in the tests, JSON text and a scan in Python). A video's neighbours are one indexed query, 10 to
 30 ms, with nothing held in the server's memory and a new vector found at once. Rows of another model are ignored until embedded again.
 
@@ -56,7 +56,7 @@ def _literal(vector: Any) -> str:
 def save(vectors: dict[str, Any], now: str | None = None) -> int:
     """Keep these videos' vectors (made by MODEL, normalised here), replacing any earlier."""
     at = now or datetime.datetime.now(datetime.UTC).isoformat(timespec="seconds")
-    marker = "CAST(? AS public.vector)" if _postgres() else "?"
+    marker = "CAST(? AS public.halfvec)" if _postgres() else "?"
     with db.connect() as con:
         for video_id, vector in vectors.items():
             v = np.asarray(vector, dtype=np.float64)
