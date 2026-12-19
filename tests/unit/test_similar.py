@@ -133,3 +133,12 @@ def test_embed_missing_keeps_what_was_made_when_the_service_goes(monkeypatch: py
     with pytest.raises(service.Unavailable):
         similar.embed_missing()
     assert len(similar.missing(10)) == 1
+
+
+def test_halfvector_column_types() -> None:
+    from sqlalchemy.dialects import postgresql, sqlite
+
+    from tubes.models import HalfVector
+
+    assert HalfVector(1024).compile(dialect=postgresql.dialect()) == "public.halfvec(1024)"
+    assert HalfVector(1024).compile(dialect=sqlite.dialect()) == "TEXT"
