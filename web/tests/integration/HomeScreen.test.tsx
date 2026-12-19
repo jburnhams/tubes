@@ -1,47 +1,55 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { installFakeIntersectionObserver } from 'strata-react/testing'
 import { channels } from '../../src/mocks/fixtures'
-import { channelsLoading, shuffleEmpty, shuffleError, videosError, videosFrom, videosLaterPageError, videosLaterPageLoading, videosLong, videosNone } from '../../src/mocks/handlers'
+import { channelsLoading, continuing, similarToLastEmpty, similarToLastError, videosError, videosFrom, videosLaterPageError, videosLaterPageLoading, videosLong, videosNone } from '../../src/mocks/handlers'
 import { act, openApp, screen, waitFor, within } from '../utils/render'
 import { mock, server } from '../utils/server'
 
 describe('Home', () => {
-  it('leads with Up next, the recommender\'s picks as a row, and a play from it says so', async () => {
+  it('has a row of videos similar to the last watched, then the recommended grid, and a play from the row says so', async () => {
     const { user, router } = openApp('/')
-    const row = await screen.findByRole('list', { name: 'Up next' })
+    const row = await screen.findByRole('list', { name: 'Similar to last watched' })
     const links = within(row).getAllByRole('link').filter(l => l.getAttribute('href')?.startsWith('/watch/'))
     expect(links.length).toBeGreaterThan(1)
     const page = screen.getAllByRole('heading', { level: 2 }).map(h => h.textContent)
-    expect(page[0]).toBe('Up next')
+    expect(page[0]).toBe('Similar to last watched')
     await user.click(links[1])
     await waitFor(() => expect(router.state.location.pathname).toMatch(/^\/watch\//))
-    await waitFor(() => expect(mock.playsFrom).toEqual([{ source: 'up_next', rank: 1 }]))
+    await waitFor(() => expect(mock.playsFrom).toEqual([{ source: 'similar', rank: 1 }]))
   })
 
-  it('has no Up next row when there is nothing to offer', async () => {
-    server.use(shuffleEmpty)
+  it('puts Still watching above Similar to last watched', async () => {
+    server.use(continuing)
     openApp('/')
-    await screen.findByRole('list', { name: 'Newest videos' })
-    expect(screen.queryByRole('list', { name: 'Up next' })).not.toBeInTheDocument()
+    await screen.findByRole('list', { name: 'Similar to last watched' })
+    const page = screen.getAllByRole('heading', { level: 2 }).map(h => h.textContent)
+    expect(page.slice(0, 2)).toEqual(['Still watching', 'Similar to last watched'])
   })
 
-  it('has no Up next row, and no alert, when it cannot be read', async () => {
-    server.use(shuffleError)
+  it('has no Similar to last watched row when there is nothing to offer', async () => {
+    server.use(similarToLastEmpty)
     openApp('/')
-    await screen.findByRole('list', { name: 'Newest videos' })
+    await screen.findByRole('list', { name: 'Recommended videos' })
+    expect(screen.queryByRole('list', { name: 'Similar to last watched' })).not.toBeInTheDocument()
+  })
+
+  it('has no Similar to last watched row, and no alert, when it cannot be read', async () => {
+    server.use(similarToLastError)
+    openApp('/')
+    await screen.findByRole('list', { name: 'Recommended videos' })
     await act(() => new Promise(done => setTimeout(done, 100)))                 // the failed read has come back by now
-    expect(screen.queryByRole('list', { name: 'Up next' })).not.toBeInTheDocument()
-    expect(screen.queryByRole('heading', { name: 'Up next' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('list', { name: 'Similar to last watched' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Similar to last watched' })).not.toBeInTheDocument()
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 
   let observer: ReturnType<typeof installFakeIntersectionObserver> | undefined
   afterEach(() => { observer?.uninstall(); observer = undefined })
 
-  it('shows the newest videos as cards, each a link to watch it', async () => {
+  it('shows the recommended videos as cards, each a link to watch it', async () => {
     const { user, router } = openApp('/')
     expect(screen.getByRole('heading', { level: 1, name: 'Home' })).toBeInTheDocument()
-    const grid = await screen.findByRole('list', { name: 'Newest videos' })
+    const grid = await screen.findByRole('list', { name: 'Recommended videos' })
     expect(within(grid).getAllByRole('listitem')).toHaveLength(24)
     const first = within(grid).getAllByRole('listitem')[0]
     expect(within(first).getByRole('link', { name: 'Building a bird box' })).toHaveAttribute('href', '/watch/wo000000000')
@@ -65,7 +73,7 @@ describe('Home', () => {
     server.use(videosLong)
     observer = installFakeIntersectionObserver()
     const { user } = openApp('/')
-    const grid = await screen.findByRole('list', { name: 'Newest videos' })
+    const grid = await screen.findByRole('list', { name: 'Recommended videos' })
     expect(within(grid).getAllByRole('listitem')).toHaveLength(24)
     await user.click(screen.getByRole('button', { name: 'Show more' }))
     await waitFor(() => expect(within(grid).getAllByRole('listitem')).toHaveLength(48))
@@ -83,7 +91,7 @@ describe('Home', () => {
     const { user } = openApp('/')
     await user.click(await screen.findByRole('button', { name: 'Show more' }))
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Show more' })).toBeNull())
-    expect(within(screen.getByRole('list', { name: 'Newest videos' })).getAllByRole('listitem')).toHaveLength(24)
+    expect(within(screen.getByRole('list', { name: 'Recommended videos' })).getAllByRole('listitem')).toHaveLength(24)
   })
 
   it('says why a later page failed, with Try again', async () => {
@@ -97,7 +105,7 @@ describe('Home', () => {
   it('draws a card without a channel picture, views or length', async () => {
     server.use(channelsLoading, videosFrom([{ id: 'xx000000000', platform: 'youtube', series: null, episode: null, expires: null, channel_id: 'UCunknown', channel: null, title: 'Untitled', published: '2026-01-01T00:00:00Z', duration: null, thumbnail: null, views: null, cache_state: null, cache_bytes: null, gone: null }]))
     openApp('/')
-    const grid = await screen.findByRole('list', { name: 'Newest videos' })
+    const grid = await screen.findByRole('list', { name: 'Recommended videos' })
     expect(within(grid).getByRole('link', { name: 'Channel' })).toBeInTheDocument()
     expect(within(grid).getByText(/^\d+ \w+ ago$/)).toBeInTheDocument()
   })

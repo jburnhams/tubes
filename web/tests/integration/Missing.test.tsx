@@ -14,7 +14,7 @@ import { mock, server } from '../utils/server'
 const thumbnailOf = (card: HTMLElement) => card.querySelector('img')!
 
 async function cards() {
-  const grid = await screen.findByRole('list', { name: 'Newest videos' })
+  const grid = await screen.findByRole('list', { name: 'Recommended videos' })
   return within(grid).getAllByRole('listitem')
 }
 
@@ -26,7 +26,7 @@ describe('Missing videos', () => {
     fireEvent.error(thumbnailOf(second)); fireEvent.error(thumbnailOf(third)); fireEvent.error(thumbnailOf(third))
     await act(flush)
     expect(mock.checks).toEqual([[videos[1].id, videos[2].id]])                     // one call, each video once
-    const newest = () => within(screen.getByRole('list', { name: 'Newest videos' }))
+    const newest = () => within(screen.getByRole('list', { name: 'Recommended videos' }))
     await waitFor(() => expect(newest().queryByRole('link', { name: videos[1].title })).not.toBeInTheDocument())
     expect(newest().getByRole('link', { name: videos[2].title })).toBeInTheDocument()  // YouTube still has it: it stays
   })
@@ -81,7 +81,7 @@ describe('Missing videos', () => {
     openApp('/')
     const [, second] = await cards()
     fireEvent.error(thumbnailOf(second)); await act(flush)
-    expect(within(screen.getByRole('list', { name: 'Newest videos' })).getByRole('link', { name: videos[1].title })).toBeInTheDocument()
+    expect(within(screen.getByRole('list', { name: 'Recommended videos' })).getByRole('link', { name: videos[1].title })).toBeInTheDocument()
   })
 
   it('says a failed fetch is a video YouTube no longer has', async () => {

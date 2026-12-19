@@ -325,8 +325,8 @@ export const handlers = [
     mock.channelViews.push({ id: String(params.id), from: body.source ? (body as From) : null })
     return HttpResponse.json({ id: mock.channelViews.length })
   }),
-  http.get(at(paths.shuffle), ({ request }) => HttpResponse.json(shown().slice(0, Number(new URL(request.url).searchParams.get('count') ?? 24)))),
-  http.get(at('/api/videos/:id/similar'), ({ params }) => HttpResponse.json(shown().filter(v => v.id !== params.id).slice(0, 4))),
+  http.get(at(paths.similarToLast), ({ request }) => HttpResponse.json(shown().slice(0, Number(new URL(request.url).searchParams.get('count') ?? 12)))),
+  http.get(at('/api/videos/:id/up-next'), ({ params, request }) => HttpResponse.json(shown().filter(v => v.id !== params.id).slice(0, Number(new URL(request.url).searchParams.get('count') ?? 12)))),
   http.get(at(paths.videos), ({ request }) => HttpResponse.json(videoPage(request.url, shown()))),
   http.get(at('/api/videos/:id'), ({ params }) => {
     const found = find(String(params.id))
@@ -474,9 +474,12 @@ export const channelsEmpty = http.get(at(paths.channels), () => HttpResponse.jso
 export const channelsError = http.get(at(paths.channels), down)
 
 
-export const shuffleLoading = http.get(at(paths.shuffle), () => delay('infinite'))
-export const shuffleEmpty = http.get(at(paths.shuffle), () => HttpResponse.json([]))
-export const shuffleError = http.get(at(paths.shuffle), down)
+export const similarToLastLoading = http.get(at(paths.similarToLast), () => delay('infinite'))
+export const similarToLastEmpty = http.get(at(paths.similarToLast), () => HttpResponse.json([]))
+export const similarToLastError = http.get(at(paths.similarToLast), down)
+export const upNextLoading = http.get(at('/api/videos/:id/up-next'), () => delay('infinite'))
+export const upNextEmpty = http.get(at('/api/videos/:id/up-next'), () => HttpResponse.json([]))
+export const upNextError = http.get(at('/api/videos/:id/up-next'), down)
 
 export const videosLoading = http.get(at(paths.videos), () => delay('infinite'))
 export const videosError = http.get(at(paths.videos), down)

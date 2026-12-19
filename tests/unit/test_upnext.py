@@ -2,10 +2,11 @@
 
 import datetime
 
+import numpy as np
 import pytest
 from library import CHANNELS, seed, video
 
-from tubes import db, settings, upnext
+from tubes import db, recommended, settings, similar, upnext
 from tubes.models import RECOMMEND
 
 NOW = "2026-02-01T12:00:00+00:00"
@@ -46,7 +47,7 @@ def test_a_list_is_distinct_videos_and_every_pick_is_logged() -> None:
     assert len(ids) == len(set(ids)) == 8
     log = upnext.DecisionLog(db.engine(), RECOMMEND)
     (d,) = log.decisions()
-    assert (d.surface, d.mode, d.size, d.preset.version) == ("up_next", "sample", 8, "upnext@1")
+    assert (d.surface, d.mode, d.size, d.preset.version) == ("up_next", "sample", 8, "upnext@2")
     assert [o.activity for o in d.offered] == ids
     assert len(d.candidates) == 15
     assert [e.activity for e in log.events(d.id)] == ids
@@ -58,9 +59,9 @@ def test_a_channel_that_has_been_watched_and_what_is_new_score_higher() -> None:
     now = upnext._time(NOW)
     play("big00000000", "full")
     play("big00000001", "partial")
-    liked = upnext.affinity(now)
+    liked = recommended.affinity(now)
     assert liked == {chans[0]["id"]: 1.0}
-    assert upnext.finished() == {"big00000000"}
+    assert recommended.finished() == {"big00000000"}
     acts = {a.id: a for a in upnext.activities(vids, now, upnext.DecisionLog(db.engine(), RECOMMEND))}
     assert acts["big00000000"].desirability < acts["big00000002"].desirability  # seen vs unseen, same channel
     assert acts["sml00000000"].features["fresh"] > acts["big00000002"].features["fresh"]
@@ -112,23 +113,16 @@ def test_old_decisions_are_pruned() -> None:
     assert {e.decision for e in log.events()} == {got[0].id}
 
 
-def test_a_missing_or_unreadable_date_counts_as_old() -> None:
-    now = upnext._time(NOW)
-    assert upnext._age_days(None, now) == upnext._age_days("not a date", now) == upnext.FRESH_DAYS * 4
-    assert upnext._age_days("2026-01-31T12:00:00Z", now) == pytest.approx(1.0)
-    assert upnext._age_days("2027-01-01T00:00:00Z", now) == 0.0  # not yet: as new as can be
-    assert upnext._age_days("2026-01-31", now) == pytest.approx(1.5)  # no zone: UTC, not an error
-
-
 def test_an_empty_library_offers_nothing_and_logs_nothing() -> None:
     assert upnext.pick(5, now=NOW) == []
     assert upnext.DecisionLog(db.engine(), RECOMMEND).decisions() == []
 
 
-def test_with_the_setting_off_or_on_a_failure_it_is_the_random_pick(monkeypatch, caplog) -> None:
+def test_with_the_setting_off_or_on_a_failure_it_is_the_best_of_the_blend_first(monkeypatch, caplog) -> None:
     library()
     monkeypatch.setenv("TUBES_UP_NEXT_ENGINE", "false")
-    assert len(upnext.suggested(4, now=NOW)) == 4
+    first = upnext.suggested(4, now=NOW)
+    assert len(first) == 4 and upnext.suggested(4, now=NOW) == first  # no draw: the same list again
     assert upnext.DecisionLog(db.engine(), RECOMMEND).decisions() == []
     monkeypatch.setenv("TUBES_UP_NEXT_ENGINE", "true")
 
@@ -136,12 +130,116 @@ def test_with_the_setting_off_or_on_a_failure_it_is_the_random_pick(monkeypatch,
         raise RuntimeError("no")
 
     monkeypatch.setattr(upnext, "pick", broken)
-    assert len(upnext.suggested(4, now=NOW)) == 4
+    assert upnext.suggested(4, now=NOW) == first
     assert "picking failed" in caplog.text
     assert settings.get("up_next_engine") == "true"
 
 
-def test_one_channels_page_offers_only_its_videos() -> None:
-    chans, _ = library()
-    got = upnext.suggested(5, chans[1]["id"], now=NOW)
-    assert {v["channel_id"] for v in got} == {chans[1]["id"]} and len(got) == 3
+def embed(vectors: dict[str, tuple[float, ...]]) -> None:
+    def vec(*xs: float) -> np.ndarray:
+        v = np.zeros(similar.DIMENSIONS, dtype=np.float32)
+        v[: len(xs)] = xs
+        return v
+
+    similar.save({k: vec(*x) for k, x in vectors.items()})
+
+
+def test_up_next_beside_a_video_is_near_it_mixed_with_what_is_recommended() -> None:
+    library(big=4, small=3)
+    embed(  # the video playing, then near and far ones; the far ones are the newer, small channel's
+        {
+            "big00000000": (1, 0),
+            "big00000001": (1, 0.4),
+            "big00000002": (1, 1.5),
+            "big00000003": (0, 1),
+            "sml00000000": (1, 0.8),
+            "sml00000001": (0.2, 1),
+            "sml00000002": (0, -1),
+        }
+    )
+    got = upnext.best(10, now=NOW, current="big00000000")
+    ids = [v["id"] for v in got]
+    assert "big00000000" not in ids and len(ids) == 6  # not itself
+    assert ids[0] == "big00000001"  # the nearest first, when what is recommended is much the same
+    # watching the small channel's videos makes them worth more, enough to come before a nearer one of the big channel
+    for i in range(3):
+        play(f"sml0000000{i}", "full")
+    assert upnext.best(10, now=NOW, current="big00000000")[0]["id"] == "sml00000000"
+    d = upnext.pick(5, now=NOW, current="big00000000")
+    assert "big00000000" not in [v["id"] for v in d] and len(d) == 5
+    (decision,) = upnext.DecisionLog(db.engine(), RECOMMEND).decisions()
+    assert decision.surface == "up_next" and {"similarity", "unseen"} <= set(decision.candidates[0].features)
+
+
+def test_a_video_with_no_vector_falls_back_to_the_top_of_the_recommended_order() -> None:
+    library()
+    got = upnext.best(5, now=NOW, current="big00000000")
+    assert len(got) == 5 and "big00000000" not in [v["id"] for v in got]
+
+
+def test_home_row_is_near_the_last_watched_and_is_empty_without_embeddings() -> None:
+    library(big=3, small=3)
+    assert upnext.suggested(5, now=NOW, seeds=["big00000000"], home=True) == []  # nothing embedded
+    embed(
+        {
+            "big00000000": (1, 0),
+            "big00000001": (0, 1),
+            "big00000002": (1, 1),
+            "sml00000000": (1, 0.5),
+            "sml00000001": (0.5, 1),
+            "sml00000002": (-1, 0),
+        }
+    )
+    got = upnext.pick(5, now=NOW, seeds=["big00000000", "big00000001"], home=True)
+    assert {"big00000000", "big00000001"}.isdisjoint(v["id"] for v in got) and len(got) == 4  # not the ones watched
+    (decision,) = upnext.DecisionLog(db.engine(), RECOMMEND).decisions()
+    assert decision.surface == "home_similar"
+
+
+def test_a_play_soon_after_an_offer_is_noted_on_the_decision_that_offered_it() -> None:
+    from tubes import viewing
+
+    library()
+    got = upnext.pick(3, now=NOW)
+    viewing.start(got[0]["id"], now="2026-02-01T12:05:00+00:00", source="up_next")
+    other = next(v for v in ("big00000009", "big00000010", "big00000011") if v not in {g["id"] for g in got})
+    viewing.start(other, now="2026-02-01T12:06:00+00:00")  # not offered: nothing to note
+    log = upnext.DecisionLog(db.engine(), RECOMMEND)
+    (d,) = log.decisions()
+    assert [(e.name, e.activity) for e in log.events(d.id) if e.name == "played"] == [("played", got[0]["id"])]
+
+
+def test_no_videos_by_id_is_no_query() -> None:
+    from tubes import library as lib
+
+    assert lib.by_ids([]) == []
+
+
+def test_the_kept_list_is_made_when_a_video_newly_counts_as_watched_and_is_read_as_it_is(monkeypatch) -> None:
+    from tubes import viewing
+
+    library(big=3, small=3)
+    embed({"big00000000": (1, 0), "big00000001": (0, 1), "big00000002": (1, 1), "sml00000000": (1, 0.5)})
+    assert upnext.stored_ids() == []  # nothing watched
+    first = viewing.start("big00000000")
+    viewing.report(first["play_id"], position=5, watched=5, length=600)  # a look: not watched
+    assert upnext.stored_ids() == []
+    viewing.report(first["play_id"], position=300, watched=300, length=600)
+    ids = upnext.stored_ids()
+    assert ids and "big00000000" not in ids
+    monkeypatch.setattr(
+        upnext, "refresh", lambda *a, **k: pytest.fail("a second report of the same play does not make it again")
+    )
+    viewing.report(first["play_id"], position=310, watched=310, length=600)
+    assert upnext.stored_ids() == ids and [v["id"] for v in upnext.stored(2)] == ids[:2]
+
+
+def test_a_damaged_kept_list_is_made_again(monkeypatch) -> None:
+    library()
+    with db.connect() as con:
+        con.execute("INSERT INTO meta (key, value) VALUES (?, 'not json')", (upnext.STORED_KEY,))
+    assert upnext.stored_ids() == []
+    monkeypatch.setattr(upnext, "suggested", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("no")))
+    with db.connect() as con:
+        con.execute("INSERT INTO plays (video_id, at, outcome) VALUES ('big00000000', ?, 'full')", (NOW,))
+    assert upnext.refresh() == []  # a failure is logged, never raised
