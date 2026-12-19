@@ -39,6 +39,7 @@ PARTIAL = 0.1
 SHORT_SECONDS = 60
 CONTINUE_DAYS = 30
 CONTINUE_LIMIT = 12
+LAST_WATCHED = 10  # how many of the last watched videos Home's "Similar to last watched" is like
 SOURCES = (
     "home",
     "continue",
@@ -204,6 +205,16 @@ def unfinished(limit: int = CONTINUE_LIMIT, now: str | None = None) -> list[Row]
         if len(out) >= limit:
             break
     return out
+
+
+def last_watched(limit: int = LAST_WATCHED) -> list[str]:
+    """The last `limit` different videos played for more than a look (partly or to the end), latest first: what Home's "Similar to last watched" is like."""
+    with db.connect() as con:
+        found = con.execute(
+            "SELECT video_id FROM plays WHERE outcome IN ('partial', 'full') ORDER BY at DESC, id DESC LIMIT ?",
+            (limit * 20,),
+        ).fetchall()
+    return list(dict.fromkeys(r[0] for r in found))[:limit]
 
 
 def channel_view(channel_id: str, now: str | None = None, source: str | None = None, detail: object = None) -> Row:

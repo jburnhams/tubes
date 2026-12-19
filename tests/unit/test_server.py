@@ -139,7 +139,8 @@ def test_shown_filters_narrow_the_watching_side(client):
         )
         and client.get("/api/videos").json()["videos"] == []
     )
-    assert client.get("/api/videos/shuffle").json() == [] and client.get("/api/library").json()["filtered"] == 4
+    assert client.get(f"/api/videos/{VIDEOS[0]['id']}/up-next").json() == []
+    assert client.get("/api/library").json()["filtered"] == 4
     assert client.get(f"/api/videos/{VIDEOS[0]['id']}").status_code == 200  # a link still opens
     assert (
         len(
@@ -178,36 +179,43 @@ def test_library_channels_and_videos(client, monkeypatch):
         client.get(f"/api/channels/{CHANNELS[0]['id']}").json()["videos"] == 2
         and client.get("/api/channels/nope").status_code == 404
     )
-    page = client.get("/api/videos", params=dict(limit=3)).json()
+    page = client.get("/api/videos", params=dict(limit=3, sort="new")).json()
     assert [v["id"] for v in page["videos"]] == ["aaaaaaaaaaa", "ccccccccccc", "bbbbbbbbbbb"] and page[
         "has_more"
     ] is True
     assert (
-        client.get("/api/videos", params=dict(after=library.cursor(page["videos"][-1]))).json()["videos"][0]["id"]
+        client.get("/api/videos", params=dict(sort="new", after=library.cursor(page["videos"][-1]))).json()["videos"][
+            0
+        ]["id"]
         == "ddddddddddd"
     )
     assert [
-        v["id"] for v in client.get("/api/videos", params=dict(q="shelf", channel=CHANNELS[0]["id"])).json()["videos"]
+        v["id"]
+        for v in client.get("/api/videos", params=dict(q="shelf", channel=CHANNELS[0]["id"], sort="new")).json()[
+            "videos"
+        ]
     ] == ["aaaaaaaaaaa", "bbbbbbbbbbb"]
     assert client.get("/api/videos", params=dict(limit=0)).status_code == 422
-    assert len(client.get("/api/videos/shuffle", params=dict(count=2)).json()) == 2
+    assert (
+        len(client.get("/api/videos/ccccccccccc/up-next", params=dict(count=2)).json()) == 2
+    )  # nothing embedded: the top of Recommended
     v = client.get("/api/videos/ccccccccccc").json()
     assert (v["title"], v["channel"], v["plays"], v["last_played"]) == ("Stars in winter", "night sky", 0, None)
     assert client.get("/api/videos/zzz").status_code == 404
-    assert client.get("/api/videos/ccccccccccc/similar").json() == []  # nothing embedded yet
-    assert client.get("/api/videos/zzz/similar").status_code == 404
+    assert client.get("/api/videos/zzz/up-next").status_code == 404
     similar.save(
         {
             v: np.array([1.0, i * 0.5] + [0.0] * (similar.DIMENSIONS - 2))
             for i, v in enumerate(["aaaaaaaaaaa", "bbbbbbbbbbb", "ccccccccccc"])
         }
     )
-    assert [v["id"] for v in client.get("/api/videos/aaaaaaaaaaa/similar").json()] == ["bbbbbbbbbbb", "ccccccccccc"]
-    assert [v["id"] for v in client.get("/api/videos/aaaaaaaaaaa/similar?count=1").json()] == ["bbbbbbbbbbb"]
-    assert client.get("/api/videos/aaaaaaaaaaa/similar?count=0").status_code == 422
+    near = client.get("/api/videos/aaaaaaaaaaa/up-next").json()
+    assert sorted(v["id"] for v in near) == ["bbbbbbbbbbb", "ccccccccccc"]  # near it, and not itself
+    assert len(client.get("/api/videos/aaaaaaaaaaa/up-next?count=1").json()) == 1
+    assert client.get("/api/videos/aaaaaaaaaaa/up-next?count=0").status_code == 422
     with db.connect() as con:
         con.execute("UPDATE videos SET gone = '2026-01-01T00:00:00+00:00' WHERE id = 'bbbbbbbbbbb'")
-    assert [v["id"] for v in client.get("/api/videos/aaaaaaaaaaa/similar").json()] == [
+    assert [v["id"] for v in client.get("/api/videos/aaaaaaaaaaa/up-next").json()] == [
         "ccccccccccc"
     ]  # a hidden video is left out
 
@@ -415,7 +423,7 @@ def test_a_past_stream_whose_recording_went_is_dropped_as_it_is_read(client, fak
     assert len(client.get("/api/videos").json()["videos"]) == 3  # asked about within the day: not again
     with db.connect() as con:
         con.execute("UPDATE videos SET checked = '2026-01-01T00:00:00'")
-    assert [v["id"] for v in client.get("/api/videos/shuffle?count=1").json()] == []  # the one picked had gone
+    assert client.get(f"/api/videos/{vid(A, 0)}/up-next?count=1").json() == []  # the one picked had gone
     assert client.get("/api/videos").json()["videos"] == [] and client.get(f"/api/videos/{vid(A, 0)}").json()["gone"]
     with db.connect() as con:
         con.execute("UPDATE videos SET checked = '2026-01-01T00:00:00', gone = NULL WHERE id = ?", (vid(A, 1),))
@@ -637,18 +645,15 @@ def test_plays_say_where_they_came_from_and_how_they_went(client, monkeypatch):
     assert [(v["id"], v["title"]) for v in visits["items"]] == [(2, "night sky")] and visits["has_more"] is True
 
 
-def test_offered_videos_are_prefetched_and_system_says_how_it_goes(monkeypatch):
+def test_prefetch_takes_the_top_of_the_recommended_order_and_system_says_how_it_goes(monkeypatch):
     seed()
     app = create_app()
     c = TestClient(app)
-    shown = [v["id"] for v in c.get("/api/videos/shuffle", params=dict(count=2)).json()]
-    assert list(reversed(app.state.prefetch.asked)) == shown  # the first offered is the first considered
+    top = [v["id"] for v in c.get("/api/videos").json()["videos"]]
+    assert app.state.prefetch.candidates() == top  # and nothing a channel page or a search offers
     c.get("/api/videos", params=dict(channel=CHANNELS[1]["id"]))
-    assert list(app.state.prefetch.asked)[-2:] == ["ddddddddddd", "ccccccccccc"]
-    before = list(app.state.prefetch.asked)
-    c.get("/api/videos")
     c.get("/api/videos", params=dict(q="shelf"))
-    assert list(app.state.prefetch.asked) == before  # Home is prefetched anyway; a search is not
+    assert app.state.prefetch.candidates() == top
     assert not app.state.prefetch.ticker.running  # only `tubes serve` starts it
     assert c.get("/api/system").json()["prefetch"] == dict(
         enabled=True, seconds=20.0, today=0, per_day=150, paused_until=None, last=None
@@ -694,3 +699,23 @@ def test_break_minutes_follow_the_schedule(client):
 def test_break_schedule_must_be_dates_and_minutes(client):
     assert client.put("/api/settings", json=dict(break_schedule="soon=5")).status_code in (400, 422)
     assert client.get("/api/settings").json()["break_schedule"] == ""
+
+
+def test_home_similar_row_route_reads_the_last_watched(client):
+    from tubes import db, similar
+
+    def vec(*xs: float) -> np.ndarray:
+        v = np.zeros(similar.DIMENSIONS, dtype=np.float32)
+        v[: len(xs)] = xs
+        return v
+
+    seed()
+    assert client.get("/api/videos/similar-to-last").json() == []  # nothing watched
+    with db.connect() as con:
+        con.execute(
+            "INSERT INTO plays (video_id, at, outcome) VALUES ('aaaaaaaaaaa', '2026-02-01T10:00:00+00:00', 'full')"
+        )
+    assert client.get("/api/videos/similar-to-last").json() == []  # nothing embedded
+    similar.save({"aaaaaaaaaaa": vec(1, 0), "bbbbbbbbbbb": vec(1, 0.5), "ccccccccccc": vec(0.4, 1)})
+    got = client.get("/api/videos/similar-to-last").json()
+    assert sorted(v["id"] for v in got) == ["bbbbbbbbbbb", "ccccccccccc"]

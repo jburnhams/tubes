@@ -11,17 +11,17 @@ const id = 'wo000000000'
 
 afterEach(() => { vi.useRealTimers(); Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'visible' }) })
 
-describe('Continue watching', () => {
+describe('Still watching', () => {
   it('is not on Home until something is part watched', async () => {
     openApp('/')
-    await screen.findByRole('list', { name: 'Newest videos' })
-    expect(screen.queryByRole('heading', { name: 'Continue watching' })).not.toBeInTheDocument()
+    await screen.findByRole('list', { name: 'Recommended videos' })
+    expect(screen.queryByRole('heading', { name: 'Still watching' })).not.toBeInTheDocument()
   })
 
   it('leads Home with the part-watched videos, each saying how far it got, and a play from it says so', async () => {
     server.use(continuing)
     const { user, router } = openApp('/')
-    const row = await screen.findByRole('list', { name: 'Continue watching' })
+    const row = await screen.findByRole('list', { name: 'Still watching' })
     const links = within(row).getAllByRole('link', { name: /watched$/ })
     expect(links.map(l => l.getAttribute('href'))).toEqual(unfinished.map(v => `/watch/${v.id}`))
     expect(links[0]).toHaveAccessibleName(`${unfinished[0].title}, 62% watched`)
@@ -40,7 +40,7 @@ describe('Continue watching', () => {
 describe('Where a play was started from', () => {
   it('is the home grid and the place in it', async () => {
     const { user } = openApp('/')
-    const grid = await screen.findByRole('list', { name: 'Newest videos' })
+    const grid = await screen.findByRole('list', { name: 'Recommended videos' })
     const second = within(grid).getAllByRole('listitem')[1]
     await user.click(within(second).getAllByRole('link')[0])
     await waitFor(() => expect(mock.playsFrom).toEqual([{ source: 'home', rank: 1 }]))
@@ -60,15 +60,12 @@ describe('Where a play was started from', () => {
     await waitFor(() => expect(mock.playsFrom).toEqual([{ source: 'channel', detail: channels[0].id, rank: 0 }]))
   })
 
-  it('is Up next and the video it was beside; the part-watched come first there', async () => {
-    server.use(continuing)
+  it('is Up next and the video it was beside', async () => {
     const { user } = openApp(`/watch/${unfinished[0].id}`)
     const next = await screen.findByRole('list', { name: 'Up next' })
-    await waitFor(() => expect(within(next).getAllByRole('link')[0]).toHaveAttribute('href', `/watch/${unfinished[1].id}`))
     const hrefs = within(next).getAllByRole('link').map(l => l.getAttribute('href'))
-    expect(hrefs.slice(0, 2)).toEqual([`/watch/${unfinished[1].id}`, `/watch/${unfinished[2].id}`])
     expect(hrefs).not.toContain(`/watch/${unfinished[0].id}`)
-    expect(new Set(hrefs).size).toBe(hrefs.length)                          // each once, though the shuffle has them too
+    expect(new Set(hrefs).size).toBe(hrefs.length)                          // each once
     await user.click(within(next).getAllByRole('link')[0])
     await waitFor(() => expect(mock.playsFrom).toEqual([null, { source: 'up_next', detail: unfinished[0].id, rank: 0 }]))
   })
@@ -114,7 +111,7 @@ describe('A play', () => {
     const { router } = openApp(`/watch/${id}`)
     await screen.findByText('Saved on this server')
     await router.navigate('/')
-    await screen.findByRole('list', { name: 'Newest videos' })
+    await screen.findByRole('list', { name: 'Recommended videos' })
     expect(mock.reports).toEqual([])
   })
 

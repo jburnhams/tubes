@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { http, HttpResponse } from 'msw'
 import userEvent from '@testing-library/user-event'
 import { episodes, kindsFor, sampleSegments, streams, videos } from '../../src/mocks/fixtures'
-import { channelsLoading, continueError, playFails, playLoading, shuffleError, videoLoading, withProgramme } from '../../src/mocks/handlers'
+import { channelsLoading, continueError, playFails, playLoading, upNextError, videoLoading, withProgramme } from '../../src/mocks/handlers'
 import { fireEvent } from '@testing-library/react'
 import { flush } from '../../src/watch/missing'
 import { act, openApp, screen, waitFor, within } from '../utils/render'
@@ -58,26 +58,24 @@ describe('Watch', () => {
     await waitFor(() => expect(router.state.location.pathname).not.toBe(`/watch/${id}`))
   })
 
-  it('offers similar videos beside Up next, and nothing when there are none', async () => {
+  it('has one list beside the player: no separate list of similar videos', async () => {
     openApp(`/watch/${id}`)
-    const section = await screen.findByRole('region', { name: 'Similar' })
-    const links = await within(section).findAllByRole('link')
-    expect(links.length).toBeGreaterThan(0)
-    expect(links.map(l => l.getAttribute('href'))).not.toContain(`/watch/${id}`)
+    await screen.findByRole('list', { name: 'Up next' })
+    expect(screen.queryByRole('region', { name: 'Similar' })).toBeNull()
+    expect(screen.queryByRole('list', { name: 'Similar' })).toBeNull()
   })
 
-  it('leaves Similar out when the video has none', async () => {
-    let asked = 0
-    server.use(http.get('*/api/videos/:id/similar', () => { asked++; return HttpResponse.json([]) }))
+  it('asks for the list near this video', async () => {
+    let asked: string | undefined
+    server.use(http.get('*/api/videos/:id/up-next', ({ params }) => { asked = String(params.id); return HttpResponse.json([videos[1]]) }))
     openApp(`/watch/${id}`)
-    await screen.findByRole('region', { name: 'Up next' })
-    await waitFor(() => expect(asked).toBe(1))
-    await act(async () => { await new Promise(r => setTimeout(r, 50)) })     // the empty answer is read and left out
-    expect(screen.queryByRole('region', { name: 'Similar' })).toBeNull()
+    const next = await screen.findByRole('list', { name: 'Up next' })
+    expect(await within(next).findAllByRole('link')).toHaveLength(1)
+    expect(asked).toBe(id)
   })
 
   it('says why Up next is missing', async () => {
-    server.use(shuffleError)
+    server.use(upNextError)
     openApp(`/watch/${id}`)
     const section = await screen.findByRole('region', { name: 'Up next' })
     expect(await within(section).findByRole('alert')).toHaveTextContent('(503)')
@@ -226,7 +224,7 @@ describe('When a video ends', () => {
 
   it('names a choice by its channel\'s title when the video has none, and draws it without a picture', async () => {
     const bare = { ...videos[1], channel: null, thumbnail: null, channel_id: 'UCworkshop00000000000001' }
-    server.use(http.get('*/api/videos/shuffle', () => HttpResponse.json([bare])))
+    server.use(http.get('*/api/videos/:id/up-next', () => HttpResponse.json([bare])))
     openApp(`/watch/${id}`)
     await screen.findByRole('group', { name: 'Building a bird box' })
     ended()
@@ -235,7 +233,7 @@ describe('When a video ends', () => {
     expect(grid.querySelector('img')).toBeNull()
   })
 
-  it('still offers the picks when the part-watched videos cannot be read', async () => {
+  it('offers the picks even when the part-watched videos cannot be read', async () => {
     server.use(continueError)
     openApp(`/watch/${id}`)
     await screen.findByRole('group', { name: 'Building a bird box' })
@@ -259,7 +257,7 @@ describe('When a video ends', () => {
   })
 
   it('offers nothing when the list cannot be read', async () => {
-    server.use(shuffleError)
+    server.use(upNextError)
     openApp(`/watch/${id}`)
     await screen.findByRole('group', { name: 'Building a bird box' })
     ended()

@@ -1,8 +1,9 @@
 """Fetching the start of the videos the watching side offers, before anyone plays them, so a play starts at once.
 
 A play of a video with no copy waits for yt-dlp's probe and the first segment: about 4 s signed in, longer when YouTube makes the download
-wait (fetcher.py). Here, in a background thread of the server, the first `prefetch_seconds` (default 20) of each video Home's first page
-lists, and of the ones Up next and a channel's page just offered, are fetched one at a time and kept as partial copies (cache.py). Played,
+wait (fetcher.py). Here, in a background thread of the server, the first `prefetch_seconds` (default 20) of each video at the top of the Recommended
+order (recommended.py: what Home lists first) are fetched one at a time, best first, and kept as partial copies (cache.py). Nothing else is prefetched:
+what a channel's page, a search or Up next offers is not asked for, as the Recommended order is the one idea of what is likely to be played. Played,
 such a copy starts from its prefix while the whole video is fetched behind it: the download runs at 20-50 times playback speed, so it is
 level with the prefix within a few seconds.
 
@@ -15,13 +16,11 @@ again for RETRY_HOURS, and YouTube asking to slow down ("try again later", "not 
 episodes are prefetched too (their first segment comes 0.5-2.3 s after Play; their intro points come from iPlayer itself, segments.py);
 live and scheduled streams are not."""
 
-import collections
 import datetime
 import re
 import sys
-import threading
 import time
-from collections.abc import Callable, Iterable
+from collections.abc import Callable
 
 from strata_python.tasks import Ticker
 
@@ -29,7 +28,7 @@ from tubes import cache, fetcher, library, segments, settings, ytdlp
 from tubes.db import Row
 from tubes.shape import arr, obj
 
-HOME = 24  # Home's first page (web: useVideos reads 24 at a time)
+TOP = 40  # how many of the Recommended order's first videos are considered
 GAP_SECONDS = 5  # between two prefetches
 WAITS = dict(
     busy=5, none=300, off=300, paused=60, limit=900
@@ -37,7 +36,6 @@ WAITS = dict(
 PAUSE_SECONDS = 3600  # YouTube asked to slow down
 RETRY_HOURS = 24
 MAX_SECONDS = 300
-ASKED = 100  # how many recently offered videos are remembered
 SLOW_DOWN = re.compile(
     r"try again later|not a bot|rate.?limit|too many requests|\b429\b|page needs to be reloaded", re.I
 )
@@ -62,41 +60,25 @@ def length(video_id: str) -> float:
 
 
 class Prefetcher:
-    """The background prefetcher: `want(ids)` when the watching side offers videos, `start()` once when the server starts, `state()` for System."""
+    """The background prefetcher: `start()` once when the server starts, `state()` for System."""
 
     def __init__(self, clock: Callable[[], float] = time.time) -> None:
-        self.clock, self.lock = clock, threading.Lock()
+        self.clock = clock
         # strata-python's Ticker runs `tick` on a daemon thread: the wait after each step is the one `tick` returns (by why nothing was
-        # prefetched), an error waits as long as a pause and never ends the loop (the database went away, say), and `want` pokes it.
+        # prefetched), an error waits as long as a pause and never ends the loop (the database went away, say), and the wait is the one `tick` returns.
         self.ticker = Ticker(WAITS["paused"], self.tick, name="tubes-prefetch", on_error=self.failed, immediately=True)
-        self.asked: collections.OrderedDict[str, None] = (
-            collections.OrderedDict()
-        )  # recently offered video ids, latest last
         self.tried: dict[str, float] = {}  # video id -> when its prefetch last ran
         self.day: datetime.date | None = None
         self.count, self.paused_until = 0, 0.0
         self.last: Row | None = None
 
-    def want(self, video_ids: Iterable[str]) -> None:
-        """These videos were just offered (Up next, a channel's page): prefetch them first, the first of the list first (it is the one most
-        likely to be played; `candidates` goes latest first, so the list is put in backwards)."""
-        with self.lock:
-            for v in reversed(list(video_ids)):
-                self.asked.pop(v, None)
-                self.asked[v] = None
-            while len(self.asked) > ASKED:
-                self.asked.popitem(last=False)
-        self.ticker.poke()
-
     def candidates(self) -> list[str]:
-        """Video ids to consider, in order: the ones offered last first, then Home's first page."""
-        with self.lock:
-            ids = list(reversed(self.asked))
+        """Video ids to consider, in order: the top of the Recommended order."""
         try:
-            ids += [v["id"] for v in library.videos(limit=HOME)["videos"]]
+            return [v["id"] for v in library.videos(limit=TOP, sort=library.RECOMMENDED)["videos"]]
         except Exception as e:
-            print(f"tubes: prefetch could not read Home: {e}", file=sys.stderr, flush=True)
-        return list(dict.fromkeys(ids))
+            print(f"tubes: prefetch could not read the Recommended order: {e}", file=sys.stderr, flush=True)
+            return []
 
     def eligible(self, video_id: str, now: float) -> bool:
         if now - self.tried.get(video_id, -1e12) < RETRY_HOURS * 3600:
@@ -130,8 +112,6 @@ class Prefetcher:
             return "none"
         self.tried[vid] = now
         self.count += 1
-        with self.lock:
-            self.asked.pop(vid, None)
         v = obj(library.video(vid))
         want = length(vid)
         st: Row

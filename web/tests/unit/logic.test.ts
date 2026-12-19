@@ -17,7 +17,7 @@ import { modesOf, shown, spanKindsOf, spansOf } from '../../src/watch/skip'
 import { defaultSettings, defaultShown, kindsFor, sampleSegments } from '../../src/mocks/fixtures'
 import { episodes } from '../../src/mocks/fixtures'
 import { fallbackThumbnail, isPlaceholder } from '../../src/watch/missing'
-import { savedText, settled, soundText, startAt, statsOf, upNext, waitingText } from '../../src/watch/WatchScreen'
+import { savedText, settled, soundText, startAt, statsOf, waitingText } from '../../src/watch/WatchScreen'
 import { MAX_STEP, Seen } from '../../src/watch/progress'
 import { fromState } from '../../src/watch/from'
 import { describePasted, describeRelated, describeSuggestedBy, describeSuggestions, describeWatched, filterOf, groupChoices, placeOf } from '../../src/screens/SuggestionsScreen'
@@ -459,18 +459,12 @@ describe('where a click came from', () => {
   })
 })
 
-describe('picking up and Up next', () => {
+describe('picking up', () => {
   it('picks up where the last play stopped only once that part is on the server', () => {
     expect(startAt(null, streams.ready)).toBe(0)
     expect(startAt(125, streams.ready)).toBe(125)                                      // whole
     expect(startAt(125, { ...streams.playable, seconds: 134 })).toBe(0)                // not far enough yet: from the start
     expect(startAt(125, { ...streams.playable, seconds: 135 })).toBe(125)
-  })
-
-  it('puts the part-watched first, never this video, each once', () => {
-    const [a, b, c, d] = videos
-    expect(upNext(a.id, [b, a], [c, b, a, d]).map(v => v.id)).toEqual([b.id, c.id, d.id])
-    expect(upNext(a.id, [], [a, c]).map(v => v.id)).toEqual([c.id])
   })
 })
 

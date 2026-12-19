@@ -7351,6 +7351,7 @@
        "anyOf": [
         {
          "enum": [
+          "recommended",
           "new",
           "old",
           "views",
@@ -7585,36 +7586,21 @@
     "summary": "Get Continue"
    }
   },
-  "/api/videos/shuffle": {
+  "/api/videos/similar-to-last": {
    "get": {
-    "operationId": "get_shuffle_api_videos_shuffle_get",
+    "description": "Home's \"Similar to last watched\": videos near the last 10 watched by their embeddings, mixed with how recommended each is (upnext.py);\nempty when none of those has been embedded yet.",
+    "operationId": "get_similar_to_last_api_videos_similar_to_last_get",
     "parameters": [
      {
       "in": "query",
       "name": "count",
       "required": false,
       "schema": {
-       "default": 24,
-       "maximum": 200,
+       "default": 12,
+       "maximum": 50,
        "minimum": 1,
        "title": "Count",
        "type": "integer"
-      }
-     },
-     {
-      "in": "query",
-      "name": "channel",
-      "required": false,
-      "schema": {
-       "anyOf": [
-        {
-         "type": "string"
-        },
-        {
-         "type": "null"
-        }
-       ],
-       "title": "Channel"
       }
      }
     ],
@@ -7626,7 +7612,7 @@
          "items": {
           "$ref": "#/components/schemas/Video"
          },
-         "title": "Response 200 Get Shuffle Api Videos Shuffle Get",
+         "title": "Response 200 Get Similar To Last Api Videos Similar To Last Get",
          "type": "array"
         }
        }
@@ -7644,7 +7630,7 @@
       "description": "Validation Error"
      }
     },
-    "summary": "Get Shuffle"
+    "summary": "Get Similar To Last"
    }
   },
   "/api/videos/{video_id}": {
@@ -7782,62 +7768,6 @@
     "summary": "Get Segments"
    }
   },
-  "/api/videos/{video_id}/similar": {
-   "get": {
-    "description": "The Watch page's Similar list: videos whose channel, title and description read like this one's (similar.py); empty until the video has been embedded.",
-    "operationId": "get_similar_api_videos__video_id__similar_get",
-    "parameters": [
-     {
-      "in": "path",
-      "name": "video_id",
-      "required": true,
-      "schema": {
-       "title": "Video Id",
-       "type": "string"
-      }
-     },
-     {
-      "in": "query",
-      "name": "count",
-      "required": false,
-      "schema": {
-       "default": 12,
-       "maximum": 50,
-       "minimum": 1,
-       "title": "Count",
-       "type": "integer"
-      }
-     }
-    ],
-    "responses": {
-     "200": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "items": {
-          "$ref": "#/components/schemas/Video"
-         },
-         "title": "Response 200 Get Similar Api Videos  Video Id  Similar Get",
-         "type": "array"
-        }
-       }
-      },
-      "description": "OK"
-     },
-     "422": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/HTTPValidationError"
-        }
-       }
-      },
-      "description": "Validation Error"
-     }
-    },
-    "summary": "Get Similar"
-   }
-  },
   "/api/videos/{video_id}/stall": {
    "post": {
     "description": "The player stalled with the copy ahead of it and is reconnecting: write what it saw to the log (journalctl) beside the copy's own state.",
@@ -7918,6 +7848,62 @@
      }
     },
     "summary": "Get Stream"
+   }
+  },
+  "/api/videos/{video_id}/up-next": {
+   "get": {
+    "description": "Up next beside a playing video, the Watch page's one list: videos near it by their embeddings, mixed with how recommended each is\n(upnext.py); without embeddings, the top of the Recommended order.",
+    "operationId": "get_up_next_api_videos__video_id__up_next_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "video_id",
+      "required": true,
+      "schema": {
+       "title": "Video Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "count",
+      "required": false,
+      "schema": {
+       "default": 12,
+       "maximum": 50,
+       "minimum": 1,
+       "title": "Count",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/Video"
+         },
+         "title": "Response 200 Get Up Next Api Videos  Video Id  Up Next Get",
+         "type": "array"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Get Up Next"
    }
   }
  }

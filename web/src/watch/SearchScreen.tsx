@@ -1,5 +1,5 @@
 // The one question: "Which videos have these words in their title?" The words are in the URL (?q=), so a search can be linked and
-// reloaded. Results are wide rows, a page at a time, newest first unless an order is chosen; the filters above them (FilterBar)
+// reloaded. Results are wide rows, a page at a time, in Recommended order (the closest titles that are also likely to appeal first) unless a strict order is chosen; the filters above them (FilterBar)
 // narrow by channel and group, and by source, length, upload date, kind, language, watched state, captions, quality and
 // "saved here" under More filters. All of them are in the URL too, and a new search keeps them.
 import { useSearchParams } from 'react-router'
@@ -13,7 +13,7 @@ import { useVideos } from './useVideos'
 export const FILTER_PARAMS = ['channel', 'group', 'sort', 'source', 'length', 'when', 'kind', 'language', 'watched', 'captions', 'hd', 'saved']
 
 const opts = (...pairs: [string, string][]) => pairs.map(([value, label]) => ({ value, label }))
-const SORT = opts(['old', 'Oldest first'], ['views', 'Most viewed'], ['longest', 'Longest'], ['shortest', 'Shortest'])   // newest first is the unsorted default
+const SORT = opts(['new', 'Newest first'], ['old', 'Oldest first'], ['views', 'Most viewed'], ['longest', 'Longest'], ['shortest', 'Shortest'])   // Recommended is the unsorted default (src/tubes/recommended.py); each of these is a strict order
 export const SOURCE = opts(['youtube', 'YouTube'], ['iplayer', 'iPlayer'], ['plex', 'Plex'])
 const LENGTH = opts(['short', 'Under 4 minutes'], ['medium', '4 to 20 minutes'], ['long', 'Over 20 minutes'])
 const WHEN = opts(['day', 'Today'], ['week', 'This week'], ['month', 'This month'], ['year', 'This year'])
@@ -35,7 +35,7 @@ export function useFields(leave: string[] = []): FilterSelect[] {
   const all: FilterSelect[] = [
     { param: 'channel', label: 'Channel', any: 'Any channel', options: channelChoices },
     { param: 'group', label: 'Group', any: 'Any group', options: groupChoices },
-    { param: 'sort', label: 'Order', any: 'Newest first', options: SORT },
+    { param: 'sort', label: 'Order', any: 'Recommended', options: SORT },
     { param: 'source', label: 'Source', any: 'Any source', options: SOURCE, more: true },
     { param: 'length', label: 'Length', any: 'Any length', options: LENGTH, more: true },
     { param: 'when', label: 'Uploaded', any: 'Any time', options: WHEN, more: true },

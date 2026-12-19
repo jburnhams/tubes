@@ -869,15 +869,19 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/videos/shuffle": {
+    "/api/videos/similar-to-last": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** Get Shuffle */
-        get: operations["get_shuffle_api_videos_shuffle_get"];
+        /**
+         * Get Similar To Last
+         * @description Home's "Similar to last watched": videos near the last 10 watched by their embeddings, mixed with how recommended each is (upnext.py);
+         *     empty when none of those has been embedded yet.
+         */
+        get: operations["get_similar_to_last_api_videos_similar_to_last_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -940,26 +944,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/videos/{video_id}/similar": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Get Similar
-         * @description The Watch page's Similar list: videos whose channel, title and description read like this one's (similar.py); empty until the video has been embedded.
-         */
-        get: operations["get_similar_api_videos__video_id__similar_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/videos/{video_id}/stall": {
         parameters: {
             query?: never;
@@ -989,6 +973,27 @@ export interface paths {
         };
         /** Get Stream */
         get: operations["get_stream_api_videos__video_id__stream_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/videos/{video_id}/up-next": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Up Next
+         * @description Up next beside a playing video, the Watch page's one list: videos near it by their embeddings, mixed with how recommended each is
+         *     (upnext.py); without embeddings, the top of the Recommended order.
+         */
+        get: operations["get_up_next_api_videos__video_id__up_next_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -4297,7 +4302,7 @@ export interface operations {
                 source?: ("youtube" | "iplayer" | "plex") | null;
                 length?: ("short" | "medium" | "long") | null;
                 since?: string | null;
-                sort?: ("new" | "old" | "views" | "longest" | "shortest") | null;
+                sort?: ("recommended" | "new" | "old" | "views" | "longest" | "shortest") | null;
                 kind?: ("video" | "episode" | "film") | null;
                 language?: string | null;
                 captions?: boolean;
@@ -4397,11 +4402,10 @@ export interface operations {
             };
         };
     };
-    get_shuffle_api_videos_shuffle_get: {
+    get_similar_to_last_api_videos_similar_to_last_get: {
         parameters: {
             query?: {
                 count?: number;
-                channel?: string | null;
             };
             header?: never;
             path?: never;
@@ -4526,39 +4530,6 @@ export interface operations {
             };
         };
     };
-    get_similar_api_videos__video_id__similar_get: {
-        parameters: {
-            query?: {
-                count?: number;
-            };
-            header?: never;
-            path: {
-                video_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Video"][];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
     post_stall_api_videos__video_id__stall_post: {
         parameters: {
             query?: never;
@@ -4610,6 +4581,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Stream"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_up_next_api_videos__video_id__up_next_get: {
+        parameters: {
+            query?: {
+                count?: number;
+            };
+            header?: never;
+            path: {
+                video_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Video"][];
                 };
             };
             /** @description Validation Error */

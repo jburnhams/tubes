@@ -242,3 +242,18 @@ def test_channel_visits_newest_first_in_pages():
     assert [(v["title"], v["source"], v["thumbnail"]) for v in rest["items"]] == [
         ("Workshop", "rail", "https://img.test/ws.jpg")
     ] and rest["has_more"] is False
+
+
+def test_last_watched_is_the_latest_different_videos_played_for_more_than_a_look():
+    seed()
+    with db.connect() as con:
+        for vid, at, outcome in [
+            ("aaaaaaaaaaa", "2026-02-01T10:00:00+00:00", "full"),
+            ("bbbbbbbbbbb", "2026-02-01T11:00:00+00:00", "partial"),
+            ("ccccccccccc", "2026-02-01T12:00:00+00:00", "short"),  # a look: not what was watched
+            ("aaaaaaaaaaa", "2026-02-01T13:00:00+00:00", "partial"),  # again: counted once, as the latest
+            ("ddddddddddd", "2026-02-01T09:00:00+00:00", "none"),
+        ]:
+            con.execute("INSERT INTO plays (video_id, at, outcome) VALUES (?, ?, ?)", (vid, at, outcome))
+    assert viewing.last_watched() == ["aaaaaaaaaaa", "bbbbbbbbbbb"]
+    assert viewing.last_watched(1) == ["aaaaaaaaaaa"]
