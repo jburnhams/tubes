@@ -426,10 +426,9 @@ def _dot(a: Mapping[str, float], b: Mapping[str, float]) -> float:
 
 def by_meaning(video_ids: Sequence[str]) -> dict[str, dict[int, float]]:
     """For videos whose words placed them nowhere: the group whose videos' mean embedding each is nearest to, if at least NEAR (with the lowest
-    score the group has: it is in by its likeness alone). Videos with no embedding, or near no group, are left out."""
-    found = {v: similar.vector_of(v) for v in video_ids}
-    wanted = {v: x for v, x in found.items() if x is not None}
-    if not wanted:
+    score the group has: it is in by its likeness alone). Videos with no embedding, or near no group, are left out. The means are one pass over
+    the groups' members' embeddings (a few seconds), made only when there is such a video."""
+    if not video_ids:
         return {}
     sums = (
         "SELECT m.group_id, CAST(avg(e.vector) AS TEXT) FROM video_group_members m JOIN embeddings e ON e.video_id = m.video_id AND e.model = ? GROUP BY m.group_id"
@@ -438,6 +437,15 @@ def by_meaning(video_ids: Sequence[str]) -> dict[str, dict[int, float]]:
     )
     total: dict[int, Any] = {}
     with db.connect() as con:
+        wanted = {
+            vid: np.asarray(json.loads(text), dtype=np.float64)
+            for vid, text in con.execute(
+                f"SELECT video_id, CAST(vector AS TEXT) FROM embeddings WHERE model = ? AND video_id IN ({','.join('?' * len(video_ids))})",
+                (similar.MODEL, *video_ids),
+            )
+        }
+        if not wanted:
+            return {}
         for gid, text in con.execute(sums, (similar.MODEL,)):
             total[gid] = total.get(gid, 0) + np.asarray(json.loads(text), dtype=np.float64)
         least = {

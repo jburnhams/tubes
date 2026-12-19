@@ -302,8 +302,8 @@ export const paths = {
   tagValues: (type: string) => `/api/tag-types/${encodeURIComponent(type)}/values`,
   tag: (type: string, key: string) => `/api/tags/${encodeURIComponent(type)}/${encodeURIComponent(key)}`,
   videos: '/api/videos',
-  shuffle: '/api/videos/shuffle',
-  similar: (id: string) => `/api/videos/${encodeURIComponent(id)}/similar`,
+  similarToLast: '/api/videos/similar-to-last',
+  upNext: (id: string) => `/api/videos/${encodeURIComponent(id)}/up-next`,
   continueWatching: '/api/videos/continue',
   video: (id: string) => `/api/videos/${encodeURIComponent(id)}`,
   progress: (playId: number) => `/api/plays/${playId}`,
@@ -354,8 +354,8 @@ export const keys = {
   tag: (type: string, key: string) => ['tags', type, key],
   videos: ['videos'],
   list: (filter: VideoFilter) => ['videos', 'list', filter.channel ?? '', filter.group ?? '', filter.tag ?? '', filter.q?.trim() ?? '', JSON.stringify({ ...filter, q: undefined, channel: undefined, group: undefined, tag: undefined })],
-  shuffle: ['videos', 'shuffle'],
-  similar: (id: string) => ['videos', 'similar', id],
+  similarToLast: ['videos', 'similar-to-last'],
+  upNext: (id: string) => ['videos', 'up-next', id],
   continueWatching: ['videos', 'continue'],
   plays: (f: PlayFilter) => ['viewing', 'plays', f.outcome ?? '', f.source ?? ''],
   playSummary: ['viewing', 'summary'],
@@ -429,9 +429,10 @@ export const api = {
   tagValues: (type: string) => fetchJson<TagValue[]>(withBase(paths.tagValues(type))),
   tag: (type: string, key: string) => fetchJson<TagValue>(withBase(paths.tag(type, key))),
   videos: (filter: VideoFilter, after: string | undefined, signal?: AbortSignal) => fetchJson<VideoPage>(withBase(videosUrl(filter, after)), { signal }),
-  shuffle: (count: number) => fetchJson<Video[]>(withBase(`${paths.shuffle}?count=${count}`)),
-  /** Videos whose channel, title and description read like this one's (similar.py); none until it has been embedded. */
-  similar: (id: string, count: number) => fetchJson<Video[]>(withBase(`${paths.similar(id)}?count=${count}`)),
+  /** Home's "Similar to last watched": near the last 10 watched by embedding, mixed with how recommended each is (upnext.py); none until they are embedded. */
+  similarToLast: (count: number) => fetchJson<Video[]>(withBase(`${paths.similarToLast}?count=${count}`)),
+  /** The Watch page's one list beside the player: near this video by embedding, mixed with how recommended each is (upnext.py). */
+  upNext: (id: string, count: number) => fetchJson<Video[]>(withBase(`${paths.upNext(id)}?count=${count}`)),
   video: (id: string) => fetchJson<VideoDetail>(withBase(paths.video(id))),
   /** Ask the server to check these videos on YouTube (at most 50): it hides the ones YouTube no longer has. */
   check: (ids: string[]) => callJson<Checked>(withBase(paths.check), send('POST', { ids } satisfies In<'CheckIn'>)),

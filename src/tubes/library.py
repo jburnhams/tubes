@@ -30,7 +30,7 @@ from typing import Any
 from strata_python import keyset
 from strata_python.keyset import Way
 
-from tubes import db, metadata, youtube
+from tubes import db, metadata, recommended, youtube
 from tubes.db import Row
 from tubes.shape import obj
 
@@ -253,6 +253,7 @@ SORTS: dict[
     "longest": ("COALESCE({}.duration, -1)", "DESC"),
     "shortest": ("COALESCE({}.duration, 1e12)", "ASC"),
 }
+RECOMMENDED = "recommended"  # the other sort: by what is likely to appeal (recommended.py), with how close a title is to the words searched for
 TAGGED = (
     "(v.id IN (SELECT owner_id FROM item_tags WHERE owner = 'video' AND type = ? AND key = ?) "
     "OR v.channel_id IN (SELECT owner_id FROM item_tags WHERE owner = 'channel' AND type = ? AND key = ?))"
@@ -290,7 +291,8 @@ def videos(
     after it), `kind` (KINDS), `language` (a base code, `en`: `en-GB` counts, as in the Admin filter; a video without one takes its channel's),
     `captions` (the uploader added them), `hd` (720 lines or more), `watched` (`unseen`: never played to the end; `seen`: played to the end) and
     `saved` (a copy is kept here, ready to play at once), `tag` (a curated tag, `(type, key)`: the videos tagged, or whose channel is; tagging.py);
-    and orders by `sort` (SORTS)."""
+    and orders by `sort`: one of SORTS, or RECOMMENDED (recommended.py's order, a search's close matches counted in; the cursor's id says which video
+    to read on after, in a ranking kept for a couple of minutes so that the pages of one scroll agree)."""
     ok, args = whole_channel(now) if channel_id else shown(now)
     where = [ok]
     if channel_id:
@@ -334,6 +336,30 @@ def videos(
     for word in (search or "").split():
         where.append("LOWER(v.title) LIKE LOWER(?) ESCAPE '\\'")
         args.append("%" + word.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%")
+    grouped = "JOIN video_group_members m ON m.video_id = v.id" if group_id is not None else ""
+    if sort == RECOMMENDED:
+        names = (
+            channel_id,
+            search,
+            group_id,
+            source,
+            length,
+            since,
+            kind,
+            language,
+            captions,
+            hd,
+            watched,
+            saved,
+            tag,
+            now,
+            json.dumps(filters(), sort_keys=True),  # what Admin shows: a changed filter is a different list
+        )
+        rank = recommended.kept(
+            names,
+            lambda: recommended.order(_candidates(grouped, where, args), search, now),
+        )
+        return _page(rank, after, limit, now)
     key, way = SORTS.get(sort or "", SORTS["new"]) if sort else ("", "ASC")
     if after:
         published, _, vid = after.rpartition("|")
@@ -348,7 +374,6 @@ def videos(
         else:
             where.append("(v.published < ? OR (v.published = ? AND v.id < ?))")
             args += [published, published, vid]
-    grouped = "JOIN video_group_members m ON m.video_id = v.id" if group_id is not None else ""
     if sort:
         order = keyset.order_by(key, way, row="v")  # as groups.py ranks them when no sort is chosen
     else:
@@ -358,6 +383,49 @@ def videos(
     with db.connect() as con:
         rows = [api_row(r) for r in db.rows(con.execute(sql, [*args, limit + 1]))]
     return dict(videos=rows[:limit], has_more=len(rows) > limit)
+
+
+def _candidates(grouped: str, where: list[str], args: list[Any]) -> list[Row]:
+    """Every video a list holds, as little of each as ranking needs."""
+    sql = f"""SELECT v.id, v.channel_id, v.published, v.title FROM videos v {grouped} LEFT JOIN channels c ON c.id = v.channel_id
+              LEFT JOIN copies k ON k.video_id = v.id WHERE {" AND ".join(where)}"""
+    with db.connect() as con:
+        return db.rows(con.execute(sql, args))
+
+
+def _page(rank: list[str], after: str | None, limit: int, now: str | None = None) -> Row:
+    """`limit` videos of a ranking (ids, best first) after the video the cursor names: `{videos, has_more}`; a cursor whose video is not in it
+    (it was filtered out, or the ranking is a newer one) starts from the top. A video the lists no longer show (it went within the ranking's
+    TTL) is passed over, the page filled from further down."""
+    at = 0
+    if after:
+        vid = after.rpartition("|")[2]
+        at = rank.index(vid) + 1 if vid in rank else 0
+    out: list[Row] = []
+    while at < len(rank) and len(out) < limit:
+        ids = rank[at : at + limit - len(out)]
+        at += len(ids)
+        out += by_ids(ids, now, shown_only=True)
+    return dict(videos=out, has_more=at < len(rank))
+
+
+def by_ids(ids: list[str], now: str | None = None, shown_only: bool = False) -> list[Row]:
+    """These videos as the lists give them, in this order; with `shown_only`, only those the lists show (the others are left out)."""
+    if not ids:
+        return []
+    ok, args = shown(now) if shown_only else ("(1 = 1)", [])
+    with db.connect() as con:
+        found = {
+            r["id"]: api_row(r)
+            for r in db.rows(
+                con.execute(
+                    f"""SELECT {VIDEO_COLUMNS} FROM videos v LEFT JOIN channels c ON c.id = v.channel_id LEFT JOIN copies k ON k.video_id = v.id
+                        WHERE {ok} AND v.id IN ({", ".join("?" * len(ids))})""",
+                    [*args, *ids],
+                )
+            )
+        }
+    return [found[i] for i in ids if i in found]
 
 
 def shuffle(count: int = 24, channel_id: str | None = None, now: str | None = None) -> list[Row]:

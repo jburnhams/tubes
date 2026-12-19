@@ -295,17 +295,33 @@ def test_a_video_whose_words_place_it_nowhere_goes_to_the_group_it_is_nearest_in
     library_of_two()
     with db.connect() as con:
         members = [r[0] for r in con.execute("SELECT id FROM videos ORDER BY id")]
+        low = dict(con.execute("SELECT group_id, min(score) FROM video_group_members GROUP BY group_id").fetchall())
     vectors = {v: np.array([1.0, 0, 0]) if v.startswith("s") else np.array([0, 1.0, 0]) for v in members}
-    for vid, title in (("n1", "Cooking a pie"), ("n2", "Mending a roof"), ("n3", "Painting a fence"), ("n4", "Glue")):
+    for vid, title in (
+        ("n1", "Cooking a pie"),
+        ("n2", "Mending a roof"),
+        ("n3", "Painting a fence"),
+        ("n4", "Glue"),
+        ("n5", "Bright stars maple tonight"),
+        ("n6", "Waving at a fence"),
+    ):
         add(vid, title)
     vectors |= {
         "n1": np.array([1.0, 0.1, 0]),
         "n2": np.array([0, 0, 1.0]),
         "n3": np.array([0.1, 1.0, 0]),
+        "n5": np.array([1.0, 0, 0]),  # its words say group 2; its meaning would say group 1: the words win
+        "n6": np.array([0.55, 0, 0.84]),  # cosine 0.55 to group 1, under NEAR
     }  # n4 has no embedding
     similar.save({v: np.pad(x, (0, similar.DIMENSIONS - 3)) for v, x in vectors.items()})
-    assert groups.place(TIMES[2]) == dict(new=4, placed=2, memberships=2, waiting=0)
-    assert (where("n1"), where("n2"), where("n3"), where("n4")) == ([1], [], [2], [])  # n2 is near neither
+    assert groups.place(TIMES[2]) == dict(new=6, placed=3, memberships=3, waiting=0)
+    assert [where(v) for v in ("n1", "n2", "n3", "n4", "n5", "n6")] == [[1], [], [2], [], [2], []]
+    with db.connect() as con:
+        got = {
+            r[0]: r[1]
+            for r in con.execute("SELECT video_id, score FROM video_group_members WHERE video_id IN ('n1', 'n3')")
+        }
+    assert got == {"n1": low[1], "n3": low[2]}  # the lowest score its group has
 
 
 def test_a_video_can_go_into_two_groups():

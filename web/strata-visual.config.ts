@@ -16,7 +16,7 @@ import { defineVisualConfig, releaseSpeech } from 'strata-react/visual'
 import { http, HttpResponse } from 'msw'
 import type { Segment } from './src/api'
 import { defaultSettings, episodes, kindsFor, programme } from './src/mocks/fixtures'
-import { channelsEmpty, channelsError, channelsLoading, handlers, playFails, playLoading, shuffleError, streamIn, videoLoading, videosError, videosLaterPageError, videosLaterPageLoading, videosLoading, videosNone, withProgramme } from './src/mocks/handlers'
+import { channelsEmpty, channelsError, channelsLoading, handlers, playFails, playLoading, upNextError, streamIn, videoLoading, videosError, videosLaterPageError, videosLaterPageLoading, videosLoading, videosNone, withProgramme } from './src/mocks/handlers'
 
 /** Waits for the player's first frame, then holds it there: paused at 0:00. The stats panel's figures measured while playing (frame
  *  rate, bitrate, buffer...: strata-react marks their rows `data-live`) differ on every run, so they are hidden; the rest of it is shot. */
@@ -117,7 +117,7 @@ export default defineVisualConfig({
           refused: { handlers: [playFails], waitFor: 'role=alert' },
           starting: [playLoading],
           loading: [videoLoading],
-          'up-next-failed': { handlers: [shuffleError], setup: async page => { await firstFrame(page); await page.getByRole('alert').waitFor() } },
+          'up-next-failed': { handlers: [upNextError], setup: async page => { await firstFrame(page); await page.getByRole('alert').waitFor() } },
         },
       },
       { name: 'watch-episode', path: `/watch/${episodes[0].id}`, states: { playing: { handlers: [...withProgramme, ...streamIn('ready')], setup: firstFrame } } },
