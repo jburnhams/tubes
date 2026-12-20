@@ -243,8 +243,8 @@ class TooDifferent(Exception):
 
 def renew(text: str) -> Row:
     """Load groups made again (scripts/regroup.py) in place of those there: `{groups, videos, kept, carried}`. A group of CARRY videos or more
-    that no new group holds CARRY_SHARE of is carried over as it is: making groups again can cut a thing in pieces that was whole. Raises
-    TooDifferent, changing nothing, when less than RENEW of the groups there are are in the new ones."""
+    that no new group holds CARRY_SHARE of is carried over as it is (of the videos the file says it looked at, `seen`, when it says: a hidden video is not
+    a reason to keep a group): making groups again can cut a thing in pieces that was whole. Raises TooDifferent, changing nothing, when less than RENEW of the groups there are are in the new ones."""
     new = read(text)
     old = json.loads(dump())["groups"]
     held = [{vid for vid, _ in g["videos"]} for g in old]
@@ -255,10 +255,12 @@ def renew(text: str) -> Row:
     matched = sum(1 for i in ids if i is not None)
     if matched < RENEW * len(held):
         raise TooDifferent(f"Only {matched} of the {len(held)} groups there are in the new ones: nothing is changed.")
+    seen = {str(v) for v in arr(obj(json.loads(text)).get("seen"))}  # the videos the maker looked at, if it says
     carried = [
         g
         for g, videos in zip(old, held, strict=True)
-        if len(videos) >= CARRY and max((len(videos & s) for s in sets), default=0) < CARRY_SHARE * len(videos)
+        if len(here := (videos & seen if seen else videos)) >= CARRY
+        and max((len(here & s) for s in sets), default=0) < CARRY_SHARE * len(here)
     ]
     back = {g["name"].casefold(): dict(g["videos"]) for g in carried}
     whole: list[Row] = []

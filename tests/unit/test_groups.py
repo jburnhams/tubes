@@ -424,6 +424,17 @@ def test_a_group_cut_in_pieces_is_carried_over_and_a_piece_of_its_name_goes_back
     assert len(got[1]) == 95 and len(got[4]) == 30
 
 
+def test_a_group_whose_videos_the_maker_did_not_see_is_not_carried_for_them():
+    load(big("One", 0), big("Two", 200), big("Three", 400), big("Four", 600))
+    groups_in = json.loads(text(big("Two", 200), big("Three", 400), big("Four", 600)))
+    r = groups.renew(json.dumps(groups_in))
+    assert r["carried"] == ["One"]  # no word of what the maker looked at: all of One's videos count
+    load(big("One", 0), big("Two", 200), big("Three", 400), big("Four", 600))
+    seen = [f"v{i:010d}" for i in range(200, 680)]  # One's videos (0-79) were hidden, not looked at
+    r = groups.renew(json.dumps(dict(groups_in, seen=seen)))
+    assert r["carried"] == []
+
+
 def test_groups_that_share_too_little_with_those_there_are_refused():
     load(big("One", 0), big("Two", 200), big("Three", 400))
     with pytest.raises(groups.TooDifferent, match="Only 1 of the 3"):
