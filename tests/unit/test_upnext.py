@@ -325,6 +325,46 @@ def test_only_so_many_visits_are_kept(monkeypatch) -> None:
     assert recommended.visit("v0", None, lambda: t[0]) is None and recommended.visit("v3", None, lambda: t[0]) == ["3"]
 
 
+def test_a_ranking_made_again_after_a_watch_uses_the_table_made_again(monkeypatch) -> None:
+    from tubes import library as lib
+
+    library(big=20, small=10)
+    monkeypatch.setattr(recommended, "REFRESH", lambda work: work())
+    before = [v["id"] for v in lib.videos(limit=30, sort=lib.RECOMMENDED, draw=False)["videos"]]
+    for _ in range(5):
+        play("sml00000003", "full")  # a channel's video watched often: its channel rises
+    recommended.changed()
+    after = [v["id"] for v in lib.videos(limit=30, sort=lib.RECOMMENDED, draw=False)["videos"]]
+    assert before != after  # the remade ranking is not the old table's
+
+
+def test_a_search_draws_with_its_title_match_counted_in_and_a_page_after_a_lost_visit_reads_the_plain_order(
+    monkeypatch,
+) -> None:
+    from tubes import library as lib
+
+    monkeypatch.setattr(upnext, "LIST_DRAW", True)
+    library(big=8, small=4)
+    rows = lib._candidates("", ["(1 = 1)"], [])
+    r = recommended.ranking(rows, "sml")
+    plain = recommended.ranking(rows, None)
+    assert r.scores != plain.scores and len(r.ids) == len(rows)
+    first = lib.videos(limit=4, sort=lib.RECOMMENDED, search="sml")
+    recommended.reset()  # the order shown was lost
+    last = first["videos"][-1]
+    second = lib.videos(limit=4, sort=lib.RECOMMENDED, search="sml", after=f"{last['published']}|{last['id']}")
+    assert second["videos"] is not None
+
+
+def test_only_a_few_tables_of_scores_are_kept(monkeypatch) -> None:
+    monkeypatch.setattr(recommended, "MAX_TABLES", 2)
+    t = [0.0]
+    for i in range(4):
+        t[0] += 1
+        recommended.kept((recommended.TABLE, f"t{i}"), lambda i=i: {str(i): (1.0, None)}, lambda: t[0])
+    assert len([k for k in recommended._KEPT if recommended._is_table(k)]) <= 2
+
+
 def library_videos(n: int) -> list:
     from tubes import library as lib
 

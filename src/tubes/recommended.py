@@ -33,7 +33,7 @@ import threading
 import time
 from collections import defaultdict
 from collections.abc import Callable, Hashable, Iterable, Mapping
-from typing import Any, TypeVar
+from typing import Any, NamedTuple, TypeVar
 
 import numpy as np
 from strata_python.recommend import rank
@@ -57,6 +57,7 @@ TTL = (
     6 * 3600.0
 )  # seconds a list's ranking is kept at most: it is made again when something is watched (`changed`), and this covers the library sync and the nightly fit
 TABLE = "score-table"  # the key of the table of every video's score (library.videos)
+MAX_TABLES = 4
 MAX_KEPT = 64  # lists kept at once, each a full ranking: the oldest go first
 STALE = 86400.0  # seconds after that it is still shown while a fresh one is made behind it (a cold build takes seconds); 0 turns this off
 
@@ -238,6 +239,19 @@ class Taste:
         return sum(WEIGHTS[k] * parts[k] for k in WEIGHTS)
 
 
+class Ranked(NamedTuple):
+    """A ranking kept plain: `ids` best first, and the score and channel of the top HEAD of them (a search's title match counted in), for a visit's draw."""
+
+    ids: list[str]
+    scores: dict[str, float]
+    groups: dict[str, str | None]
+
+
+HEAD = (
+    2000  # videos of a ranking whose score a visit's draw can need (the pool, and the ones Home leaves out among them)
+)
+
+
 def order(
     rows: Iterable[Mapping[str, Any]],
     q: str | None = None,
@@ -245,9 +259,19 @@ def order(
     draw: Callable[[list[str], Mapping[str, float], Mapping[str, str | None]], list[str]] | None = None,
     table: Mapping[str, tuple[float, str | None]] | None = None,
 ) -> list[str]:
-    """The ids of these videos (`id`, `channel_id`, `published`, `title`) in Recommended order: best first, a tie to the newer and then by id. A
+    """The ids of `ranking`, drawn through `draw` if given (handed that order with each video's score and group, returning the order to use: upnext.draw_list)."""
+    r = ranking(rows, q, now, table)
+    return draw(r.ids, r.scores, r.groups) if draw else r.ids
+
+
+def ranking(
+    rows: Iterable[Mapping[str, Any]],
+    q: str | None = None,
+    now: str | None = None,
+    table: Mapping[str, tuple[float, str | None]] | None = None,
+) -> Ranked:
+    """These videos (`id`, `channel_id`, `published`, `title`) in Recommended order: best first, a tie to the newer and then by id. A
     search's words count by how close each title is to them (strata_python.recommend.rank), and one channel's k-th video loses SPREAD x k.
-    `draw`, if given, is handed that order with each video's score and group, and returns the order to use: the shared engine's draw (upnext.draw_list).
     `table`, if given, has each video's score and channel (`scores_of`), so that nothing is scored here: a search, or any other filter, ranks only the
     videos it holds, from what was made ahead, and a video the table lacks counts by `cheap`."""
     when, query = now_of(now), rank.words(q)
@@ -276,7 +300,8 @@ def order(
         groups[v["id"]] = v.get("channel_id")
         published[v["id"]] = str(v.get("published") or "")
     ordered = rank.order(rank.spread(scores, groups, SPREAD, published), published)
-    return draw(ordered, scores, groups) if draw else ordered
+    head = ordered[:HEAD]
+    return Ranked(ordered, {v: scores[v] for v in head}, {v: groups[v] for v in head})
 
 
 def cheap(v: Mapping[str, Any], now: datetime.datetime) -> float:
@@ -325,6 +350,10 @@ def kept(key: Hashable, build: Callable[[], T], clock: Callable[[], float] = tim
     return _build(key, build, clock, own=False)
 
 
+def _is_table(key: Hashable) -> bool:
+    return isinstance(key, tuple) and isinstance(key[1], tuple) and key[1][:1] == (TABLE,)  # type: ignore[index]
+
+
 def _build(key: Hashable, build: Callable[[], T], clock: Callable[[], float], own: bool) -> T:
     """Make the ranking and keep it; `own` is the background build, which alone clears its marker in _BUILDING."""
     try:
@@ -334,9 +363,10 @@ def _build(key: Hashable, build: Callable[[], T], clock: Callable[[], float], ow
         with _LOCK:
             for k in [k for k, v in _KEPT.items() if now - v[0] >= max(TTL, STALE)]:
                 del _KEPT[k]
-            lists: list[Hashable] = [
-                k for k in _KEPT if not (isinstance(k, tuple) and isinstance(k[1], tuple) and k[1][:1] == (TABLE,))
-            ]  # the score table is never one of the 'too many'
+            tables = sorted((k for k in _KEPT if _is_table(k)), key=lambda k: _KEPT[k][0])
+            for k in tables[: max(0, len(tables) - MAX_TABLES + 1)]:
+                del _KEPT[k]  # a few tables at most (one a filter setting): they are whole libraries
+            lists: list[Hashable] = [k for k in _KEPT if not _is_table(k)]  # the table is never one of the 'too many'
             for k in sorted(lists, key=lambda k: _KEPT[k][0])[: max(0, len(lists) - MAX_KEPT + 1)]:
                 del _KEPT[k]  # the oldest go first when there are too many lists
             if key not in _KEPT or _KEPT[key][0] <= now:  # pragma: no branch (an older build landing late)

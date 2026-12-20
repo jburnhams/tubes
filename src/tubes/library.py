@@ -355,7 +355,6 @@ def videos(
             saved,
             tag,
             now,
-            draw,
             json.dumps(filters(), sort_keys=True),  # what Admin shows: a changed filter is a different list
         )
         from tubes import upnext  # here: upnext reads library
@@ -365,21 +364,25 @@ def videos(
         scoring, scoring_args = whole_channel(
             now
         )  # everything any list may hold: one table of scores, made ahead (nightly, on a watch)
-        table = recommended.kept(
-            (recommended.TABLE, now, names[-1]),
-            lambda: recommended.scores_of(_candidates("", [scoring], scoring_args), now),
-        )
-        plain = recommended.kept(
-            (*names[:-2], names[-1]),  # not `draw`: the ranking is kept plain, and a visit draws from it
-            lambda: recommended.order(_candidates(grouped, where, args), search, now, table=table),
-        )
-        rank = plain
+        table_key = (recommended.TABLE, names[-1]) if now is None else (recommended.TABLE, now, names[-1])
+
+        def make() -> recommended.Ranked:
+            # the table is read here, not before: a ranking made again after a watch must use the table made again too
+            table = recommended.kept(
+                table_key, lambda: recommended.scores_of(_candidates("", [scoring], scoring_args), now)
+            )
+            return recommended.ranking(_candidates(grouped, where, args), search, now, table)
+
+        plain = recommended.kept(names, make)  # kept plain: a visit draws from it
+        rank = plain.ids
         if draw and not after:
-            rank = _visit_order(names, plain, table, surface, limit, now)
-        elif draw:
-            rank = (
-                recommended.visit(names) or plain
+            rank = _visit_order(names, plain, surface, limit, now)
+        elif draw and after:
+            shown_order = recommended.visit(
+                names
             )  # the pages after the first read on in the order the first was shown in
+            if shown_order and after.rpartition("|")[2] in shown_order:
+                rank = shown_order
         return _page(rank, after, limit, now)
     key, way = SORTS.get(sort or "", SORTS["new"]) if sort else ("", "ASC")
     if after:
@@ -414,27 +417,17 @@ def _candidates(grouped: str, where: list[str], args: list[Any]) -> list[Row]:
         return db.rows(con.execute(sql, args))
 
 
-def _visit_order(
-    key: object,
-    plain: list[str],
-    table: Mapping[str, tuple[float, str | None]],
-    surface: str,
-    size: int,
-    now: str | None,
-) -> list[str]:
+def _visit_order(key: object, plain: recommended.Ranked, surface: str, size: int, now: str | None) -> list[str]:
     """What a visit to a list is shown: Home leaves out what was already played (they follow the rest), then the top is drawn through the shared engine
-    (upnext.draw_list) and counts as shown. Quick: the scores are in the table already. The order is kept for the pages that follow."""
+    (upnext.draw_list) and counts as shown. Quick: the scores are kept with the ranking. The order is kept for the pages that follow."""
     from tubes import upnext  # here: upnext reads library
 
-    ordered, after_all = plain, []
+    ordered, after_all = plain.ids, []
     if surface == "home":  # what was played is not drawn at all: it follows the rest
         played = recommended.started()
-        ordered = [v for v in plain if v not in played]
-        after_all = [v for v in plain if v in played]
-    head = ordered[: upnext.LIST_POOL]
-    scores = {v: table[v][0] for v in head if v in table}
-    groups = {v: table[v][1] for v in head if v in table}
-    drawn = upnext.draw_list(surface, size, now)(ordered, scores, groups) + after_all
+        ordered = [v for v in plain.ids if v not in played]
+        after_all = [v for v in plain.ids if v in played]
+    drawn = upnext.draw_list(surface, size, now)(ordered, plain.scores, plain.groups) + after_all
     return recommended.visit(key, drawn) or drawn
 
 
