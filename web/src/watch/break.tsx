@@ -68,7 +68,7 @@ export class PlayClock {
 }
 
 /** The break for the video in `ref`: whether one is up, the seconds of playing `left` before the next, `start` to take it now, and `end`
- *  to finish it (the clock starts again and the video plays on). */
+ *  to finish it (the clock starts again; the video plays on if the page said it is done, and stays paused when the time limit ended the break). */
 export function useBreak(ref: RefObject<HTMLVideoElement | null>, b: Break | undefined, report?: (e: BreakEvent) => void): { due: boolean; left: number; start: () => void; end: (how?: 'done' | 'limit') => void } {
   const [due, setDue] = useState(false)
   const [played, setPlayed] = useState(0)                         // whole seconds, for the countdown: the clock itself keeps fractions

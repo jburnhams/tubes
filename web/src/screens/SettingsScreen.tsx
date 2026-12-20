@@ -432,7 +432,7 @@ export function BreaksForm({ current }: { current: Settings }) {
         <Field label="Minutes of playing between breaks" error={problems.minutes}>
           <Input value={f.minutes} onChange={set('minutes')} inputMode="decimal" autoComplete="off" />
         </Field>
-        <Field label="Longest break (minutes)" hint="The video plays on after this even if the page never says it is done, so a page that fails to load cannot hold it." error={problems.limit}>
+        <Field label="Longest break (minutes)" hint="The break ends after this even if the page never says it is done, so a page that fails to load cannot hold it. The video is left paused then, ready to play." error={problems.limit}>
           <Input value={f.limit} onChange={set('limit')} inputMode="decimal" autoComplete="off" />
         </Field>
       </fieldset>
