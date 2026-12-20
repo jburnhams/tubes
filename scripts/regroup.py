@@ -168,7 +168,7 @@ def read() -> list[dict[str, Any]]:
     with db.connect() as con:
         found = db.rows(
             con.execute(
-                f"""SELECT v.id, v.channel_id, c.title AS channel, v.title, v.duration, v.views, v.series, v.description FROM videos v
+                f"""SELECT v.id, v.platform, v.channel_id, c.title AS channel, v.title, v.duration, v.views, v.series, v.description FROM videos v
                     LEFT JOIN channels c ON c.id = v.channel_id LEFT JOIN copies k ON k.video_id = v.id
                     WHERE {ok} AND v.id NOT IN (SELECT e.video_id FROM video_extents e WHERE e.extent IN ('clip', 'promo'))
                     ORDER BY v.id""",  # noqa: S608 (library's own SQL; every value is bound)
@@ -612,6 +612,106 @@ def topics(finder: Finder, shows: Sequence[dict[str, Any]]) -> list[dict[str, An
     return [{a: b for a, b in g.items() if a != "centre"} for g in out.values()]
 
 
+RESCUE_PLATFORMS = ("iplayer", "plex")  # the curated sources: their videos are worth a group of three
+RESCUE_SAME = 0.8  # cosine of a proposed group's centre to an existing group's for them to be the same group
+RESCUE_BATCH = 80
+RESCUE_LEAST = 3
+RESCUE_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "additionalProperties": False,
+    "required": ["groups"],
+    "properties": {
+        "groups": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "additionalProperties": False,
+                "required": ["name", "type", "members"],
+                "properties": {
+                    "name": {"type": "string"},
+                    "type": {"type": "string", "enum": [*TOPIC_TYPES, "show or franchise", "none"]},
+                    "members": {"type": "array", "items": {"type": "integer"}},
+                },
+            },
+        }
+    },
+}
+RESCUE_SYSTEM = (
+    "These videos fit none of a library's existing groups. Propose groups for the ones that belong together: a show or franchise "
+    "(episodes of one programme, or films of one series), a topic, an occasion or an activity. Give each group a short plain name "
+    "(1 to 4 words, title case) that is the show, franchise or topic itself, without words that only say its format (Episodes, Films, Series, Days), its type and the numbers of its videos. One show is one group, however many videos it has. Put a video in no group if it stands alone. "
+    "Use only what the titles and channels show."
+)
+
+
+def rescue(finder: Finder, made: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Groups for the curated videos that are in none: the model groups them in batches. A proposal that is the same as a group there already (RESCUE_SAME) joins it; any other of RESCUE_LEAST or more is a new group. Changes `made`."""
+    videos = finder.videos
+    at = {v["id"]: i for i, v in enumerate(videos)}
+    held = {vid for g in made for vid, _ in g["videos"]}
+    left = [i for i, v in enumerate(videos) if v["platform"] in RESCUE_PLATFORMS and v["id"] not in held]
+    if not left or not made:
+        return []
+    centres = np.array([centre(videos, [at[vid] for vid, _ in g["videos"] if vid in at] or [0]) for g in made])
+    print(f"  {len(left)} curated videos in no group", flush=True)
+    stray = sorted(
+        left, key=lambda i: (videos[i]["channel"] or "", videos[i]["title"])
+    )  # a show's episodes fall in one batch
+    keys = {key(g["name"]) for g in made}
+    fresh: list[dict[str, Any]] = []
+    for start in range(0, len(stray), RESCUE_BATCH):
+        if sorter.spent() >= settings.get_float("sort_usd"):
+            break
+        chunk = stray[start : start + RESCUE_BATCH]
+        prompt = "\n".join(f"{n}. {videos[i]['title'][:90]} | {videos[i]['channel']}" for n, i in enumerate(chunk))
+        said = service.run(
+            "text",
+            dict(prompt=prompt, system=RESCUE_SYSTEM, schema=RESCUE_SCHEMA, max_tokens=6000, effort="low"),
+            app="tubes",
+            priority="low",
+            model=settings.get("sort_model"),
+            timeout=1800,
+        )
+        for p in (said.get("json") or {}).get("groups", []):
+            rows = sorted({chunk[n] for n in p["members"] if 0 <= n < len(chunk)})
+            if len(rows) < RESCUE_LEAST or p["type"] == "none" or not str(p["name"]).strip():
+                continue
+            c = centre(videos, rows)
+            sim = centres @ c
+            k = int(np.argmax(sim))
+            if sim[k] >= RESCUE_SAME:
+                have = {vid for vid, _ in made[k]["videos"]}
+                made[k]["videos"] += [
+                    (videos[i]["id"], round(float(videos[i]["vec"] @ c), 4))
+                    for i in rows
+                    if videos[i]["id"] not in have
+                ]
+            elif key(str(p["name"])) in keys:
+                for g in fresh:
+                    if key(g["name"]) == key(str(p["name"])):
+                        have = {vid for vid, _ in g["videos"]}
+                        g["videos"] += [
+                            (videos[i]["id"], round(float(videos[i]["vec"] @ c), 4))
+                            for i in rows
+                            if videos[i]["id"] not in have
+                        ]
+            else:
+                keys.add(key(str(p["name"])))
+                kind = p["type"] if p["type"] in (*TOPIC_TYPES, "show or franchise") else "topic"
+                fresh.append(
+                    dict(
+                        name=str(p["name"]).strip(),
+                        kind=kind,
+                        videos=[(videos[i]["id"], round(float(videos[i]["vec"] @ c), 4)) for i in rows],
+                    )
+                )
+    print(
+        f"  the model proposed {len(fresh)} new groups for what was left: {', '.join(g['name'] for g in fresh)}",
+        flush=True,
+    )
+    return fresh
+
+
 def compare(videos: Sequence[dict[str, Any]], made: Sequence[dict[str, Any]]) -> None:
     """The groups there are, as a score for the new ones: how many hold at least 60% of their shown videos in one new group. They steer nothing."""
     shown = {v["id"] for v in videos}
@@ -646,6 +746,7 @@ def main(argv: Iterable[str]) -> int:
     done = settle(finder.found, finder, kept)
     out = [dict(name=g["name"], kind=g["kind"], videos=finder.scores(g)) for g in done]
     out += topics(finder, [g for g in done if g["kind"] == "show or franchise"])
+    out += rescue(finder, out)
     compare(videos, out)
     with open(args[0], "w", encoding="utf8") as f:
         json.dump(dict(groups=out, seen=[v["id"] for v in videos]), f, ensure_ascii=False)
