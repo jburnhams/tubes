@@ -21,6 +21,10 @@ is named from its phrases and the titles nearest its centre; the name is kept wh
 has changed more. Two groups given one name are one only where their videos are near the larger
 one's centre (TRIM); the rest are dropped.
 
+A second pass makes the topics and occasions that run across shows (Christmas, Dinosaurs, Baking, Military History): each video's embedding, without
+the direction of its show and of its channel, is clustered, and the clusters the model names a topic, occasion or activity become groups too. A video
+can be in a show and in topics. Nothing in it comes from the groups there were; they only score the result (`compare`).
+
 It is repeatable: the same library gives the same groups. Memory is about 4 GB for 90,000 videos, and a few minutes."""
 
 import collections
@@ -134,6 +138,8 @@ NEIGHBOURS = 16
 USEFUL = ("show or franchise", "topic", "occasion", "activity or format")
 NAME_SAME = 0.7  # the share of a group's videos then and now that are in both, at least, for its name to stay
 TRIM = 0.6  # cosine to the larger group's centre, at least, for a video of a second group of one name to stay
+TOPIC_TYPES = ("topic", "occasion", "activity or format")  # what the second pass may make: shows were made by the first
+TOPIC_LEAST = 30  # videos in a topic
 LEAST = 15  # videos in a group
 FEWEST = 300  # videos in the library
 SAID = re.compile(r"[a-z0-9][a-z0-9']+")
@@ -457,13 +463,22 @@ def nearest_centre(videos: Sequence[dict[str, Any]], rows: Sequence[int]) -> lis
     return sorted(rows, key=lambda i: (-float(videos[i]["vec"] @ c), i))
 
 
-def name(new: Sequence[dict[str, Any]], videos: Sequence[dict[str, Any]]) -> list[dict[str, Any]]:
-    """What the language model calls each of these groups: `{name, type, coherent}`, `{}` for one it left out."""
+def name(
+    new: Sequence[dict[str, Any]], videos: Sequence[dict[str, Any]], space: np.ndarray | None = None
+) -> list[dict[str, Any]]:
+    """What the language model calls each of these groups: `{name, type, coherent}`, `{}` for one it left out.
+    The titles shown are the ones nearest the group's centre in `space` (one row per video; the embeddings when not given)."""
     out: list[dict[str, Any]] = [{} for _ in new]
     for start in range(0, len(new), 8):
         lines: list[str] = []
         for n, g in enumerate(new[start : start + 8]):
-            rows = nearest_centre(videos, sorted(g["all"]))
+            rows = sorted(g["all"])
+            if space is None:
+                rows = nearest_centre(videos, rows)
+            else:
+                c = space[rows].mean(0)
+                c /= np.linalg.norm(c) or 1.0
+                rows.sort(key=lambda i: (-float(space[i] @ c), i))
             others = rows[CENTRE :: max(1, (len(rows) - CENTRE) // OTHERS)][:OTHERS]
             top = collections.Counter(videos[i]["channel"] or "" for i in rows).most_common(3)
             lines.append(
@@ -539,6 +554,83 @@ def settle(
     return [g for g in out.values() if len(g["all"]) >= LEAST]
 
 
+def residual(finder: Finder, shows: Sequence[dict[str, Any]]) -> np.ndarray:
+    """Each video's embedding without the direction of its show (the smallest show group it is in) and of its channel (when it has 30 videos),
+    as unit vectors: what is left says what a video is about, not whose it is."""
+    videos, r = finder.videos, finder.z.copy()
+    home: dict[int, set[int]] = {}
+    for g in sorted(shows, key=lambda g: -len(g["all"])):
+        for i in g["all"]:
+            home[i] = g["all"]  # the smaller group is set last
+    by_show: dict[int, list[int]] = {}
+    for i, rows in home.items():
+        by_show.setdefault(id(rows), []).append(i)
+    by_channel: dict[str, list[int]] = {}
+    for i, v in enumerate(videos):
+        by_channel.setdefault(v["channel_id"], []).append(i)
+    for rows in [*by_show.values(), *(c for c in by_channel.values() if len(c) >= 30)]:
+        at = np.array(rows)
+        c = r[at].mean(0)
+        size = float(np.linalg.norm(c))
+        if size > 0:
+            c /= size
+            r[at] -= (r[at] @ c)[:, None] * c
+    return (r / (np.linalg.norm(r, axis=1, keepdims=True) + 1e-9)).astype(np.float32)
+
+
+def topics(finder: Finder, shows: Sequence[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The topics, occasions and activities that run across the shows, named by the model: `{name, kind, videos}`. A name a show already has is left to it."""
+    r = residual(finder, shows)
+    found = [
+        dict(all=set(c), marks=finder.phrase(sorted(c)), phrase=None)
+        for c in thick(r, NEIGHBOURS, -1.0, 10)
+        if len(c) >= TOPIC_LEAST
+    ]
+    if not settings.get("sort_model") or not found:
+        return []
+    taken = {key(g["name"]) for g in shows}
+    out: dict[str, dict[str, Any]] = {}
+    for g, x in sorted(zip(found, name(found, finder.videos, r), strict=True), key=lambda p: -len(p[0]["all"])):
+        if not x or x["type"] not in TOPIC_TYPES or not str(x["name"]).strip() or key(str(x["name"])) in taken:
+            continue  # the model's "coherent" is not asked of a topic: one holds what runs through many shows
+        rows = sorted(g["all"])
+        c = r[rows].mean(0)
+        c /= np.linalg.norm(c) or 1.0
+        scored = sorted(
+            ((finder.videos[i]["id"], round(float(r[i] @ c), 4)) for i in rows), key=lambda t: (-t[1], t[0])
+        )
+        k = key(str(x["name"]))
+        if k not in out:
+            out[k] = dict(name=str(x["name"]).strip(), kind=x["type"], videos=scored, centre=c)
+        else:  # the same topic split in two: the second's videos near the first's centre join it
+            have = {vid for vid, _ in out[k]["videos"]}
+            first = out[k]["centre"]
+            for i in rows:
+                near = round(float(r[i] @ first), 4)
+                if finder.videos[i]["id"] not in have and near >= TRIM:
+                    out[k]["videos"].append((finder.videos[i]["id"], near))
+    return [{a: b for a, b in g.items() if a != "centre"} for g in out.values()]
+
+
+def compare(videos: Sequence[dict[str, Any]], made: Sequence[dict[str, Any]]) -> None:
+    """The groups there are, as a score for the new ones: how many hold at least 60% of their shown videos in one new group. They steer nothing."""
+    shown = {v["id"] for v in videos}
+    sets = [{vid for vid, _ in g["videos"]} for g in made]
+    names = {g["id"]: g["name"] for g in groups.every()}
+    good, missed = 0, []
+    for gid, members in groups.members().items():
+        mine = members & shown
+        if len(mine) < 30:
+            continue
+        if max((len(mine & s) for s in sets), default=0) >= 0.6 * len(mine):
+            good += 1
+        else:
+            missed.append(names[gid])
+    print(
+        f"  the groups there are: {good} of {good + len(missed)} are held 60% by one new group; not: {', '.join(missed[:40])}"
+    )
+
+
 def main(argv: Iterable[str]) -> int:
     args = list(argv)
     if len(args) != 1:
@@ -553,8 +645,10 @@ def main(argv: Iterable[str]) -> int:
     kept = {g["id"]: (g["name"], g["kind"]) for g in groups.every()}
     done = settle(finder.found, finder, kept)
     out = [dict(name=g["name"], kind=g["kind"], videos=finder.scores(g)) for g in done]
+    out += topics(finder, [g for g in done if g["kind"] == "show or franchise"])
+    compare(videos, out)
     with open(args[0], "w", encoding="utf8") as f:
-        json.dump(dict(groups=out), f, ensure_ascii=False)
+        json.dump(dict(groups=out, seen=[v["id"] for v in videos]), f, ensure_ascii=False)
     fresh = sorted(g["name"] for g in done if g["new"])
     print(f"  {len(finder.found)} found, {len(done)} kept, {len(fresh)} new: {', '.join(fresh)}")
     return 0
