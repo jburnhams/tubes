@@ -24,17 +24,16 @@ in between.
 The ranking of a whole list (all its videos, so that a page can say where to read on from) is kept until something is watched
 (`changed`, from viewing.report) or TTL (six hours: the library sync, the nightly fit) passes, so that the pages of one scroll agree and a scroll does not
 score the library again for each page. A ranking out of date that way is still served, for up to STALE seconds, while one thread makes a fresh one (a cold
-build takes seconds); `changed` starts that for the lists used lately at once. Older than STALE it is built in line. At most MAX_KEPT lists are held. A
-ranking made behind a visit does not log its draw as shown (BACKGROUND): nobody saw it."""
+build takes seconds); `changed` starts that for the lists used lately at once. Older than STALE it is built in line. At most MAX_KEPT lists are held. Rankings are kept plain: a visit draws from them (library._visit_order). Every video's score is kept in one table (TABLE, `scores_of`), made the same way (on a watch, nightly
+by TTL), so a search or a filter only orders the videos it holds, with no scoring of its own."""
 
-import contextvars
 import datetime
 import logging
 import threading
 import time
 from collections import defaultdict
 from collections.abc import Callable, Hashable, Iterable, Mapping
-from typing import Any
+from typing import Any, NamedTuple, TypeVar
 
 import numpy as np
 from strata_python.recommend import rank
@@ -57,16 +56,16 @@ SPREAD = 0.1
 TTL = (
     6 * 3600.0
 )  # seconds a list's ranking is kept at most: it is made again when something is watched (`changed`), and this covers the library sync and the nightly fit
+TABLE = "score-table"  # the key of the table of every video's score (library.videos)
+MAX_TABLES = 4
 MAX_KEPT = 64  # lists kept at once, each a full ranking: the oldest go first
 STALE = 86400.0  # seconds after that it is still shown while a fresh one is made behind it (a cold build takes seconds); 0 turns this off
 
 LOG = logging.getLogger(__name__)
+T = TypeVar("T")
 _KEPT: dict[
-    Hashable, tuple[float, list[str], int, Callable[[], list[str]]]
-] = {}  # when, ids, generation then, how to make it again
-BACKGROUND: contextvars.ContextVar[bool] = contextvars.ContextVar(
-    "tubes_background_ranking", default=False
-)  # True while a ranking is made behind a visit: its draw is not logged as shown
+    Hashable, tuple[float, Any, int, Callable[[], Any]]
+] = {}  # when, what (ids; the table of scores), generation then, how to make it again
 generation = 0  # (module state) raised by `changed`: a ranking made before it is out of date
 _LOCK = threading.Lock()
 _BUILDING: set[Hashable] = set()
@@ -240,32 +239,98 @@ class Taste:
         return sum(WEIGHTS[k] * parts[k] for k in WEIGHTS)
 
 
+class Ranked(NamedTuple):
+    """A ranking kept plain: `ids` best first, and the score and channel of the top HEAD of them (a search's title match counted in), for a visit's draw."""
+
+    ids: list[str]
+    scores: dict[str, float]
+    groups: dict[str, str | None]
+
+
+HEAD = (
+    2000  # videos of a ranking whose score a visit's draw can need (the pool, and the ones Home leaves out among them)
+)
+
+
 def order(
     rows: Iterable[Mapping[str, Any]],
     q: str | None = None,
     now: str | None = None,
     draw: Callable[[list[str], Mapping[str, float], Mapping[str, str | None]], list[str]] | None = None,
+    table: Mapping[str, tuple[float, str | None]] | None = None,
 ) -> list[str]:
-    """The ids of these videos (`id`, `channel_id`, `published`, `title`) in Recommended order: best first, a tie to the newer and then by id. A
+    """The ids of `ranking`, drawn through `draw` if given (handed that order with each video's score and group, returning the order to use: upnext.draw_list)."""
+    r = ranking(rows, q, now, table)
+    return draw(r.ids, r.scores, r.groups) if draw else r.ids
+
+
+def ranking(
+    rows: Iterable[Mapping[str, Any]],
+    q: str | None = None,
+    now: str | None = None,
+    table: Mapping[str, tuple[float, str | None]] | None = None,
+) -> Ranked:
+    """These videos (`id`, `channel_id`, `published`, `title`) in Recommended order: best first, a tie to the newer and then by id. A
     search's words count by how close each title is to them (strata_python.recommend.rank), and one channel's k-th video loses SPREAD x k.
-    `draw`, if given, is handed that order with each video's score and group, and returns the order to use: the shared engine's draw (upnext.draw_list)."""
-    taste, query = Taste(now_of(now)), rank.words(q)
+    `table`, if given, has each video's score and channel (`scores_of`), so that nothing is scored here: a search, or any other filter, ranks only the
+    videos it holds, from what was made ahead, and a video the table lacks counts by `cheap`."""
+    when, query = now_of(now), rank.words(q)
     scores: dict[str, float] = {}
     groups: dict[str, str | None] = {}
     published: dict[str, str] = {}
     rows = list(rows)
-    taste.load([v["id"] for v in rows] if len(rows) <= 500 else None)
-    worth = taste.desirabilities(rows) if taste.fitted is not None else None
+    if table is None:  # no table of every video's score: these are scored here
+        taste = Taste(when)
+        taste.load([v["id"] for v in rows] if len(rows) <= 500 else None)
+        worth = taste.desirabilities(rows) if taste.fitted is not None else None
+
+        def score(v: Mapping[str, Any]) -> float:
+            return worth[v["id"]] if worth is not None else taste.desirability(v)
+
+    else:
+
+        def score(
+            v: Mapping[str, Any],
+        ) -> float:  # a video newer than the table counts by its freshness until the table is made again
+            return table[v["id"]][0] if v["id"] in table else cheap(v, when)
+
     for v in rows:
-        s = worth[v["id"]] if worth is not None else taste.desirability(v)
+        s = score(v)
         scores[v["id"]] = rank.with_match(rank.match(query, v.get("title")), s, MATCH_SHARE) if query else s
         groups[v["id"]] = v.get("channel_id")
         published[v["id"]] = str(v.get("published") or "")
     ordered = rank.order(rank.spread(scores, groups, SPREAD, published), published)
-    return draw(ordered, scores, groups) if draw else ordered
+    head = ordered[:HEAD]
+    return Ranked(ordered, {v: scores[v] for v in head}, {v: groups[v] for v in head})
 
 
-def kept(key: Hashable, build: Callable[[], list[str]], clock: Callable[[], float] = time.monotonic) -> list[str]:
+def cheap(v: Mapping[str, Any], now: datetime.datetime) -> float:
+    """The score of a video the table of scores does not have yet: unseen and as fresh as it is, with no liking to go on."""
+    return WEIGHTS["unseen"] + WEIGHTS["fresh"] * 0.5 ** (age_days(v.get("published"), now) / FRESH_DAYS)
+
+
+def scores_of(rows: Iterable[Mapping[str, Any]], now: str | None = None) -> dict[str, tuple[float, str | None]]:
+    """The table of scores: `{id: (score, channel)}` of these videos (the whole library, for `kept` under TABLE), made with the fitted weights if there
+    are any, else the hand rule. A search's title match is not in it: that is blended per query (`order`)."""
+    rows = list(rows)
+    taste = Taste(now_of(now))
+    taste.load(None)
+    worth = taste.desirabilities(rows) if taste.fitted is not None else {v["id"]: taste.desirability(v) for v in rows}
+    return {v["id"]: (worth[v["id"]], v.get("channel_id")) for v in rows}
+
+
+def started() -> set[str]:
+    """The videos played at all (some of it seen), which Home leaves out of what it draws."""
+    with db.connect() as con:
+        return {
+            r["video_id"]
+            for r in db.rows(
+                con.execute("SELECT DISTINCT video_id FROM plays WHERE outcome IN ('short', 'partial', 'full')")
+            )
+        }
+
+
+def kept(key: Hashable, build: Callable[[], T], clock: Callable[[], float] = time.monotonic) -> T:
     """The ranking `build` makes for this list, kept until `changed` or TTL, and served for up to STALE more while a fresh one is built behind it (the list is named by `key`: what it is of, not when it was asked)."""
     now = clock()
     key = (db.engine().url.render_as_string(hide_password=True), key)
@@ -285,9 +350,12 @@ def kept(key: Hashable, build: Callable[[], list[str]], clock: Callable[[], floa
     return _build(key, build, clock, own=False)
 
 
-def _build(key: Hashable, build: Callable[[], list[str]], clock: Callable[[], float], own: bool) -> list[str]:
+def _is_table(key: Hashable) -> bool:
+    return isinstance(key, tuple) and isinstance(key[1], tuple) and key[1][:1] == (TABLE,)  # type: ignore[index]
+
+
+def _build(key: Hashable, build: Callable[[], T], clock: Callable[[], float], own: bool) -> T:
     """Make the ranking and keep it; `own` is the background build, which alone clears its marker in _BUILDING."""
-    token = BACKGROUND.set(own)
     try:
         gen = generation  # read before the build: a play that lands during it leaves this ranking out of date
         ids = build()
@@ -295,13 +363,16 @@ def _build(key: Hashable, build: Callable[[], list[str]], clock: Callable[[], fl
         with _LOCK:
             for k in [k for k, v in _KEPT.items() if now - v[0] >= max(TTL, STALE)]:
                 del _KEPT[k]
-            for k in sorted(_KEPT, key=lambda k: _KEPT[k][0])[: max(0, len(_KEPT) - MAX_KEPT + 1)]:
+            tables = sorted((k for k in _KEPT if _is_table(k)), key=lambda k: _KEPT[k][0])
+            for k in tables[: max(0, len(tables) - MAX_TABLES + 1)]:
+                del _KEPT[k]  # a few tables at most (one a filter setting): they are whole libraries
+            lists: list[Hashable] = [k for k in _KEPT if not _is_table(k)]  # the table is never one of the 'too many'
+            for k in sorted(lists, key=lambda k: _KEPT[k][0])[: max(0, len(lists) - MAX_KEPT + 1)]:
                 del _KEPT[k]  # the oldest go first when there are too many lists
-            if key not in _KEPT or _KEPT[key][0] <= now:
+            if key not in _KEPT or _KEPT[key][0] <= now:  # pragma: no branch (an older build landing late)
                 _KEPT[key] = (now, ids, gen, build)
         return ids
     finally:
-        BACKGROUND.reset(token)
         if own:
             with _LOCK:
                 _BUILDING.discard(key)
@@ -341,8 +412,29 @@ def _thread(work: Callable[[], None]) -> None:  # pragma: no cover (a thread; te
 REFRESH: Callable[[Callable[[], Any]], None] = _thread  # replaced in tests
 
 
+_VISITS: dict[Hashable, tuple[float, list[str]]] = {}
+
+
+def visit(key: Hashable, ids: list[str] | None = None, clock: Callable[[], float] = time.monotonic) -> list[str] | None:
+    """The order a list was last shown in (drawn, for Home), for the pages that follow its first one: given `ids` it is kept, else it is read (None past TTL
+    or with none kept). A few at once."""
+    now = clock()
+    key = (db.engine().url.render_as_string(hide_password=True), key)
+    with _LOCK:
+        if ids is not None:
+            for k in [k for k, (at, _) in _VISITS.items() if now - at >= TTL]:
+                del _VISITS[k]
+            while len(_VISITS) >= MAX_KEPT:
+                del _VISITS[min(_VISITS, key=lambda k: _VISITS[k][0])]
+            _VISITS[key] = (now, ids)
+            return ids
+        found = _VISITS.get(key)
+        return found[1] if found and now - found[0] < TTL else None
+
+
 def reset() -> None:
     """Forget every kept ranking (tests; a change that must show at once)."""
     with _LOCK:
         _KEPT.clear()
         _BUILDING.clear()
+        _VISITS.clear()
