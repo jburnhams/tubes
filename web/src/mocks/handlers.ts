@@ -31,8 +31,9 @@ export const mock = {
   resume: {} as Record<string, number>,
   /** Each progress report: the play's number (from 1, in `plays` order) and what it said. */
   reports: [] as { play: number; report: Progress }[],
-  /** Each stall the player reported. */
+  /** Each break start and end the page reported. */
   breakEvents: [] as { id: string; event: BreakEvent }[],
+  /** Each stall the player reported. */
   stalls: [] as { id: string; report: StallReport }[],
   /** Each visit to a channel's page, and where from. */
   channelViews: [] as { id: string; from: From | null }[],
