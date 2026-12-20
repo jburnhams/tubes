@@ -36,6 +36,14 @@ def lists_in_order(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def no_stale_lists(monkeypatch):
+    """A ranking past its TTL is rebuilt at once here (recommended.STALE shows it while a thread rebuilds it); the test of that turns it on."""
+    from tubes import recommended
+
+    monkeypatch.setattr(recommended, "STALE", 0.0)
+
+
+@pytest.fixture(autouse=True)
 def no_fit_thread(monkeypatch):
     """The day's fit starts in a thread on the first list of each day (learned.ensure); here it is not started, and the tests of it run it."""
     from tubes import learned

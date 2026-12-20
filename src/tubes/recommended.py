@@ -25,6 +25,7 @@ The ranking of a whole list (all its videos, so that a page can say where to rea
 one scroll agree, whatever is played meanwhile, and a scroll does not score the library again for each page."""
 
 import datetime
+import logging
 import threading
 import time
 from collections import defaultdict
@@ -50,9 +51,12 @@ FRESH_DAYS = 30.0
 MATCH_SHARE = 0.5
 SPREAD = 0.1
 TTL = 120.0  # seconds a list's ranking is kept
+STALE = 3600.0  # seconds after that it is still shown while a fresh one is made behind it (a cold build takes seconds); 0 turns this off
 
+LOG = logging.getLogger(__name__)
 _KEPT: dict[Hashable, tuple[float, list[str]]] = {}
 _LOCK = threading.Lock()
+_BUILDING: set[Hashable] = set()
 
 
 def now_of(now: str | None = None) -> datetime.datetime:
@@ -256,15 +260,44 @@ def kept(key: Hashable, build: Callable[[], list[str]], clock: Callable[[], floa
         found = _KEPT.get(key)
         if found and now - found[0] < TTL:
             return found[1]
-    ids = build()
-    with _LOCK:
-        for k in [k for k, (at, _) in _KEPT.items() if now - at >= TTL]:
-            del _KEPT[k]
-        _KEPT[key] = (now, ids)
-    return ids
+        if found and now - found[0] < STALE and key not in _BUILDING:
+            _BUILDING.add(key)  # the old ranking is shown now; one build runs behind it
+            REFRESH(lambda: _build(key, build, clock))
+            return found[1]
+        if found and now - found[0] < STALE:
+            return found[1]
+    return _build(key, build, clock)
+
+
+def _build(key: Hashable, build: Callable[[], list[str]], clock: Callable[[], float]) -> list[str]:
+    try:
+        ids = build()
+        now = clock()
+        with _LOCK:
+            for k in [k for k, (at, _) in _KEPT.items() if now - at >= max(TTL, STALE)]:
+                del _KEPT[k]
+            _KEPT[key] = (now, ids)
+        return ids
+    finally:
+        with _LOCK:
+            _BUILDING.discard(key)
+
+
+def _thread(work: Callable[[], None]) -> None:  # pragma: no cover (a thread; tests call it in line)
+    def run() -> None:
+        try:
+            work()
+        except Exception:
+            LOG.exception("A list's ranking could not be refreshed")
+
+    threading.Thread(target=run, daemon=True, name="tubes-list-refresh").start()
+
+
+REFRESH: Callable[[Callable[[], Any]], None] = _thread  # replaced in tests
 
 
 def reset() -> None:
     """Forget every kept ranking (tests; a change that must show at once)."""
     with _LOCK:
         _KEPT.clear()
+        _BUILDING.clear()
