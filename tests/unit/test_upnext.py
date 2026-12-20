@@ -279,6 +279,10 @@ def library_videos(n: int) -> list:
 
 def test_what_a_page_showed_gives_way_to_what_it_did_not(monkeypatch) -> None:
     monkeypatch.setattr(upnext, "LIST_DRAW", True)
+    counter = iter(range(10_000))
+    monkeypatch.setattr(
+        upnext.secrets, "token_hex", lambda n: f"{next(counter):08x}"
+    )  # the draws are seeded by the decision's id: fixed here
     library(big=30, small=30)
     ids = lambda: [v["id"] for v in library_videos(10)]
     seen: set[str] = set()
@@ -347,3 +351,14 @@ def test_a_snapshot_that_cannot_be_written_leaves_the_decision_without_a_version
     assert len(upnext.pick(4, now=NOW)) == 4
     assert {d.snapshot for d in upnext.DecisionLog(db.engine(), RECOMMEND).decisions()} == {None}
     assert "snapshot could not be written" in caplog.text
+
+
+def test_code_that_only_needs_the_top_reads_the_plain_order_and_draws_nothing(monkeypatch) -> None:
+    from tubes import library as lib
+
+    monkeypatch.setattr(upnext, "LIST_DRAW", True)
+    library()
+    lib.videos(limit=5, sort=lib.RECOMMENDED, draw=False)
+    assert upnext.DecisionLog(db.engine(), RECOMMEND).decisions() == []
+    lib.videos(limit=5, sort=lib.RECOMMENDED)
+    assert len(upnext.DecisionLog(db.engine(), RECOMMEND).decisions()) == 1

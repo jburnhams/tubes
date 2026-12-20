@@ -106,7 +106,7 @@ def candidates(seeds: list[str], count: int, now: str | None, fallback: bool) ->
         return library.by_ids(list(near), now, shown_only=True), near
     if not fallback:
         return [], {}
-    rows = library.videos(limit=max(count, POOL), sort=library.RECOMMENDED, now=now)["videos"]
+    rows = library.videos(limit=max(count, POOL), sort=library.RECOMMENDED, now=now, draw=False)["videos"]
     return [r for r in rows if r["id"] not in seeds], {}
 
 

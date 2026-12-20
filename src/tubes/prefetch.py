@@ -77,7 +77,7 @@ class Prefetcher:
         """Video ids to consider, in order: the top of the Recommended order and Home's "Similar to last watched" list, taken turn about so both
         are ready."""
         try:
-            top = [v["id"] for v in library.videos(limit=TOP, sort=library.RECOMMENDED)["videos"]]
+            top = [v["id"] for v in library.videos(limit=TOP, sort=library.RECOMMENDED, draw=False)["videos"]]
             near = [v["id"] for v in upnext.stored()]
         except Exception as e:
             print(f"tubes: prefetch could not read what to warm: {e}", file=sys.stderr, flush=True)
