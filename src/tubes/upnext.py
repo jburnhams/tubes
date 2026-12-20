@@ -65,6 +65,29 @@ def _time(now: str | None) -> datetime.datetime:
     return recommended.now_of(now)
 
 
+def snapshot(now: str | None = None) -> str:
+    """The version of today's snapshot (design/engine.md D24), written the first time it is asked for each day: for now what is fixed (the preset, the
+    blend, the recommended weights), so every decision names the settings it was made under and a day is one unit to compare. Nothing is fitted yet;
+    a later nightly fit writes its models here. Never raises: the decision goes without a version."""
+    when = _time(now)
+    version = f"upnext-{when.date().isoformat()}"
+    try:
+        log = DecisionLog(db.engine(), RECOMMEND)
+        latest = log.latest_snapshot()
+        if latest is None or latest.version != version:
+            log.save_snapshot(
+                version,
+                dict(
+                    preset=PRESET.version, similarity_share=SIMILARITY_SHARE, weights=recommended.WEIGHTS, fitted=False
+                ),
+                at=when.timestamp(),
+            )
+    except Exception:
+        LOG.exception("The day's snapshot could not be written")
+        return ""
+    return version
+
+
 def shown_lately(log: DecisionLog, now: datetime.datetime) -> dict[str, float]:
     """For each video offered in the last SHOWN_DAYS, how much it counts as shown (recommend.decayed_exposure)."""
     since = (now - datetime.timedelta(days=SHOWN_DAYS)).timestamp()
@@ -150,6 +173,7 @@ def pick(
         at=when.timestamp(),
         mode="sample",
         size=count,
+        snapshot=snapshot(now) or None,
     )
     d = log.record(d)
     for o in d.offered:

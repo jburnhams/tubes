@@ -268,3 +268,28 @@ def test_an_empty_or_unknown_list_logs_nothing() -> None:
     upnext.listed([], "home", now=NOW)
     upnext.listed([dict(id="big00000001", channel_id="x")], "elsewhere", now=NOW)
     assert upnext.DecisionLog(db.engine(), RECOMMEND).decisions() == []
+
+
+def test_a_decision_names_the_days_snapshot_written_once_a_day() -> None:
+    library()
+    upnext.pick(4, now=NOW)
+    upnext.pick(4, now=NOW)
+    log = upnext.DecisionLog(db.engine(), RECOMMEND)
+    assert {d.snapshot for d in log.decisions()} == {"upnext-2026-02-01"}
+    snap = log.latest_snapshot()
+    assert snap is not None and snap.data["fitted"] is False
+    upnext.pick(4, now="2026-02-02T09:00:00+00:00")
+    latest = log.latest_snapshot()
+    assert latest is not None and latest.version == "upnext-2026-02-02"
+
+
+def test_a_snapshot_that_cannot_be_written_leaves_the_decision_without_a_version(monkeypatch, caplog) -> None:
+    library()
+
+    def broken(self, *a, **k):
+        raise RuntimeError("no")
+
+    monkeypatch.setattr(upnext.DecisionLog, "latest_snapshot", broken)
+    assert upnext.snapshot(NOW) == ""
+    assert len(upnext.pick(4, now=NOW)) == 4
+    assert "snapshot could not be written" in caplog.text
