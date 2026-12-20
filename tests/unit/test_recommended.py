@@ -158,3 +158,64 @@ def test_a_channel_is_liked_by_the_time_and_proportion_watched_not_the_number_of
     liked = recommended.affinity(recommended.now_of(NOW))
     assert liked[CHANNELS[1]["id"]] == pytest.approx(1.0)
     assert liked[CHANNELS[0]["id"]] < 0.1
+
+
+def test_a_video_of_a_liked_franchise_is_liked_in_another_channel_too():
+    seed(
+        videos=vids(
+            ("aaaaaaaaaaa", 0, "2026-01-01T00:00:00Z", "Watched"),
+            ("bbbbbbbbbbb", 1, "2026-01-01T00:00:00Z", "Same franchise, other channel"),
+            ("ccccccccccc", 1, "2026-01-01T00:00:00Z", "Nothing in common"),
+        )
+    )
+    with db.connect() as con:
+        for v, t, k in (
+            ("aaaaaaaaaaa", "franchise", "pups"),
+            ("bbbbbbbbbbb", "franchise", "pups"),
+            ("ccccccccccc", "genre", "family"),  # genre is too broad to count
+            ("aaaaaaaaaaa", "genre", "family"),
+        ):
+            con.execute(
+                "INSERT INTO item_tags (owner, owner_id, type, key, source) VALUES ('video', ?, ?, ?, 'person')",
+                (v, t, k),
+            )
+    play("aaaaaaaaaaa", "full")
+    taste = recommended.Taste(recommended.now_of(NOW))
+    assert taste.tags == {("franchise", "pups"): 1.0}
+    taste.load(["bbbbbbbbbbb", "ccccccccccc"])
+    rows = {r["id"]: r for r in library.videos(limit=10, now=NOW)["videos"]}
+    b, c = taste.parts(rows["bbbbbbbbbbb"])["affinity"], taste.parts(rows["ccccccccccc"])["affinity"]
+    assert b == pytest.approx(
+        recommended.TAG_SHARE * 0.5
+    )  # one tag: the mean of its share and nothing; its channel was not watched
+    assert c == 0.0
+
+
+def test_tags_are_read_for_every_video_when_no_ids_are_given_and_not_at_all_when_none_is_liked():
+    seed(
+        videos=vids(
+            ("aaaaaaaaaaa", 0, "2026-01-01T00:00:00Z", "One"), ("bbbbbbbbbbb", 1, "2026-01-01T00:00:00Z", "Two")
+        )
+    )
+    taste = recommended.Taste(recommended.now_of(NOW))
+    taste.load()  # nothing watched: nothing to look for
+    assert taste.tagged == {}
+    with db.connect() as con:
+        for v in ("aaaaaaaaaaa", "bbbbbbbbbbb"):
+            con.execute(
+                "INSERT INTO item_tags (owner, owner_id, type, key, source) VALUES ('video', ?, 'topic', 'trains', 'person')",
+                (v,),
+            )
+    with db.connect() as con:  # the same key under a type that is not counted, and a play that said nothing
+        con.execute(
+            "INSERT INTO item_tags (owner, owner_id, type, key, source) VALUES ('video', 'bbbbbbbbbbb', 'genre', 'trains', 'person')"
+        )
+    play("bbbbbbbbbbb", "none")
+    play("aaaaaaaaaaa", "full")
+    taste = recommended.Taste(recommended.now_of(NOW))
+    taste.load()
+    assert taste.tagged == {"aaaaaaaaaaa": [1.0], "bbbbbbbbbbb": [1.0]}
+    assert set(taste.tagged) == {"aaaaaaaaaaa", "bbbbbbbbbbb"}
+    big = recommended.Taste(recommended.now_of(NOW))
+    big.load([f"{i:011d}" for i in range(501)])  # too many to name: read them all
+    assert set(big.tagged) == {"aaaaaaaaaaa", "bbbbbbbbbbb"}
