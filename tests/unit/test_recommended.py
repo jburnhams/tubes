@@ -124,33 +124,37 @@ def test_a_ranking_is_kept_for_its_time_only():
     assert len(calls) == 2
 
 
-def test_a_channel_is_liked_by_the_time_watched_not_the_number_of_plays():
-    """Many short plays of one channel do not outweigh a long watch of another, and one play counts for at most PLAY_CAP."""
+def test_a_play_counts_the_time_given_and_the_proportion_seen():
+    cap = recommended.PLAY_CAP
+    w = recommended.play_weight
+    assert w("full", 120.0, 120.0) == pytest.approx((120.0 / cap + 1) / 2)
+    assert w("full", 7200.0, 7200.0) == pytest.approx(
+        1.0
+    )  # a film played through: all the time that counts and all of it
+    assert w("full", 7000.0, 7800.0) > w("partial", 1800.0, 7800.0)  # stopped at the credits is a full play
+    assert w("partial", 300.0, 600.0) == pytest.approx((300.0 / cap + 0.5) / 2)  # half of a short video
+    assert w("partial", 300.0, None) == pytest.approx(300.0 / cap)  # no length: time alone
+    assert w("partial", None, 600.0) == 0.5 and w("short", None, None) == 0.1  # no seconds kept: the outcome's weight
+    assert w("none", 0.0, 600.0) == 0.0
+
+
+def test_a_channel_is_liked_by_the_time_and_proportion_watched_not_the_number_of_plays():
     seed(
         videos=vids(
             ("aaaaaaaaaaa", 0, "2026-01-01T00:00:00Z", "Short one"),
-            ("bbbbbbbbbbb", 0, "2026-01-02T00:00:00Z", "Short two"),
-            ("ccccccccccc", 0, "2026-01-03T00:00:00Z", "Short three"),
-            ("ddddddddddd", 1, "2026-01-04T00:00:00Z", "A long film"),
-            ("eeeeeeeeeee", 1, "2026-01-05T00:00:00Z", "No seconds kept"),
+            ("bbbbbbbbbbb", 1, "2026-01-02T00:00:00Z", "A long film"),
         )
     )
     at = "2026-01-30T12:00:00+00:00"
     with db.connect() as con:
-        for v in ("aaaaaaaaaaa", "bbbbbbbbbbb", "ccccccccccc"):
-            con.execute(
-                "INSERT INTO plays (video_id, at, outcome, watched) VALUES (?, ?, ?, ?)", (v, at, "full", 120.0)
-            )
         con.execute(
-            "INSERT INTO plays (video_id, at, outcome, watched) VALUES (?, ?, ?, ?)",
-            ("ddddddddddd", at, "partial", 7200.0),
+            "INSERT INTO plays (video_id, at, outcome, watched, length) VALUES (?, ?, ?, ?, ?)",
+            ("aaaaaaaaaaa", at, "short", 20.0, 600.0),
+        )
+        con.execute(
+            "INSERT INTO plays (video_id, at, outcome, watched, length) VALUES (?, ?, ?, ?, ?)",
+            ("bbbbbbbbbbb", at, "full", 7000.0, 7200.0),
         )
     liked = recommended.affinity(recommended.now_of(NOW))
-    chans = {c: liked[c] for c in liked}
-    short, film = (liked[CHANNELS[0]["id"]], liked[CHANNELS[1]["id"]])
-    assert film == pytest.approx(1.0)  # 7200 s is capped at PLAY_CAP
-    assert short == pytest.approx(360.0 / recommended.PLAY_CAP)
-    assert len(chans) == 2
-    play("eeeeeeeeeee", "full")  # no seconds kept: the outcome's share of PLAY_FALLBACK
-    again = recommended.affinity(recommended.now_of(NOW))
-    assert again[CHANNELS[1]["id"]] == pytest.approx(1.0)
+    assert liked[CHANNELS[1]["id"]] == pytest.approx(1.0)
+    assert liked[CHANNELS[0]["id"]] < 0.1

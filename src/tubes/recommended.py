@@ -2,9 +2,9 @@
 
 A video's desirability is made of three things, each 0 to 1 and weighted by WEIGHTS (so the sum is 0 to 1 too):
 
-  affinity   how much of the channel was watched, lately: the seconds seen in each play (at most PLAY_CAP of one play, so a film does not swamp
-             a hundred episodes), each fading by half every `half_life_days` (the eviction score's own half-life), as a share of the channel
-             watched most. A play with no seconds kept (from before they were) counts the outcome's share of PLAY_FALLBACK seconds
+  affinity   how much of the channel was watched, lately: each play counts half the seconds seen (at most PLAY_CAP, so a film does not swamp a
+             hundred episodes) and half the proportion of the video seen (a full play is all of it), each fading by half every `half_life_days`
+             (the eviction score's own half-life), as a share of the channel watched most. A play with no seconds kept counts its outcome's weight
   unseen     no full play of this video yet
   fresh      how new it is, halving about every FRESH_DAYS
 
@@ -36,9 +36,8 @@ from strata_python.recommend import rank
 from tubes import db, settings
 
 WEIGHTS = dict(affinity=0.5, unseen=0.3, fresh=0.2)
-PLAY_WEIGHT = {"full": 1.0, "partial": 0.5, "short": 0.1}  # a play with no seconds kept: this share of PLAY_FALLBACK
+PLAY_WEIGHT = {"full": 1.0, "partial": 0.5, "short": 0.1}  # a play with no seconds kept
 PLAY_CAP = 1800.0  # seconds of one play that count toward a channel's affinity
-PLAY_FALLBACK = 600.0
 AFFINITY_DAYS = 180
 FRESH_DAYS = 120.0
 MATCH_SHARE = 0.5
@@ -53,6 +52,16 @@ def now_of(now: str | None = None) -> datetime.datetime:
     return datetime.datetime.fromisoformat(now) if now else datetime.datetime.now(datetime.UTC)
 
 
+def play_weight(outcome: str | None, watched: float | None, length: float | None) -> float:
+    """What one play says of liking its channel, 0 to 1: half the time given (the seconds watched, at most PLAY_CAP) and half the proportion of
+    the video seen (a play counted full, stopped at the credits say, is all of it however long). With no seconds kept, the outcome's own weight."""
+    if watched is None:
+        return PLAY_WEIGHT.get(outcome or "", 0.0)
+    time = min(float(watched), PLAY_CAP) / PLAY_CAP
+    seen = 1.0 if outcome == "full" else min(float(watched) / length, 1.0) if length and length > 0 else time
+    return (time + seen) / 2
+
+
 def affinity(now: datetime.datetime) -> dict[str, float]:
     """Each channel's share, 0 to 1, of the most watched one: plays in the last AFFINITY_DAYS, weighted by how far each went and how long ago."""
     since = (now - datetime.timedelta(days=AFFINITY_DAYS)).isoformat(timespec="seconds")
@@ -61,17 +70,12 @@ def affinity(now: datetime.datetime) -> dict[str, float]:
     with db.connect() as con:
         for r in db.rows(
             con.execute(
-                "SELECT v.channel_id AS channel, p.at AS at, p.outcome AS outcome, p.watched AS watched FROM plays p JOIN videos v ON v.id = p.video_id"
+                "SELECT v.channel_id AS channel, p.at AS at, p.outcome AS outcome, p.watched AS watched, COALESCE(p.length, v.duration) AS length FROM plays p JOIN videos v ON v.id = p.video_id"
                 " WHERE p.at >= ? AND v.channel_id IS NOT NULL",
                 (since,),
             )
         ):
-            seconds = r["watched"]
-            weight = (
-                min(float(seconds), PLAY_CAP) / PLAY_CAP
-                if seconds is not None
-                else PLAY_WEIGHT.get(r["outcome"] or "", 0.0) * PLAY_FALLBACK / PLAY_CAP
-            )
+            weight = play_weight(r["outcome"], r["watched"], r["length"])
             if weight > 0:
                 age = max((now - datetime.datetime.fromisoformat(r["at"])).total_seconds(), 0.0) / 86400.0
                 totals[r["channel"]] += weight * 0.5 ** (age / half_life)
