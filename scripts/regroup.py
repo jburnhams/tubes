@@ -644,23 +644,36 @@ RESCUE_SYSTEM = (
 )
 
 
-def rescue(finder: Finder, made: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Groups for the curated videos that are in none: the model groups them in batches. A proposal that is the same as a group there already (RESCUE_SAME) joins it; any other of RESCUE_LEAST or more is a new group. Changes `made`."""
+def rescue(finder: Finder, made: list[dict[str, Any]]) -> None:
+    """Groups for the curated videos that are in none: the model groups them in batches. A proposal that is the same as a group there already (RESCUE_SAME) joins it; any other of RESCUE_LEAST or more is a new group. Adds the groups it makes to `made`."""
     videos = finder.videos
     at = {v["id"]: i for i, v in enumerate(videos)}
     held = {vid for g in made for vid, _ in g["videos"]}
     left = [i for i, v in enumerate(videos) if v["platform"] in RESCUE_PLATFORMS and v["id"] not in held]
-    if not left or not made:
-        return []
-    centres = np.array([centre(videos, [at[vid] for vid, _ in g["videos"] if vid in at] or [0]) for g in made])
+    if not left:
+        return
+    if not settings.get("sort_model"):
+        return
+    centres: list[np.ndarray | None] = [
+        centre(videos, [at[vid] for vid, _ in g["videos"] if vid in at] or [0]) if g["videos"] else None for g in made
+    ]
     print(f"  {len(left)} curated videos in no group", flush=True)
     stray = sorted(
         left, key=lambda i: (videos[i]["channel"] or "", videos[i]["title"])
     )  # a show's episodes fall in one batch
-    keys = {key(g["name"]) for g in made}
     fresh: list[dict[str, Any]] = []
+    where = {key(g["name"]): n for n, g in enumerate(made)}
+
+    def join(group: dict[str, Any], c: np.ndarray, rows: Sequence[int]) -> None:
+        """Add the videos not yet in `group`, scored by how near they are to its centre `c`."""
+        have = {vid for vid, _ in group["videos"]}
+        group["videos"] += [
+            (videos[i]["id"], round(float(videos[i]["vec"] @ c), 4)) for i in rows if videos[i]["id"] not in have
+        ]
+
     for start in range(0, len(stray), RESCUE_BATCH):
         if sorter.spent() >= settings.get_float("sort_usd"):
+            print("  the month's budget for the model is spent: the rest are left", file=sys.stderr)
             break
         chunk = stray[start : start + RESCUE_BATCH]
         prompt = "\n".join(f"{n}. {videos[i]['title'][:90]} | {videos[i]['channel']}" for n, i in enumerate(chunk))
@@ -672,39 +685,31 @@ def rescue(finder: Finder, made: list[dict[str, Any]]) -> list[dict[str, Any]]:
             model=settings.get("sort_model"),
             timeout=1800,
         )
+        sorter.spend(float(said.get("cost_usd") or 0))
         for p in (said.get("json") or {}).get("groups", []):
-            rows = sorted({chunk[n] for n in p["members"] if 0 <= n < len(chunk)})
-            if len(rows) < RESCUE_LEAST or p["type"] == "none" or not str(p["name"]).strip():
+            rows = sorted({chunk[n] for n in p["members"] if isinstance(n, int) and 0 <= n < len(chunk)})
+            label = str(p["name"]).strip()
+            if len(rows) < RESCUE_LEAST or p["type"] == "none" or not label:
                 continue
             c = centre(videos, rows)
-            sim = centres @ c
-            k = int(np.argmax(sim))
-            if sim[k] >= RESCUE_SAME:
-                have = {vid for vid, _ in made[k]["videos"]}
-                made[k]["videos"] += [
-                    (videos[i]["id"], round(float(videos[i]["vec"] @ c), 4))
-                    for i in rows
-                    if videos[i]["id"] not in have
-                ]
-            elif key(str(p["name"])) in keys:
-                for g in fresh:
-                    if key(g["name"]) == key(str(p["name"])):
-                        have = {vid for vid, _ in g["videos"]}
-                        g["videos"] += [
-                            (videos[i]["id"], round(float(videos[i]["vec"] @ c), 4))
-                            for i in rows
-                            if videos[i]["id"] not in have
-                        ]
+            near = [(float(x @ c), n) for n, x in enumerate(centres) if x is not None]
+            best = max(near, default=(0.0, -1))
+            if best[0] >= RESCUE_SAME:
+                join(made[best[1]], centres[best[1]], rows)
+            elif key(label) in where:  # the name of a group there is: they are the same group
+                n = where[key(label)]
+                if centres[n] is not None:
+                    join(made[n], centres[n], rows)
+                else:
+                    join(made[n], c, rows)
             else:
-                keys.add(key(str(p["name"])))
                 kind = p["type"] if p["type"] in (*TOPIC_TYPES, "show or franchise") else "topic"
-                fresh.append(
-                    dict(
-                        name=str(p["name"]).strip(),
-                        kind=kind,
-                        videos=[(videos[i]["id"], round(float(videos[i]["vec"] @ c), 4)) for i in rows],
-                    )
-                )
+                group = dict(name=label, kind=kind, videos=[])
+                join(group, c, rows)
+                where[key(label)] = len(made)
+                made.append(group)
+                centres.append(c)
+                fresh.append(group)
     print(
         f"  the model proposed {len(fresh)} new groups for what was left: {', '.join(g['name'] for g in fresh)}",
         flush=True,
@@ -746,7 +751,7 @@ def main(argv: Iterable[str]) -> int:
     done = settle(finder.found, finder, kept)
     out = [dict(name=g["name"], kind=g["kind"], videos=finder.scores(g)) for g in done]
     out += topics(finder, [g for g in done if g["kind"] == "show or franchise"])
-    out += rescue(finder, out)
+    rescue(finder, out)
     compare(videos, out)
     with open(args[0], "w", encoding="utf8") as f:
         json.dump(dict(groups=out, seen=[v["id"] for v in videos]), f, ensure_ascii=False)
