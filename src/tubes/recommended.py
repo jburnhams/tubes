@@ -35,13 +35,17 @@ from strata_python.recommend import rank
 
 from tubes import db, settings
 
-WEIGHTS = dict(affinity=0.5, unseen=0.3, fresh=0.2)
+WEIGHTS = dict(affinity=0.4, unseen=0.2, fresh=0.4)
 PLAY_WEIGHT = {"full": 1.0, "partial": 0.5, "short": 0.1}  # a play with no seconds kept
-TAG_TYPES = ("franchise", "topic", "activity", "occasion")
-TAG_SHARE = 0.6  # of a video's affinity: what its tags say; the rest is its channel's. A video with no liked tag is left with the channel's share
+# The tag types that count toward liking a video, each with how far its share is trusted: franchise, topic, activity and occasion say what a
+# video is about; genre, cast, director and studio separate a mixed channel (a film channel) but are broad, so they count for less.
+TAG_TYPES = dict(franchise=1.0, topic=1.0, activity=1.0, occasion=1.0, genre=0.3, cast=0.4, director=0.4, studio=0.4)
+CHANNEL_SHARE = (
+    0.3  # a video with no liked tag takes this much of its channel's share; one with a liked tag takes its tags' alone
+)
 PLAY_CAP = 1800.0  # seconds of one play that count toward a channel's affinity
 AFFINITY_DAYS = 180
-FRESH_DAYS = 120.0
+FRESH_DAYS = 30.0
 MATCH_SHARE = 0.5
 SPREAD = 0.1
 TTL = 120.0  # seconds a list's ranking is kept
@@ -87,18 +91,19 @@ def affinity(now: datetime.datetime) -> dict[str, float]:
 
 def tag_affinity(now: datetime.datetime) -> dict[tuple[str, str], float]:
     """Each curated tag's share, 0 to 1, of the most watched one, as `affinity` is of channels: the plays in the last AFFINITY_DAYS of videos that
-    carry it (only TAG_TYPES: franchise, topic, activity, occasion say what a video is about; genre, network, decade and the rest are too broad)."""
+    carry it (only TAG_TYPES)."""
     since = (now - datetime.timedelta(days=AFFINITY_DAYS)).isoformat(timespec="seconds")
     half_life = settings.get_float("half_life_days")
     totals: dict[tuple[str, str], float] = defaultdict(float)
-    marks = ", ".join("?" for _ in TAG_TYPES)
+    types = list(TAG_TYPES)
+    marks = ", ".join("?" for _ in types)
     sql = (
         "SELECT t.type AS type, t.key AS key, p.at AS at, p.outcome AS outcome, p.watched AS watched, COALESCE(p.length, v.duration) AS length"  # noqa: S608 (only placeholders are built)
         " FROM plays p JOIN videos v ON v.id = p.video_id JOIN item_tags t ON t.owner = 'video' AND t.owner_id = p.video_id"
         f" WHERE p.at >= ? AND t.type IN ({marks})"
     )
     with db.connect() as con:
-        for r in db.rows(con.execute(sql, (since, *TAG_TYPES))):
+        for r in db.rows(con.execute(sql, (since, *types))):
             weight = play_weight(r["outcome"], r["watched"], r["length"])
             if weight > 0:
                 age = max((now - datetime.datetime.fromisoformat(r["at"])).total_seconds(), 0.0) / 86400.0
@@ -150,15 +155,15 @@ class Taste:
             for r in db.rows(con.execute(sql, args)):
                 share = self.tags.get((r["type"], r["key"]))
                 if share:
-                    self.tagged.setdefault(r["owner_id"], []).append(share)
+                    self.tagged.setdefault(r["owner_id"], []).append(share * TAG_TYPES[r["type"]])
 
     def affinity_of(self, v: Mapping[str, Any]) -> float:
-        """What the person's plays say of liking this video: its channel's share, and the mean of its two most liked tags' shares, TAG_SHARE of it the tags'."""
-        channel = self.liked.get(v["channel_id"], 0.0)
+        """What the person's plays say of liking this video: the mean of its two most liked tags' shares (each trusted as its type allows), which is
+        what a franchise across channels and a mixed channel's separate kinds need; with no liked tag, CHANNEL_SHARE of its channel's share."""
         shares = sorted(self.tagged.get(v["id"], ()), reverse=True)[:2]
-        if not shares:
-            return channel
-        return (1 - TAG_SHARE) * channel + TAG_SHARE * sum(shares) / 2
+        if shares:
+            return sum(shares) / 2
+        return CHANNEL_SHARE * self.liked.get(v["channel_id"], 0.0)
 
     def parts(self, v: Mapping[str, Any]) -> dict[str, float]:
         return dict(

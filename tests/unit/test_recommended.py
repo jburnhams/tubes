@@ -41,8 +41,9 @@ def test_unseen_new_videos_of_a_watched_channel_come_first_and_watched_ones_last
     )
     play("ccccccccccc", "full")
     got = recommended.order(library._candidates("", ["(1 = 1)"], []), now=NOW)
-    # the watched channel's unseen first, its seen third video pays SPREAD x 2 and so falls below an unwatched channel's unseen
-    assert got == ["bbbbbbbbbbb", "aaaaaaaaaaa", "ddddddddddd", "ccccccccccc"]
+    # the watched channel's new unseen video first; a new video of another channel comes before its old unseen one (freshness counts for as much
+    # as liking, and a channel's second video pays SPREAD); the seen one is last
+    assert got == ["bbbbbbbbbbb", "ddddddddddd", "aaaaaaaaaaa", "ccccccccccc"]
 
 
 def test_one_channel_does_not_fill_the_top_but_keeps_its_own_order():
@@ -172,7 +173,7 @@ def test_a_video_of_a_liked_franchise_is_liked_in_another_channel_too():
         for v, t, k in (
             ("aaaaaaaaaaa", "franchise", "pups"),
             ("bbbbbbbbbbb", "franchise", "pups"),
-            ("ccccccccccc", "genre", "family"),  # genre is too broad to count
+            ("ccccccccccc", "genre", "family"),  # genre counts, but for little
             ("aaaaaaaaaaa", "genre", "family"),
         ):
             con.execute(
@@ -181,14 +182,17 @@ def test_a_video_of_a_liked_franchise_is_liked_in_another_channel_too():
             )
     play("aaaaaaaaaaa", "full")
     taste = recommended.Taste(recommended.now_of(NOW))
-    assert taste.tags == {("franchise", "pups"): 1.0}
+    assert taste.tags == {("franchise", "pups"): 1.0, ("genre", "family"): 1.0}
     taste.load(["bbbbbbbbbbb", "ccccccccccc"])
     rows = {r["id"]: r for r in library.videos(limit=10, now=NOW)["videos"]}
     b, c = taste.parts(rows["bbbbbbbbbbb"])["affinity"], taste.parts(rows["ccccccccccc"])["affinity"]
     assert b == pytest.approx(
-        recommended.TAG_SHARE * 0.5
-    )  # one tag: the mean of its share and nothing; its channel was not watched
-    assert c == 0.0
+        0.5
+    )  # one liked tag: the mean of its share and nothing; its channel is not watched and does not matter
+    assert c == pytest.approx(recommended.TAG_TYPES["genre"] / 2)  # only a broad tag in common
+    assert taste.parts(dict(id="zzzzzzzzzzz", channel_id=CHANNELS[0]["id"], published=None))[
+        "affinity"
+    ] == pytest.approx(recommended.CHANNEL_SHARE)
 
 
 def test_tags_are_read_for_every_video_when_no_ids_are_given_and_not_at_all_when_none_is_liked():
