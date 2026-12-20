@@ -51,12 +51,17 @@ AFFINITY_DAYS = 180
 FRESH_DAYS = 30.0
 MATCH_SHARE = 0.5
 SPREAD = 0.1
-TTL = 120.0  # seconds a list's ranking is kept
+TTL = (
+    6 * 3600.0
+)  # seconds a list's ranking is kept at most: it is made again when something is watched (`changed`), and this covers the library sync and the nightly fit
 MAX_KEPT = 64  # lists kept at once, each a full ranking: the oldest go first
-STALE = 3600.0  # seconds after that it is still shown while a fresh one is made behind it (a cold build takes seconds); 0 turns this off
+STALE = 86400.0  # seconds after that it is still shown while a fresh one is made behind it (a cold build takes seconds); 0 turns this off
 
 LOG = logging.getLogger(__name__)
-_KEPT: dict[Hashable, tuple[float, list[str]]] = {}
+_KEPT: dict[
+    Hashable, tuple[float, list[str], int, Callable[[], list[str]]]
+] = {}  # when, ids, generation then, how to make it again
+generation = 0  # (module state) raised by `changed`: a ranking made before it is out of date
 _LOCK = threading.Lock()
 _BUILDING: set[Hashable] = set()
 
@@ -261,7 +266,7 @@ def kept(key: Hashable, build: Callable[[], list[str]], clock: Callable[[], floa
     refresh = False
     with _LOCK:
         found = _KEPT.get(key)
-        if found and now - found[0] < TTL:
+        if found and now - found[0] < TTL and found[2] == generation:
             return found[1]
         if found and now - found[0] < STALE:
             refresh = key not in _BUILDING
@@ -277,20 +282,41 @@ def kept(key: Hashable, build: Callable[[], list[str]], clock: Callable[[], floa
 def _build(key: Hashable, build: Callable[[], list[str]], clock: Callable[[], float], own: bool) -> list[str]:
     """Make the ranking and keep it; `own` is the background build, which alone clears its marker in _BUILDING."""
     try:
+        gen = generation  # read before the build: a play that lands during it leaves this ranking out of date
         ids = build()
         now = clock()
         with _LOCK:
-            for k in [k for k, (at, _) in _KEPT.items() if now - at >= max(TTL, STALE)]:
+            for k in [k for k, v in _KEPT.items() if now - v[0] >= max(TTL, STALE)]:
                 del _KEPT[k]
             for k in sorted(_KEPT, key=lambda k: _KEPT[k][0])[: max(0, len(_KEPT) - MAX_KEPT + 1)]:
                 del _KEPT[k]  # the oldest go first when there are too many lists
             if key not in _KEPT or _KEPT[key][0] <= now:
-                _KEPT[key] = (now, ids)
+                _KEPT[key] = (now, ids, gen, build)
         return ids
     finally:
         if own:
             with _LOCK:
                 _BUILDING.discard(key)
+
+
+def changed(clock: Callable[[], float] = time.monotonic) -> None:
+    """Something was watched (a video newly counts): every kept ranking is out of date. The ones in use lately (within TTL) are made again behind the next
+    visit, one after another in a thread, so that Home is ready when it is opened; the rest wait for a visit."""
+    global generation
+    now = clock()
+    with _LOCK:
+        generation += 1
+        todo = [(k, v[3]) for k, v in _KEPT.items() if now - v[0] < TTL and k not in _BUILDING]
+        _BUILDING.update(k for k, _ in todo)
+
+    def work() -> None:
+        for k, build in todo:
+            try:
+                _build(k, build, clock, own=True)
+            except Exception:  # one list failing does not stop the others (its marker is cleared by _build)
+                LOG.exception("A list's ranking could not be made again")
+
+    REFRESH(work)
 
 
 def _thread(work: Callable[[], None]) -> None:  # pragma: no cover (a thread; tests call it in line)
