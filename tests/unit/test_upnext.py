@@ -249,29 +249,78 @@ def test_a_damaged_kept_list_is_made_again(monkeypatch) -> None:
     assert upnext.refresh() == []  # a failure is logged, never raised
 
 
-def test_a_list_in_recommended_order_is_logged_and_a_play_from_it_is_noted() -> None:
-    library()
-    rows = [dict(id=f"big{i:08d}", channel_id="UC" + "b" * 22) for i in range(5)]
-    upnext.listed(rows, "channel", now=NOW)
+def test_a_list_page_is_drawn_through_the_engine_logged_and_counted_as_shown(monkeypatch) -> None:
+    monkeypatch.setattr(upnext, "LIST_DRAW", True)
+    library(big=20, small=10)
     log = upnext.DecisionLog(db.engine(), RECOMMEND)
+    first = library_videos(12)
     (d,) = log.decisions()
-    assert (d.surface, d.mode, d.method, [o.activity for o in d.offered]) == (
-        "list:channel",
-        "rank",
-        "fixed-order",
-        [r["id"] for r in rows],
+    assert (d.surface, d.mode, d.method, d.snapshot) == (
+        "list:home",
+        "sample",
+        "rule",
+        "upnext-" + upnext._time(None).date().isoformat(),
     )
-    assert [(e.name, e.value) for e in log.events() if e.activity == "big00000002"] == [("listed", 2.0)]
-    assert upnext.shown_lately(log, upnext._time(NOW)) == {}  # a listing is not "shown" for Up next
-    upnext.played(7, "big00000002", NOW)
-    assert [e.name for e in log.events() if e.name == "played"] == ["played"]
+    assert len(d.candidates) == 30 and len(d.offered) == 30
+    listed = [e for e in log.events() if e.name == "listed"]
+    assert [e.activity for e in listed] == [o.activity for o in d.offered][:12]  # what the page shows
+    assert [v["id"] for v in first] == [e.activity for e in listed]
+    shown = upnext.shown_lately(log, upnext._time(None))
+    assert set(shown) == {e.activity for e in listed}  # a listing counts as shown for Up next too
+    upnext.played(7, listed[3].activity, None)
+    assert [e.activity for e in log.events() if e.name == "played"] == [listed[3].activity]
 
 
-def test_an_empty_or_unknown_list_logs_nothing() -> None:
+def library_videos(n: int) -> list:
+    from tubes import library as lib
+
+    return lib.videos(limit=n, sort=lib.RECOMMENDED)["videos"]
+
+
+def test_what_a_page_showed_gives_way_to_what_it_did_not(monkeypatch) -> None:
+    monkeypatch.setattr(upnext, "LIST_DRAW", True)
+    library(big=30, small=30)
+    ids = lambda: [v["id"] for v in library_videos(10)]
+    seen: set[str] = set()
+    fresh = []
+    for _ in range(6):
+        from tubes import recommended
+
+        recommended.reset()  # the kept ranking would repeat the page
+        page = ids()
+        fresh.append(len(set(page) - seen))
+        seen |= set(page)
+    assert sum(fresh[1:]) > 20  # later visits bring videos not offered before
+
+
+def test_the_route_draws_the_first_page_where_it_is_shown(monkeypatch) -> None:
+    from fastapi.testclient import TestClient
+
+    from tubes.server.app import create_app
+
+    monkeypatch.setattr(upnext, "LIST_DRAW", True)
+    chans, _ = library()
+    client = TestClient(create_app())
+    log = upnext.DecisionLog(db.engine(), RECOMMEND)
+    assert client.get("/api/videos?limit=5").status_code == 200
+    assert client.get(f"/api/videos?channel={chans[0]['id']}&limit=5").status_code == 200
+    assert client.get("/api/videos?q=big&limit=5").status_code == 200
+    assert [d.surface for d in log.decisions()] == ["list:home", "list:channel", "list:search"]
+    n = len(log.decisions())
+    client.get("/api/videos?sort=new&limit=5")  # a strict order is not drawn
+    assert len(log.decisions()) == n
+
+
+def test_a_failure_of_the_draw_keeps_the_order(monkeypatch, caplog) -> None:
+    monkeypatch.setattr(upnext, "LIST_DRAW", True)
     library()
-    upnext.listed([], "home", now=NOW)
-    upnext.listed([dict(id="big00000001", channel_id="x")], "elsewhere", now=NOW)
-    assert upnext.DecisionLog(db.engine(), RECOMMEND).decisions() == []
+
+    def broken(*a, **k):
+        raise RuntimeError("no")
+
+    monkeypatch.setattr(upnext.recommend, "decide", broken)
+    assert len(library_videos(5)) == 5
+    assert "could not be drawn" in caplog.text
 
 
 def test_a_decision_names_the_days_snapshot_written_once_a_day() -> None:
@@ -298,26 +347,3 @@ def test_a_snapshot_that_cannot_be_written_leaves_the_decision_without_a_version
     assert len(upnext.pick(4, now=NOW)) == 4
     assert {d.snapshot for d in upnext.DecisionLog(db.engine(), RECOMMEND).decisions()} == {None}
     assert "snapshot could not be written" in caplog.text
-
-
-def test_the_videos_route_logs_the_first_page_of_a_recommended_list_where_it_is_shown() -> None:
-    from fastapi.testclient import TestClient
-
-    from tubes.server.app import create_app
-
-    chans, _ = library()
-    client = TestClient(create_app())
-    log = upnext.DecisionLog(db.engine(), RECOMMEND)
-
-    def surfaces() -> list[str]:
-        return [d.surface for d in log.decisions()]
-
-    assert client.get("/api/videos?limit=5").status_code == 200  # Home
-    assert client.get(f"/api/videos?channel={chans[0]['id']}&limit=5").status_code == 200
-    assert client.get("/api/videos?q=big&limit=5").status_code == 200
-    assert surfaces() == ["list:home", "list:channel", "list:search"]
-    first = client.get("/api/videos?limit=5").json()
-    client.get(f"/api/videos?limit=5&after={first['videos'][-1]['id']}")  # a later page is not a new decision
-    client.get("/api/videos?sort=new&limit=5")  # a strict order is not Recommended
-    assert surfaces() == ["list:home", "list:channel", "list:search", "list:home"]
-    assert {d.snapshot for d in log.decisions()} == {f"upnext-{upnext._time(None).date().isoformat()}"}

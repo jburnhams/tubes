@@ -89,11 +89,11 @@ def snapshot(now: str | None = None) -> str:
 
 
 def shown_lately(log: DecisionLog, now: datetime.datetime) -> dict[str, float]:
-    """For each video offered in the last SHOWN_DAYS, how much it counts as shown (recommend.decayed_exposure)."""
+    """For each video offered or listed in the last SHOWN_DAYS, how much it counts as shown (recommend.decayed_exposure)."""
     since = (now - datetime.timedelta(days=SHOWN_DAYS)).timestamp()
     times: dict[str, list[float]] = defaultdict(list)
     for e in log.events(since=since):
-        if e.name == "offered" and e.activity:
+        if e.name in ("offered", "listed") and e.activity:
             times[e.activity].append(e.at)
     return {v: recommend.decayed_exposure(ts, now.timestamp(), SHOWN_HALF_LIFE_S) for v, ts in times.items()}
 
@@ -183,7 +183,6 @@ def pick(
     return [by_id[o.activity] for o in d.offered]
 
 
-RANKED = recommend.Preset("ranked@1", temperature=0.0, slice_share=0.0, fatigue=0.0, group_exposure=0.0)
 RANKED_SURFACES = ("home", "channel", "tag", "group", "search")
 
 
@@ -194,34 +193,55 @@ def list_surface(channel: str | None, group: int | None, tag: object, searching:
     )
 
 
-def listed(rows: list[Row], surface: str, now: str | None = None) -> None:
-    """Log a first page of a list in Recommended order as one decision (mode `rank`, method `fixed-order`: the order is deterministic, no draw, every
-    video's chance 1), with a `listed` event per video whose value is its place, so a play can be read against what it was picked from. These are not
-    `offered` events, so they do not count as shown for Up next. Never raises: a page must load whether or not the log took the note."""
-    if not rows or surface not in RANKED_SURFACES:
-        return
-    try:
-        when = _time(now)
-        log = DecisionLog(db.engine(), RECOMMEND)
-        acts = [recommend.Activity(v["id"], order=float(i), group=v.get("channel_id")) for i, v in enumerate(rows)]
-        d = recommend.decide(
-            acts,
-            preset=RANKED,
-            id=f"list:{surface}:{when.isoformat(timespec='seconds')}:{secrets.token_hex(4)}",
-            person=PERSON,
-            surface=f"list:{surface}",
-            at=when.timestamp(),
-            mode="rank",
-            adaptive=False,
-            presentation="assigned",
-            snapshot=snapshot(now) or None,
-        )
-        d = log.record(d)
-        for i, o in enumerate(d.offered):
-            log.observe(d.id, "listed", at=when.timestamp(), activity=o.activity, value=float(i))
-        prune(log, when)
-    except Exception:
-        LOG.exception("A list could not be logged")
+LIST_PRESET = recommend.Preset("list@1", temperature=0.15, slice_share=0.1, fatigue=1.0, group_exposure=0.6)
+LIST_POOL = 150  # the top of a list's order that the draw reorders; the rest follows in its own order
+LIST_DRAW = True  # tests that need a fixed order turn this off
+
+
+def draw_list(surface: str, size: int, now: str | None = None) -> Callable[..., list[str]]:
+    """The `draw` for recommended.order on a list shown at `surface`: the top LIST_POOL of its order is drawn through the shared engine (list mode,
+    the surface's shown-lately discount, a channel not filling the page), the rest follows. One decision is logged with a `listed` event for each of
+    the first `size` videos (what the page shows). Any failure leaves the order as it was."""
+
+    def draw(ordered: list[str], scores: Mapping[str, float], groups: Mapping[str, str | None]) -> list[str]:
+        if not LIST_DRAW or settings.get("up_next_engine") != "true" or len(ordered) < 2:
+            return ordered
+        try:
+            when = _time(now)
+            log = DecisionLog(db.engine(), RECOMMEND)
+            shown = shown_lately(log, when)
+            head, rest = ordered[:LIST_POOL], ordered[LIST_POOL:]
+            acts = [
+                recommend.Activity(
+                    v,
+                    desirability=min(max(scores.get(v, 0.0), 0.0), 1.0),
+                    group=groups.get(v),
+                    exposure=shown.get(v, 0.0),
+                )
+                for v in head
+            ]
+            d = recommend.decide(
+                acts,
+                preset=LIST_PRESET,
+                id=f"list:{surface}:{when.isoformat(timespec='seconds')}:{secrets.token_hex(4)}",
+                person=PERSON,
+                surface=f"list:{surface}",
+                at=when.timestamp(),
+                mode="sample",
+                size=len(head),
+                snapshot=snapshot(now) or None,
+            )
+            d = log.record(d)
+            drawn = [o.activity for o in d.offered]
+            for i, v in enumerate(drawn[:size]):
+                log.observe(d.id, "listed", at=when.timestamp(), activity=v, value=float(i))
+            prune(log, when)
+            return drawn + rest
+        except Exception:
+            LOG.exception("A list could not be drawn; it keeps its order")
+            return ordered
+
+    return draw
 
 
 def played(play_id: int, video_id: str, now: str | None = None) -> None:

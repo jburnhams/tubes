@@ -405,8 +405,6 @@ def create_app(recover: bool = True) -> FastAPI:
             held = tagging.ref(tag) if tag else None
         except tagging.TagError as e:
             raise HTTPException(422, str(e)) from e
-        first = after is None  # the first page of a list is what is logged as offered
-        recommended_order = (sort or (None if group is not None else library.RECOMMENDED)) == library.RECOMMENDED
         while True:  # a past stream whose recording went is left out at once
             r = library.videos(
                 channel,
@@ -429,9 +427,6 @@ def create_app(recover: bool = True) -> FastAPI:
             gone = catalogue.recheck_past(r["videos"])
             shown = [v for v in r["videos"] if v["id"] not in gone]
             if not gone or shown or not r["has_more"]:
-                if first and recommended_order:
-                    searching = any((q, source, length, since, kind, language, captions, hd, watched, saved))
-                    upnext.listed(shown, upnext.list_surface(channel, group, held, searching))
                 return dict(r, videos=shown) if gone else r
             after = library.cursor(
                 r["videos"][-1]

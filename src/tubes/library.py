@@ -355,9 +355,15 @@ def videos(
             now,
             json.dumps(filters(), sort_keys=True),  # what Admin shows: a changed filter is a different list
         )
+        from tubes import upnext  # here: upnext reads library
+
+        searching = any((search, source, length, since, kind, language, captions, hd, watched, saved))
+        surface = upnext.list_surface(channel_id, group_id, tag, searching)
         rank = recommended.kept(
             names,
-            lambda: recommended.order(_candidates(grouped, where, args), search, now),
+            lambda: recommended.order(
+                _candidates(grouped, where, args), search, now, draw=upnext.draw_list(surface, limit, now)
+            ),
         )
         return _page(rank, after, limit, now)
     key, way = SORTS.get(sort or "", SORTS["new"]) if sort else ("", "ASC")

@@ -27,6 +27,15 @@ def database(db_env):
 
 
 @pytest.fixture(autouse=True)
+def lists_in_order(monkeypatch):
+    """The first page of a list in Recommended order is drawn through the shared engine (upnext.draw_list), which varies it; most tests want the order
+    itself, so the draw is off here and the tests of the draw turn it on."""
+    from tubes import upnext
+
+    monkeypatch.setattr(upnext, "LIST_DRAW", False)
+
+
+@pytest.fixture(autouse=True)
 def similar_last_at_once(monkeypatch):
     """Home's static list is made in a thread when a play newly counts as watched (upnext.refresh_later); here at once, so a test sees it."""
     from tubes import upnext
