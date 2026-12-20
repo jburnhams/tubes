@@ -3,6 +3,7 @@ import { render } from '@testing-library/react'
 import { BreakFrame, DONE, PLAYED_KEY } from '../../src/watch/break'
 import { act, openApp, screen, waitFor, within } from '../utils/render'
 import { fireEvent } from '@testing-library/react'
+import { http, HttpResponse } from 'msw'
 import { saveSettingsFails } from '../../src/mocks/handlers'
 import { mock, server } from '../utils/server'
 
@@ -91,6 +92,17 @@ describe('Breaks', () => {
     ])))
     expect(localStorage.getItem(PLAYED_KEY)).toBe('0')
     expect(screen.getByRole('button', { name: 'Break now · next in 1:00' })).toBeInTheDocument()
+  })
+
+  it('plays on after a break that began while playing, and a failed report changes nothing', async () => {
+    server.use(http.post('*/api/videos/:id/break-event', () => HttpResponse.error()))
+    openApp(`/watch/${id}`)
+    await ready()
+    playFor(0, 60)
+    expect(frame()).not.toBeNull()
+    done()
+    await waitFor(() => expect(play).toHaveBeenCalled())
+    expect(frame()).toBeNull()
   })
 
   it('never comes while breaks are off', async () => {
