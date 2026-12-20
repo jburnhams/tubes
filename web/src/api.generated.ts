@@ -907,6 +907,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/videos/{video_id}/break-event": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Post Break Event
+         * @description A break started or ended on the Watch page: write it to the log (journalctl).
+         */
+        post: operations["post_break_event_api_videos__video_id__break_event_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/videos/{video_id}/play": {
         parameters: {
             query?: never;
@@ -1059,6 +1079,23 @@ export interface components {
              * @description The page to show: an http(s) link or a path on this server. Null: no breaks.
              */
             url: string | null;
+        };
+        /**
+         * BreakEventIn
+         * @description A break starting or ending on the Watch page, for the log, so a video that plays on its own can be traced to it.
+         */
+        BreakEventIn: {
+            /**
+             * Event
+             * @enum {string}
+             */
+            event: "start" | "end";
+            /** How */
+            how?: ("done" | "limit" | "button") | null;
+            /** Position */
+            position: number;
+            /** Resumed */
+            resumed?: boolean | null;
         };
         /** CacheItem */
         CacheItem: {
@@ -4452,6 +4489,39 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["VideoDetail"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    post_break_event_api_videos__video_id__break_event_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                video_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BreakEventIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

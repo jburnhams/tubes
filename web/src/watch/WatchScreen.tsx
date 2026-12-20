@@ -27,7 +27,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { Button, DataView, TagLozenge, describeHttpError, format, HttpError, type Load, type MediaHeading, type MediaNext, type MediaSpanData, type MediaStat, MediaPlayer, type PlayerWarningEvent, type SpanOutcome, useAsyncAction, useLoad, usePlayerWarnings } from 'strata-react'
-import { api, describeError, keys, paths, withBase, type Channel, type Segment, type SegmentKind, type Segments, type Stream, type TagOut, type Video, type VideoDetail } from '../api'
+import { api, describeError, keys, paths, withBase, type BreakEvent, type Channel, type Segment, type SegmentKind, type Segments, type Stream, type TagOut, type Video, type VideoDetail } from '../api'
 import { attachStream, startingAt } from '../player'
 import { decodes } from '../decodes'
 import { Avatar, RowsSkeleton, VideoRow, useChannelsById } from './cards'
@@ -118,7 +118,7 @@ export const RESUME_MARGIN = 10
  *  (src/tubes/loudness.py): 100% on the player's volume is the same loudness for every video, the player glides to each new gain as a
  *  copy being fetched is measured again, and Louder takes it on to BOOST percent. `stats` are Tubes' lines on the player's stats panel,
  *  shown with the heading (strata-react #414: resolution, frame rate, dropped frames, codecs, bitrate and the gain are measured there). */
-export function Player({ src, title, heading, next, segments, kinds, length, growing, playId, start, warning, gain, platform, started, copy, recoveries = 0, onRecover, onGaveUp, seen }: { src: string; title: string; heading?: MediaHeading; next?: MediaNext; segments: Segment[]; kinds: SegmentKind[]; length: number | null; growing?: string; playId: number; start: number; warning?: PlayerWarningEvent; gain?: number | null; platform: VideoDetail['platform']; started: Stream; copy: Stream; recoveries?: number; onRecover: (time: number, saw: { buffered: [number, number][]; readyState: number }) => void; onGaveUp: (time: number) => void; seen: Seen }) {
+export function Player({ src, title, heading, next, segments, kinds, length, growing, playId, start, warning, gain, platform, started, copy, recoveries = 0, onRecover, onGaveUp, seen, copyId }: { copyId: string; src: string; title: string; heading?: MediaHeading; next?: MediaNext; segments: Segment[]; kinds: SegmentKind[]; length: number | null; growing?: string; playId: number; start: number; warning?: PlayerWarningEvent; gain?: number | null; platform: VideoDetail['platform']; started: Stream; copy: Stream; recoveries?: number; onRecover: (time: number, saw: { buffered: [number, number][]; readyState: number }) => void; onGaveUp: (time: number) => void; seen: Seen }) {
   const box = useRef<HTMLDivElement>(null)
   // The <video> as a ref for the progress report, read when its effect runs (the player is in the page by then).
   const element = useMemo(() => ({ get current() { return box.current!.querySelector('video')! } }), [])
@@ -142,7 +142,7 @@ export function Player({ src, title, heading, next, segments, kinds, length, gro
   const onSpan = useCallback((s: MediaSpanData, what: SpanOutcome) => { if (what === 'skipped') seen.mark(s.start, s.end) }, [seen])
   const breakLoad = useLoad({ queryKey: keys.break, queryFn: api.break })    // no break (not an error) until it answers, or if it fails
   const breakNow = breakLoad.status === 'ready' ? breakLoad.data : undefined
-  const pause = useBreak(element, breakNow)
+  const pause = useBreak(element, breakNow, useCallback((e: BreakEvent) => { void api.breakEvent(copyId, e).catch(() => undefined) }, [copyId]))
   return (
     <div ref={box}>
       <MediaPlayer kind="video" label={title} sources={[{ src, title, duration: length ?? undefined }]} attach={attach} autoPlay growing={growing !== undefined ? { status: growing } : undefined}
@@ -252,7 +252,7 @@ function Stage({ v }: { v: VideoDetail }) {
       ) : s.playable ? (
         <Player key={rebuilt.n} src={withBase(paths.playlist(copy))} title={v.title} heading={headingOf(v, channel)} next={next} segments={skips.status === 'ready' ? skips.data.segments : NONE} kinds={skips.status === 'ready' ? skips.data.categories : NO_KINDS} length={v.duration}
           growing={s.complete ? undefined : savedText(s, v.duration)} playId={started!.play_id} start={rebuilt.at ?? startAt(started!.resume, s)}
-          warning={warning} gain={s.loudness.gain} platform={v.platform} started={started!} copy={s} recoveries={rebuilt.n} onRecover={recover} onGaveUp={gaveUp} seen={seen} />
+          warning={warning} gain={s.loudness.gain} platform={v.platform} started={started!} copy={s} recoveries={rebuilt.n} onRecover={recover} onGaveUp={gaveUp} seen={seen} copyId={copy} />
       ) : (
         <Frame><p role="status" className="text-tube-base opacity-80">{waitingText(s)}</p></Frame>
       )}

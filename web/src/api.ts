@@ -144,6 +144,7 @@ export type VideoPage = Schema<'VideoPage'>
 export type Stream = Schema<'Stream'>
 
 /** What the player saw when it stalled (`POST /api/videos/{id}/stall`). */
+export type BreakEvent = Schema<'BreakEventIn'>
 export type StallReport = Schema<'StallIn'>
 
 export type CacheItem = Schema<'CacheItem'>
@@ -313,6 +314,7 @@ export const paths = {
   channelViews: (id: string) => `/api/channels/${encodeURIComponent(id)}/views`,
   play: (id: string) => `/api/videos/${encodeURIComponent(id)}/play`,
   stream: (id: string) => `/api/videos/${encodeURIComponent(id)}/stream`,
+  breakEvent: (id: string) => `/api/videos/${encodeURIComponent(id)}/break-event`,
   stall: (id: string) => `/api/videos/${encodeURIComponent(id)}/stall`,
   segments: (id: string) => `/api/videos/${encodeURIComponent(id)}/segments`,
   skipping: '/api/skipping',
@@ -453,6 +455,8 @@ export const api = {
   channelView: (id: string, from?: From | null) => callJson<{ id: number }>(withBase(paths.channelViews(id)), send('POST', (from ?? {}) satisfies In<'FromIn'>)),
   stream: (id: string) => fetchJson<Stream>(withBase(paths.stream(id))),
   /** The player stalled with the copy ahead of it: tell the server what it saw (kept in its log; a failed report is dropped). */
+  /** A break started or ended: tell the server for its log (a failed report is dropped). */
+  breakEvent: async (id: string, r: BreakEvent) => { await fetch(withBase(paths.breakEvent(id)), { ...send('POST', r satisfies In<'BreakEventIn'>), keepalive: true }) },
   stall: async (id: string, r: StallReport) => { await fetch(withBase(paths.stall(id)), { ...send('POST', r satisfies In<'StallIn'>), keepalive: true }) },
   segments: (id: string) => fetchJson<Segments>(withBase(paths.segments(id))),
   skipping: () => fetchJson<SegmentKind[]>(withBase(paths.skipping)),

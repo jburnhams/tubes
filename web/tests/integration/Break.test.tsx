@@ -80,6 +80,7 @@ describe('Breaks', () => {
     expect(screen.queryByRole('button', { name: /^Break now/ })).not.toBeInTheDocument()
     done()
     expect(frame()).toBeNull()
+    expect(play).not.toHaveBeenCalled()                            // it was paused when the break began, so it stays paused
     expect(localStorage.getItem(PLAYED_KEY)).toBe('0')
     expect(screen.getByRole('button', { name: 'Break now · next in 1:00' })).toBeInTheDocument()
   })

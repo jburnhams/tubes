@@ -111,6 +111,57 @@
     "title": "Break",
     "type": "object"
    },
+   "BreakEventIn": {
+    "description": "A break starting or ending on the Watch page, for the log, so a video that plays on its own can be traced to it.",
+    "properties": {
+     "event": {
+      "enum": [
+       "start",
+       "end"
+      ],
+      "title": "Event",
+      "type": "string"
+     },
+     "how": {
+      "anyOf": [
+       {
+        "enum": [
+         "done",
+         "limit",
+         "button"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "How"
+     },
+     "position": {
+      "minimum": 0.0,
+      "title": "Position",
+      "type": "number"
+     },
+     "resumed": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Resumed"
+     }
+    },
+    "required": [
+     "event",
+     "position"
+    ],
+    "title": "BreakEventIn",
+    "type": "object"
+   },
    "CacheItem": {
     "properties": {
      "bytes": {
@@ -7670,6 +7721,49 @@
      }
     },
     "summary": "Get Video"
+   }
+  },
+  "/api/videos/{video_id}/break-event": {
+   "post": {
+    "description": "A break started or ended on the Watch page: write it to the log (journalctl).",
+    "operationId": "post_break_event_api_videos__video_id__break_event_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "video_id",
+      "required": true,
+      "schema": {
+       "title": "Video Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/BreakEventIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Post Break Event"
    }
   },
   "/api/videos/{video_id}/play": {
