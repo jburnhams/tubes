@@ -158,8 +158,43 @@ def pick(
     return [by_id[o.activity] for o in d.offered]
 
 
+RANKED = recommend.Preset("ranked@1", temperature=0.0, slice_share=0.0, fatigue=0.0, group_exposure=0.0)
+RANKED_SURFACES = ("home", "channel", "tag", "group", "search")
+
+
+def listed(
+    rows: list[Row], surface: str, detail: str | None = None, now: str | None = None, key: str | None = None
+) -> None:
+    """Log a first page of a list in Recommended order as one decision (mode `rank`, method `fixed-order`: the order is deterministic, no draw, every
+    video's chance 1), with a `listed` event per video whose value is its place, so a play can be read against what it was picked from. These are not
+    `offered` events, so they do not count as shown for Up next. Never raises: a page must load whether or not the log took the note."""
+    if not rows or surface not in RANKED_SURFACES:
+        return
+    try:
+        when = _time(now)
+        log = DecisionLog(db.engine(), RECOMMEND)
+        acts = [recommend.Activity(v["id"], order=float(i), group=v.get("channel_id")) for i, v in enumerate(rows)]
+        d = recommend.decide(
+            acts,
+            preset=RANKED,
+            id=f"list:{surface}:{when.isoformat(timespec='seconds')}:{secrets.token_hex(4)}",
+            person=PERSON,
+            surface=f"list:{surface}",
+            at=when.timestamp(),
+            mode="rank",
+            adaptive=False,
+            presentation="assigned",
+        )
+        d = log.record(d)
+        for i, o in enumerate(d.offered):
+            log.observe(d.id, "listed", at=when.timestamp(), activity=o.activity, value=float(i))
+        prune(log, when)
+    except Exception:
+        LOG.exception("A list could not be logged")
+
+
 def played(play_id: int, video_id: str, now: str | None = None) -> None:
-    """A play started: if Up next offered this video in the last PLAY_WINDOW_HOURS, note that on the decision that offered it (`played`, keyed
+    """A play started: if Up next offered, or a list in Recommended order showed, this video in the last PLAY_WINDOW_HOURS, note that on the decision that offered it (`played`, keyed
     by the play, whose own row says where it was started from and how it went), so what was offered and what it led to can be read together.
     Never raises: a play must start whether or not the log took the note."""
     try:
@@ -168,7 +203,7 @@ def played(play_id: int, video_id: str, now: str | None = None) -> None:
         offered = [
             e
             for e in log.events(since=when - PLAY_WINDOW_HOURS * 3600)
-            if e.name == "offered" and e.activity == video_id
+            if e.name in ("offered", "listed") and e.activity == video_id
         ]
         if offered:
             log.observe(

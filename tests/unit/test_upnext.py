@@ -243,3 +243,28 @@ def test_a_damaged_kept_list_is_made_again(monkeypatch) -> None:
     with db.connect() as con:
         con.execute("INSERT INTO plays (video_id, at, outcome) VALUES ('big00000000', ?, 'full')", (NOW,))
     assert upnext.refresh() == []  # a failure is logged, never raised
+
+
+def test_a_list_in_recommended_order_is_logged_and_a_play_from_it_is_noted() -> None:
+    library()
+    rows = [dict(id=f"big{i:08d}", channel_id="UC" + "b" * 22) for i in range(5)]
+    upnext.listed(rows, "channel", now=NOW)
+    log = upnext.DecisionLog(db.engine(), RECOMMEND)
+    (d,) = log.decisions()
+    assert (d.surface, d.mode, d.method, [o.activity for o in d.offered]) == (
+        "list:channel",
+        "rank",
+        "fixed-order",
+        [r["id"] for r in rows],
+    )
+    assert [(e.name, e.value) for e in log.events() if e.activity == "big00000002"] == [("listed", 2.0)]
+    assert upnext.shown_lately(log, upnext._time(NOW)) == {}  # a listing is not "shown" for Up next
+    upnext.played(7, "big00000002", NOW)
+    assert [e.name for e in log.events() if e.name == "played"] == ["played"]
+
+
+def test_an_empty_or_unknown_list_logs_nothing() -> None:
+    library()
+    upnext.listed([], "home", now=NOW)
+    upnext.listed([dict(id="big00000001", channel_id="x")], "elsewhere", now=NOW)
+    assert upnext.DecisionLog(db.engine(), RECOMMEND).decisions() == []

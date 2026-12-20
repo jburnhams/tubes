@@ -426,6 +426,22 @@ def create_app(recover: bool = True) -> FastAPI:
             )
             gone = catalogue.recheck_past(r["videos"])
             if not gone:
+                if (
+                    after is None
+                    and (sort or (None if group is not None else library.RECOMMENDED)) == library.RECOMMENDED
+                ):
+                    where = (
+                        "channel"
+                        if channel
+                        else "group"
+                        if group is not None
+                        else "tag"
+                        if held
+                        else "search"
+                        if q or source or length or since or kind or language or captions or hd or watched or saved
+                        else "home"
+                    )
+                    upnext.listed(r["videos"], where)
                 return r
             shown = [v for v in r["videos"] if v["id"] not in gone]
             if shown or not r["has_more"]:
