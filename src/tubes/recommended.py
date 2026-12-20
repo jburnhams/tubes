@@ -179,9 +179,15 @@ class Taste:
         return sum(WEIGHTS[k] * parts[k] for k in WEIGHTS)
 
 
-def order(rows: Iterable[Mapping[str, Any]], q: str | None = None, now: str | None = None) -> list[str]:
+def order(
+    rows: Iterable[Mapping[str, Any]],
+    q: str | None = None,
+    now: str | None = None,
+    draw: Callable[[list[str], Mapping[str, float], Mapping[str, str | None]], list[str]] | None = None,
+) -> list[str]:
     """The ids of these videos (`id`, `channel_id`, `published`, `title`) in Recommended order: best first, a tie to the newer and then by id. A
-    search's words count by how close each title is to them (strata_python.recommend.rank), and one channel's k-th video loses SPREAD x k."""
+    search's words count by how close each title is to them (strata_python.recommend.rank), and one channel's k-th video loses SPREAD x k.
+    `draw`, if given, is handed that order with each video's score and group, and returns the order to use: the shared engine's draw (upnext.draw_list)."""
     taste, query = Taste(now_of(now)), rank.words(q)
     scores: dict[str, float] = {}
     groups: dict[str, str | None] = {}
@@ -193,7 +199,8 @@ def order(rows: Iterable[Mapping[str, Any]], q: str | None = None, now: str | No
         scores[v["id"]] = rank.with_match(rank.match(query, v.get("title")), s, MATCH_SHARE) if query else s
         groups[v["id"]] = v.get("channel_id")
         published[v["id"]] = str(v.get("published") or "")
-    return rank.order(rank.spread(scores, groups, SPREAD, published), published)
+    ordered = rank.order(rank.spread(scores, groups, SPREAD, published), published)
+    return draw(ordered, scores, groups) if draw else ordered
 
 
 def kept(key: Hashable, build: Callable[[], list[str]], clock: Callable[[], float] = time.monotonic) -> list[str]:
