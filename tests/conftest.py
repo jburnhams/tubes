@@ -36,6 +36,15 @@ def lists_in_order(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def no_fit_thread(monkeypatch):
+    """The day's fit starts in a thread on the first list of each day (learned.ensure); here it is not started, and the tests of it run it."""
+    from tubes import learned
+
+    monkeypatch.setattr(learned, "SPAWN", lambda work: None)
+    learned.reset()
+
+
+@pytest.fixture(autouse=True)
 def similar_last_at_once(monkeypatch):
     """Home's static list is made in a thread when a play newly counts as watched (upnext.refresh_later); here at once, so a test sees it."""
     from tubes import upnext

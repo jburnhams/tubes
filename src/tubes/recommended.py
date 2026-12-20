@@ -31,6 +31,7 @@ from collections import defaultdict
 from collections.abc import Callable, Hashable, Iterable, Mapping
 from typing import Any
 
+import numpy as np
 from strata_python.recommend import rank
 
 from tubes import db, settings
@@ -137,11 +138,20 @@ class Taste:
 
     def __init__(self, now: datetime.datetime) -> None:
         self.now, self.liked, self.done = now, affinity(now), finished()
+        from tubes import learned  # here: learned reads this module's play_weight
+
+        self.fitted = learned.active()
+        self.all_tags: dict[str, list[tuple[str, str]]] = {}
+        self.aff = learned.history_now(now) if self.fitted is not None else None
+        learned.ensure(now)
         self.tags = tag_affinity(now)
         self.tagged: dict[str, list[float]] = {}
 
     def load(self, ids: Iterable[str] | None = None) -> None:
         """Read which of the liked tags each video carries (those of `ids`, up to a few hundred, else of every video), before `parts` is asked."""
+        if self.fitted is not None:
+            self._load_all_tags(ids)
+            return
         keys = sorted({k for _, k in self.tags})
         if not keys:
             return
@@ -159,6 +169,26 @@ class Taste:
                 if share:
                     self.tagged.setdefault(r["owner_id"], []).append(share * TAG_TYPES[r["type"]])
 
+    def _load_all_tags(self, ids: Iterable[str] | None) -> None:
+        """Every counted tag of these videos (of every video when there are many), for the fitted weights."""
+        from tubes import learned
+
+        types = list(learned.TAG_TYPES)
+        sql = f"SELECT owner_id, type, key FROM item_tags WHERE owner = 'video' AND type IN ({', '.join('?' for _ in types)})"  # noqa: S608 (only placeholders)
+        args: list[Any] = list(types)
+        want = list(ids) if ids is not None else None
+        if want is not None and not want:
+            return
+        if want is not None and len(want) <= 500:
+            sql += f" AND owner_id IN ({', '.join('?' for _ in want)})"
+            args += want
+        with db.connect() as con:
+            for r in db.rows(con.execute(sql, args)):
+                self.all_tags.setdefault(r["owner_id"], []).append((r["type"], r["key"]))
+                share = self.tags.get((r["type"], r["key"]))
+                if share:  # the same tags the hand rule would read, so `parts` shows the affinity behind the score
+                    self.tagged.setdefault(r["owner_id"], []).append(share * TAG_TYPES[r["type"]])
+
     def affinity_of(self, v: Mapping[str, Any]) -> float:
         """What the person's plays say of liking this video: the mean of its two most liked tags' shares (each trusted as its type allows), which is
         what a franchise across channels and a mixed channel's separate kinds need; with no liked tag, CHANNEL_SHARE of its channel's share."""
@@ -174,7 +204,21 @@ class Taste:
             fresh=0.5 ** (age_days(v.get("published"), self.now) / FRESH_DAYS),
         )
 
+    def desirabilities(self, rows: list[Mapping[str, Any]]) -> dict[str, float]:
+        """`desirability` of each of these videos, made at once (with the fitted weights; the tags must have been loaded)."""
+        from tubes import learned
+
+        if self.fitted is None or self.aff is None:
+            raise RuntimeError("no fitted weights")
+        x = learned.matrix(rows, self.now.timestamp(), self.aff, self.all_tags)
+        return dict(zip((r["id"] for r in rows), map(float, self.fitted.score(x)), strict=True))
+
     def desirability(self, v: Mapping[str, Any]) -> float:
+        if self.fitted is not None and self.aff is not None:
+            from tubes import learned
+
+            x = learned.features(v, self.now.timestamp(), self.aff, self.all_tags.get(v["id"], ()))
+            return float(self.fitted.score(np.array([x]))[0])
         parts = self.parts(v)
         return sum(WEIGHTS[k] * parts[k] for k in WEIGHTS)
 
@@ -194,8 +238,9 @@ def order(
     published: dict[str, str] = {}
     rows = list(rows)
     taste.load([v["id"] for v in rows] if len(rows) <= 500 else None)
+    worth = taste.desirabilities(rows) if taste.fitted is not None else None
     for v in rows:
-        s = taste.desirability(v)
+        s = worth[v["id"]] if worth is not None else taste.desirability(v)
         scores[v["id"]] = rank.with_match(rank.match(query, v.get("title")), s, MATCH_SHARE) if query else s
         groups[v["id"]] = v.get("channel_id")
         published[v["id"]] = str(v.get("published") or "")
