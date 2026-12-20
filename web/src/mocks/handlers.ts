@@ -9,7 +9,7 @@
 import { delay, http, HttpResponse } from 'msw'
 import { testcardPlaylist, testcardSegment } from './testcard'
 import { effectiveMinutes, parseSchedule } from '../breakSchedule'
-import { cursorOf, cursorOfRow, paths, type ChannelVisit, type Play, type CacheItem, type Channel, type From, type Progress, type HistorySource, type Pasted, type Settings, type ShownFilters, type StallReport, type Stream, type Suggestion, type SuggestionGroup, type SuggestionSummary, type SyncJob, type Video, type VideoPage, type PlexItem } from '../api'
+import { cursorOf, cursorOfRow, paths, type BreakEvent, type ChannelVisit, type Play, type CacheItem, type Channel, type From, type Progress, type HistorySource, type Pasted, type Settings, type ShownFilters, type StallReport, type Stream, type Suggestion, type SuggestionGroup, type SuggestionSummary, type SyncJob, type Video, type VideoPage, type PlexItem } from '../api'
 import { cacheItems, channelHistory, channels, groupMembers, groups, defaultSettings, defaultShown, kindsFor, sampleSegments, episodes, programme, historyDays, historySources, historyStats, library, libraryNew, longChannel, pasteable, quotaNoKey, quotaSpent, quotaUnused, quotaUsage, relatedStatus, report, streams, suggestionGroups, suggestions, syncJobs, systemStatus, systemTrouble, tile, unfinished, videos, plays, manyPlays, playSummary, playSummaryEmpty, channelVisits, tagMembers, tagStats, tagStatsEmpty, tagTypes, tagValueOf, tagsOf, plexFilm, plexGenres, plexRatings, plexStatus, plexTitles } from './fixtures'
 
 /** Today in the machine's own calendar, as the server's `dt.date.today()` is. */
@@ -31,6 +31,8 @@ export const mock = {
   resume: {} as Record<string, number>,
   /** Each progress report: the play's number (from 1, in `plays` order) and what it said. */
   reports: [] as { play: number; report: Progress }[],
+  /** Each break start and end the page reported. */
+  breakEvents: [] as { id: string; event: BreakEvent }[],
   /** Each stall the player reported. */
   stalls: [] as { id: string; report: StallReport }[],
   /** Each visit to a channel's page, and where from. */
@@ -72,6 +74,7 @@ export function resetMock() {
   mock.playsFrom = []
   mock.resume = {}
   mock.reports = []
+  mock.breakEvents = []
   mock.stalls = []
   mock.channelViews = []
   mock.unfinished = []
@@ -315,6 +318,10 @@ export const handlers = [
     mock.reports.push({ play: Number(params.id), report })
     const share = report.length ? report.watched / report.length : 0
     return HttpResponse.json({ outcome: !report.watched ? 'none' : share >= 0.9 ? 'full' : share >= 0.1 ? 'partial' : 'short' })
+  }),
+  http.post(at('/api/videos/:id/break-event'), async ({ params, request }) => {
+    mock.breakEvents.push({ id: String(params.id), event: (await request.json()) as BreakEvent })
+    return new HttpResponse(null, { status: 204 })
   }),
   http.post(at('/api/videos/:id/stall'), async ({ params, request }) => {
     mock.stalls.push({ id: String(params.id), report: (await request.json()) as StallReport })

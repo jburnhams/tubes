@@ -38,6 +38,7 @@ API (JSON):
   GET  /api/channel-views?limit=&after=   a page of visits to channel pages, newest first, with where each came from: {items, has_more}
   POST /api/channels/{id}/views {source, detail}   someone opened the channel's page, and from where
   GET  /api/videos/{id}/stream             the stream status: {state, segments, seconds, complete, playable, error, formats, plays, last_played}
+  POST /api/videos/{id}/break-event         a break started or ended (what the page did with the video), for the log (204)
   POST /api/videos/{id}/stall              the player stalled with the copy ahead of it: what it saw, for the log (204)
   GET  /api/media/{id}/{file}              the HLS playlist, init segment and segments (only those names; the playlist is never cached while it grows)
   GET  /api/cache                          use, limit and every cached video with its score
@@ -209,6 +210,17 @@ class StallIn(BaseModel):
     complete: bool
     attempt: int = Field(ge=1, le=100)  # which recovery this was (1 = the first)
     error: str | None = Field(default=None, max_length=300)  # the engine's last error, if it said one
+
+
+class BreakEventIn(BaseModel):
+    """A break starting or ending on the Watch page, for the log, so a video that plays on its own can be traced to it."""
+
+    event: Literal["start", "end"]
+    position: float = Field(ge=0)
+    resumed: bool | None = None  # on `end`: whether the video was played again (it was playing when the break began)
+    how: Literal["done", "limit", "button"] | None = (
+        None  # on `start`: "button" for Break now; on `end`: the page said done, or the time limit passed
+    )
 
 
 def system_status():
@@ -560,6 +572,16 @@ def create_app(recover: bool = True) -> FastAPI:
             f"tubes: playback of {video_id} stalled at {b.position:.1f}s (recovery {b.attempt}); player buffered {b.buffered}, "
             f"readyState {b.ready_state}, error {b.error!r}; server listed {b.seconds:.1f}s, complete {b.complete}, "
             f"copy {e['state'] if e else 'none'}, prefix {cache.prefix(video_id)}",
+            file=sys.stderr,
+            flush=True,
+        )
+        return Response(status_code=204)
+
+    @app.post("/api/videos/{video_id}/break-event", status_code=204)
+    def post_break_event(video_id: str, b: BreakEventIn):
+        """A break started or ended on the Watch page: write it to the log (journalctl)."""
+        print(
+            f"tubes: break {b.event} on {video_id} at {b.position:.1f}s, how {b.how}, resumed {b.resumed}",
             file=sys.stderr,
             flush=True,
         )

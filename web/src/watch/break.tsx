@@ -18,7 +18,7 @@
 //   ending it starts the clock again from 0 as any break does. It counts down the playing time left to the
 //   next break (`left`), which stands still while the video is paused, as the clock does.
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
-import type { Break } from '../api'
+import type { Break, BreakEvent } from '../api'
 import { MAX_STEP } from './progress'
 
 /** Where this browser keeps the seconds played since the last break. */
@@ -69,10 +69,13 @@ export class PlayClock {
 
 /** The break for the video in `ref`: whether one is up, the seconds of playing `left` before the next, `start` to take it now, and `end`
  *  to finish it (the clock starts again and the video plays on). */
-export function useBreak(ref: RefObject<HTMLVideoElement | null>, b: Break | undefined): { due: boolean; left: number; start: () => void; end: () => void } {
+export function useBreak(ref: RefObject<HTMLVideoElement | null>, b: Break | undefined, report?: (e: BreakEvent) => void): { due: boolean; left: number; start: () => void; end: (how?: 'done' | 'limit') => void } {
   const [due, setDue] = useState(false)
   const [played, setPlayed] = useState(0)                         // whole seconds, for the countdown: the clock itself keeps fractions
   const dueRef = useRef(false)
+  const wasPlaying = useRef(false)                          // whether the video was playing when the break began: only then does it play again after
+  const reportRef = useRef(report)
+  reportRef.current = report
   const clock = useRef<PlayClock | null>(null)
   const url = b?.url, seconds = (b?.minutes ?? 0) * 60
   useEffect(() => {
@@ -88,7 +91,7 @@ export function useBreak(ref: RefObject<HTMLVideoElement | null>, b: Break | und
       if (video.paused || video.seeking) return c.jump(video.currentTime)
       c.advance(video.currentTime)
       keep()
-      if (c.played >= seconds) { dueRef.current = true; setDue(true); video.pause() }
+      if (c.played >= seconds) { dueRef.current = true; wasPlaying.current = true; setDue(true); video.pause(); reportRef.current?.({ event: 'start', position: video.currentTime }) }
     }
     const onJump = () => c.jump(video.currentTime)
     const onPlay = () => { if (dueRef.current) video.pause() }      // the controls or a key cannot play through a break
@@ -105,28 +108,35 @@ export function useBreak(ref: RefObject<HTMLVideoElement | null>, b: Break | und
     }
   }, [ref, url, seconds])
   const start = useCallback(() => {
+    const video = ref.current!
     dueRef.current = true
+    wasPlaying.current = !video.paused
     setDue(true)
-    ref.current!.pause()
+    video.pause()
+    reportRef.current?.({ event: 'start', position: video.currentTime, how: 'button' })
   }, [ref])
-  const end = useCallback(() => {
+  const end = useCallback((how: 'done' | 'limit' = 'done') => {
     dueRef.current = false
     setDue(false)
     clock.current!.played = 0                        // a break is only due once the clock runs
     writePlayed(0)
     setPlayed(0)
-    void ref.current!.play().catch(() => undefined)   // a browser that refuses leaves the video paused, with its play button
+    const video = ref.current!
+    const ended = (resumed: boolean) => reportRef.current?.({ event: 'end', position: video.currentTime, resumed, how })
+    // A video paused before the break stays paused; a browser that refuses leaves it with its play button. The log says which happened.
+    if (wasPlaying.current) void video.play().then(() => ended(true), () => ended(false))
+    else ended(false)
   }, [ref])
   return { due, left: Math.max(0, seconds - played), start, end }
 }
 
 /** The break's page, filling the picture, until it says it is done or `limitMinutes` pass. */
-export function BreakFrame({ url, limitMinutes, onDone }: { url: string; limitMinutes: number; onDone: () => void }) {
+export function BreakFrame({ url, limitMinutes, onDone }: { url: string; limitMinutes: number; onDone: (how: 'done' | 'limit') => void }) {
   const frame = useRef<HTMLIFrameElement>(null)
   useEffect(() => {
-    const timer = setTimeout(onDone, limitMinutes * 60_000)     // first: nothing below can stop the break ending
+    const timer = setTimeout(() => onDone('limit'), limitMinutes * 60_000)     // first: nothing below can stop the break ending
     const origin = pageOrigin(url)
-    const onMessage = (e: MessageEvent) => { if (isDone(e, frame.current?.contentWindow, origin)) onDone() }
+    const onMessage = (e: MessageEvent) => { if (isDone(e, frame.current?.contentWindow, origin)) onDone('done') }
     window.addEventListener('message', onMessage)
     return () => { window.removeEventListener('message', onMessage); clearTimeout(timer) }
   }, [url, limitMinutes, onDone])
