@@ -233,11 +233,12 @@ def draw_list(surface: str, size: int, now: str | None = None) -> Callable[..., 
                 size=len(head),
                 snapshot=snapshot(now) or None,
             )
-            d = log.record(d)
             drawn = [o.activity for o in d.offered]
-            for i, v in enumerate(drawn[:size]):
-                log.observe(d.id, "listed", at=when.timestamp(), activity=v, value=float(i))
-            prune(log, when)
+            if not recommended.BACKGROUND.get():  # a ranking made behind a visit was shown to nobody: nothing to log
+                d = log.record(d)
+                for i, v in enumerate(drawn[:size]):
+                    log.observe(d.id, "listed", at=when.timestamp(), activity=v, value=float(i))
+                prune(log, when)
             return drawn + rest
         except Exception:
             LOG.exception("A list could not be drawn; it keeps its order")

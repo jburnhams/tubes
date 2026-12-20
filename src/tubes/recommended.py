@@ -21,10 +21,13 @@ One channel's videos would otherwise fill the top of any list that mixes channel
 k-th video of a channel in the order has SPREAD x k taken off its score, which leaves the order within a channel as it is and lets the others
 in between.
 
-The ranking of a whole list (all its videos, so that a page can say where to read on from) is kept for TTL seconds per list, so that the pages of
-one scroll agree, whatever is played meanwhile, and a scroll does not score the library again for each page. Past TTL, and for up to STALE seconds, the old
-ranking is still served while one thread makes a fresh one (a cold build takes seconds); older than that it is built in line. At most MAX_KEPT lists are held."""
+The ranking of a whole list (all its videos, so that a page can say where to read on from) is kept until something is watched
+(`changed`, from viewing.report) or TTL (six hours: the library sync, the nightly fit) passes, so that the pages of one scroll agree and a scroll does not
+score the library again for each page. A ranking out of date that way is still served, for up to STALE seconds, while one thread makes a fresh one (a cold
+build takes seconds); `changed` starts that for the lists used lately at once. Older than STALE it is built in line. At most MAX_KEPT lists are held. A
+ranking made behind a visit does not log its draw as shown (BACKGROUND): nobody saw it."""
 
+import contextvars
 import datetime
 import logging
 import threading
@@ -61,6 +64,9 @@ LOG = logging.getLogger(__name__)
 _KEPT: dict[
     Hashable, tuple[float, list[str], int, Callable[[], list[str]]]
 ] = {}  # when, ids, generation then, how to make it again
+BACKGROUND: contextvars.ContextVar[bool] = contextvars.ContextVar(
+    "tubes_background_ranking", default=False
+)  # True while a ranking is made behind a visit: its draw is not logged as shown
 generation = 0  # (module state) raised by `changed`: a ranking made before it is out of date
 _LOCK = threading.Lock()
 _BUILDING: set[Hashable] = set()
@@ -260,7 +266,7 @@ def order(
 
 
 def kept(key: Hashable, build: Callable[[], list[str]], clock: Callable[[], float] = time.monotonic) -> list[str]:
-    """The ranking `build` makes for this list, kept for TTL seconds, and served for up to STALE more while a fresh one is built behind it (the list is named by `key`: what it is of, not when it was asked)."""
+    """The ranking `build` makes for this list, kept until `changed` or TTL, and served for up to STALE more while a fresh one is built behind it (the list is named by `key`: what it is of, not when it was asked)."""
     now = clock()
     key = (db.engine().url.render_as_string(hide_password=True), key)
     refresh = False
@@ -281,6 +287,7 @@ def kept(key: Hashable, build: Callable[[], list[str]], clock: Callable[[], floa
 
 def _build(key: Hashable, build: Callable[[], list[str]], clock: Callable[[], float], own: bool) -> list[str]:
     """Make the ranking and keep it; `own` is the background build, which alone clears its marker in _BUILDING."""
+    token = BACKGROUND.set(own)
     try:
         gen = generation  # read before the build: a play that lands during it leaves this ranking out of date
         ids = build()
@@ -294,6 +301,7 @@ def _build(key: Hashable, build: Callable[[], list[str]], clock: Callable[[], fl
                 _KEPT[key] = (now, ids, gen, build)
         return ids
     finally:
+        BACKGROUND.reset(token)
         if own:
             with _LOCK:
                 _BUILDING.discard(key)
@@ -301,7 +309,7 @@ def _build(key: Hashable, build: Callable[[], list[str]], clock: Callable[[], fl
 
 def changed(clock: Callable[[], float] = time.monotonic) -> None:
     """Something was watched (a video newly counts): every kept ranking is out of date. The ones in use lately (within TTL) are made again behind the next
-    visit, one after another in a thread, so that Home is ready when it is opened; the rest wait for a visit."""
+    visit, one after another in a thread started at once, so that Home is ready when it is opened; the rest wait for a visit."""
     global generation
     now = clock()
     with _LOCK:
@@ -316,7 +324,8 @@ def changed(clock: Callable[[], float] = time.monotonic) -> None:
             except Exception:  # one list failing does not stop the others (its marker is cleared by _build)
                 LOG.exception("A list's ranking could not be made again")
 
-    REFRESH(work)
+    if todo:
+        REFRESH(work)
 
 
 def _thread(work: Callable[[], None]) -> None:  # pragma: no cover (a thread; tests call it in line)

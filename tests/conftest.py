@@ -41,6 +41,9 @@ def no_stale_lists(monkeypatch):
     from tubes import recommended
 
     monkeypatch.setattr(recommended, "STALE", 0.0)
+    monkeypatch.setattr(
+        recommended, "REFRESH", lambda work: None
+    )  # a watch's remaking of the rankings is not started (the tests of it run it)
 
 
 @pytest.fixture(autouse=True)

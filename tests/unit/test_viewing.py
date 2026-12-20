@@ -257,3 +257,19 @@ def test_last_watched_is_the_latest_different_videos_played_for_more_than_a_look
             con.execute("INSERT INTO plays (video_id, at, outcome) VALUES (?, ?, ?)", (vid, at, outcome))
     assert viewing.last_watched() == ["aaaaaaaaaaa", "bbbbbbbbbbb"]
     assert viewing.last_watched(1) == ["aaaaaaaaaaa"]
+
+
+def test_a_video_newly_counting_as_watched_makes_the_kept_rankings_out_of_date(monkeypatch):
+    from tubes import recommended
+
+    queued = []
+    monkeypatch.setattr(recommended, "REFRESH", queued.append)
+    recommended.kept("viewing-list", lambda: ["a"])
+    seed()
+    before = recommended.generation
+    p = watch(A, day(1), 500)  # most of it: partial
+    assert recommended.generation == before + 1 and len(queued) == 1
+    viewing.report(
+        p["play_id"], position=550, watched=550, length=600.0, now=day(1)
+    )  # the same play going on: nothing new
+    assert recommended.generation == before + 1
