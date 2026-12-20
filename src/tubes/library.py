@@ -293,7 +293,7 @@ def videos(
     `captions` (the uploader added them), `hd` (720 lines or more), `watched` (`unseen`: never played to the end; `seen`: played to the end) and
     `saved` (a copy is kept here, ready to play at once), `tag` (a curated tag, `(type, key)`: the videos tagged, or whose channel is; tagging.py);
     and orders by `sort`: one of SORTS, or RECOMMENDED (recommended.py's order, a search's close matches counted in; the cursor's id says which video
-    to read on after, in a ranking kept for a couple of minutes so that the pages of one scroll agree). A page shown to the person is drawn through the shared
+    to read on after, in a ranking kept for a couple of minutes, and shown for up to an hour more while a fresh one is built, so that the pages of one scroll agree). A page shown to the person is drawn through the shared
     engine (upnext.draw_list) and counts as shown; `draw` False reads the plain order, for the code that only needs the top (prefetch, Up next's pool)."""
     ok, args = whole_channel(now) if channel_id else shown(now)
     where = [ok]
