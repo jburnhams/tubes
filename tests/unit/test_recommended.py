@@ -272,3 +272,29 @@ def test_a_refresh_that_fails_lets_the_next_visit_try_again(monkeypatch):
         queued[0]()
     recommended.kept("k2", lambda: ["z"], lambda: t[0])
     assert len(queued) == 2
+
+
+def test_an_inline_refresh_runner_and_a_busy_background_build_do_not_deadlock_or_clear_each_others_marker(monkeypatch):
+    monkeypatch.setattr(recommended, "STALE", 3600.0)
+    monkeypatch.setattr(recommended, "REFRESH", lambda work: work())  # in line: must not hold the lock
+    t = [0.0]
+    recommended.kept("k3", lambda: ["a"], lambda: t[0])
+    t[0] += recommended.TTL + 1
+    assert recommended.kept("k3", lambda: ["b"], lambda: t[0]) == ["a"]
+    assert recommended.kept("k3", lambda: ["c"], lambda: t[0]) == ["b"]
+    monkeypatch.setattr(recommended, "REFRESH", lambda work: None)  # a background build that is still running
+    t[0] += recommended.TTL + 1
+    recommended.kept("k3", lambda: ["d"], lambda: t[0])
+    t[0] += recommended.STALE + 1
+    assert recommended.kept("k3", lambda: ["e"], lambda: t[0]) == ["e"]  # too old: built in line
+    assert any(k[1] == "k3" for k in recommended._BUILDING)  # the running build's marker is still there
+
+
+def test_only_so_many_lists_are_kept(monkeypatch):
+    monkeypatch.setattr(recommended, "MAX_KEPT", 3)
+    t = [0.0]
+    for i in range(6):
+        t[0] += 1
+        recommended.kept(f"list{i}", lambda i=i: [str(i)], lambda: t[0])
+    assert len(recommended._KEPT) <= 3
+    assert recommended.kept("list5", lambda: ["new"], lambda: t[0]) == ["5"]  # the newest survived

@@ -22,7 +22,8 @@ k-th video of a channel in the order has SPREAD x k taken off its score, which l
 in between.
 
 The ranking of a whole list (all its videos, so that a page can say where to read on from) is kept for TTL seconds per list, so that the pages of
-one scroll agree, whatever is played meanwhile, and a scroll does not score the library again for each page."""
+one scroll agree, whatever is played meanwhile, and a scroll does not score the library again for each page. Past TTL, and for up to STALE seconds, the old
+ranking is still served while one thread makes a fresh one (a cold build takes seconds); older than that it is built in line. At most MAX_KEPT lists are held."""
 
 import datetime
 import logging
@@ -51,6 +52,7 @@ FRESH_DAYS = 30.0
 MATCH_SHARE = 0.5
 SPREAD = 0.1
 TTL = 120.0  # seconds a list's ranking is kept
+MAX_KEPT = 64  # lists kept at once, each a full ranking: the oldest go first
 STALE = 3600.0  # seconds after that it is still shown while a fresh one is made behind it (a cold build takes seconds); 0 turns this off
 
 LOG = logging.getLogger(__name__)
@@ -253,34 +255,42 @@ def order(
 
 
 def kept(key: Hashable, build: Callable[[], list[str]], clock: Callable[[], float] = time.monotonic) -> list[str]:
-    """The ranking `build` makes for this list, kept for TTL seconds (the list is named by `key`: what it is of, not when it was asked)."""
+    """The ranking `build` makes for this list, kept for TTL seconds, and served for up to STALE more while a fresh one is built behind it (the list is named by `key`: what it is of, not when it was asked)."""
     now = clock()
     key = (db.engine().url.render_as_string(hide_password=True), key)
+    refresh = False
     with _LOCK:
         found = _KEPT.get(key)
         if found and now - found[0] < TTL:
             return found[1]
-        if found and now - found[0] < STALE and key not in _BUILDING:
-            _BUILDING.add(key)  # the old ranking is shown now; one build runs behind it
-            REFRESH(lambda: _build(key, build, clock))
-            return found[1]
         if found and now - found[0] < STALE:
-            return found[1]
-    return _build(key, build, clock)
+            refresh = key not in _BUILDING
+            if refresh:
+                _BUILDING.add(key)  # the old ranking is shown now; one build runs behind it
+    if found and now - found[0] < STALE:
+        if refresh:  # outside the lock: a runner that works in line takes it again
+            REFRESH(lambda: _build(key, build, clock, own=True))
+        return found[1]
+    return _build(key, build, clock, own=False)
 
 
-def _build(key: Hashable, build: Callable[[], list[str]], clock: Callable[[], float]) -> list[str]:
+def _build(key: Hashable, build: Callable[[], list[str]], clock: Callable[[], float], own: bool) -> list[str]:
+    """Make the ranking and keep it; `own` is the background build, which alone clears its marker in _BUILDING."""
     try:
         ids = build()
         now = clock()
         with _LOCK:
             for k in [k for k, (at, _) in _KEPT.items() if now - at >= max(TTL, STALE)]:
                 del _KEPT[k]
-            _KEPT[key] = (now, ids)
+            for k in sorted(_KEPT, key=lambda k: _KEPT[k][0])[: max(0, len(_KEPT) - MAX_KEPT + 1)]:
+                del _KEPT[k]  # the oldest go first when there are too many lists
+            if key not in _KEPT or _KEPT[key][0] <= now:
+                _KEPT[key] = (now, ids)
         return ids
     finally:
-        with _LOCK:
-            _BUILDING.discard(key)
+        if own:
+            with _LOCK:
+                _BUILDING.discard(key)
 
 
 def _thread(work: Callable[[], None]) -> None:  # pragma: no cover (a thread; tests call it in line)
