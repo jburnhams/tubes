@@ -399,7 +399,7 @@ def videos(
 
 def _candidates(grouped: str, where: list[str], args: list[Any]) -> list[Row]:
     """Every video a list holds, as little of each as ranking needs."""
-    sql = f"""SELECT v.id, v.channel_id, v.published, v.title FROM videos v {grouped} LEFT JOIN channels c ON c.id = v.channel_id
+    sql = f"""SELECT v.id, v.channel_id, v.published, v.title, v.duration, v.views, v.language FROM videos v {grouped} LEFT JOIN channels c ON c.id = v.channel_id
               LEFT JOIN copies k ON k.video_id = v.id WHERE {" AND ".join(where)}"""
     with db.connect() as con:
         return db.rows(con.execute(sql, args))
