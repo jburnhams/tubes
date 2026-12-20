@@ -335,6 +335,8 @@ class Finder:
             return [
                 rows
             ]  # every word is in too many of them (a templated series), or in too few: nothing tells them apart, so no cut
+        if m.shape[1] < 2:
+            return [rows]  # one word left: nothing to cut by
         z = vectors(m, min(60, m.shape[1] - 1, len(rows) - 1))
         return [[rows[i] for i in c] for c in thick(z, 11, 0.3, 1.2)]
 
