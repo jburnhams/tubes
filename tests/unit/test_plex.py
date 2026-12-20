@@ -330,7 +330,11 @@ def test_which_copy_and_how_it_is_made(fake_plex):
     assert plain[plain.index("-af") + 1] == fetcher.sound(None) and "-ac" not in plain
     quiet = fetcher.plex_command("U", "h264", False, 1080, level=-32.0)
     assert "volume=16.0dB" in quiet[quiet.index("-af") + 1]
-    assert fetcher.sound(None).startswith(fetcher.START) and "volume=24.0dB" in fetcher.sound(-60) and "volume=-12.0dB" in fetcher.sound(0)
+    assert (
+        fetcher.sound(None).startswith(fetcher.START)
+        and "volume=24.0dB" in fetcher.sound(-60)
+        and "volume=-12.0dB" in fetcher.sound(0)
+    )
     assert plain[plain.index("-c:v") + 1] == "copy" and "-tag:v" not in plain
     made = fetcher.plex_command("U", "mpeg4", False, 720)
     assert (
