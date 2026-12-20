@@ -218,7 +218,9 @@ class BreakEventIn(BaseModel):
     event: Literal["start", "end"]
     position: float = Field(ge=0)
     resumed: bool | None = None  # on `end`: whether the video was played again (it was playing when the break began)
-    how: Literal["done", "limit", "button"] | None = None  # on `start`: "button" for Break now; on `end`: the page said done, or the time limit passed
+    how: Literal["done", "limit", "button"] | None = (
+        None  # on `start`: "button" for Break now; on `end`: the page said done, or the time limit passed
+    )
 
 
 def system_status():
@@ -578,7 +580,11 @@ def create_app(recover: bool = True) -> FastAPI:
     @app.post("/api/videos/{video_id}/break-event", status_code=204)
     def post_break_event(video_id: str, b: BreakEventIn):
         """A break started or ended on the Watch page: write it to the log (journalctl)."""
-        print(f"tubes: break {b.event} on {video_id} at {b.position:.1f}s, how {b.how}, resumed {b.resumed}", file=sys.stderr, flush=True)
+        print(
+            f"tubes: break {b.event} on {video_id} at {b.position:.1f}s, how {b.how}, resumed {b.resumed}",
+            file=sys.stderr,
+            flush=True,
+        )
         return Response(status_code=204)
 
     @app.get("/api/plays", responses=answer(A.PlayPage))
