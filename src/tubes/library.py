@@ -362,15 +362,24 @@ def videos(
 
         searching = any((search, source, length, since, kind, language, captions, hd, watched, saved))
         surface = upnext.list_surface(channel_id, group_id, tag, searching)
-        rank = recommended.kept(
-            names,
-            lambda: recommended.order(
-                _candidates(grouped, where, args),
-                search,
-                now,
-                draw=upnext.draw_list(surface, limit, now) if draw else None,
-            ),
+        scoring, scoring_args = whole_channel(
+            now
+        )  # everything any list may hold: one table of scores, made ahead (nightly, on a watch)
+        table = recommended.kept(
+            (recommended.TABLE, now, names[-1]),
+            lambda: recommended.scores_of(_candidates("", [scoring], scoring_args), now),
         )
+        plain = recommended.kept(
+            (*names[:-2], names[-1]),  # not `draw`: the ranking is kept plain, and a visit draws from it
+            lambda: recommended.order(_candidates(grouped, where, args), search, now, table=table),
+        )
+        rank = plain
+        if draw and not after:
+            rank = _visit_order(names, plain, table, surface, limit, now)
+        elif draw:
+            rank = (
+                recommended.visit(names) or plain
+            )  # the pages after the first read on in the order the first was shown in
         return _page(rank, after, limit, now)
     key, way = SORTS.get(sort or "", SORTS["new"]) if sort else ("", "ASC")
     if after:
@@ -403,6 +412,30 @@ def _candidates(grouped: str, where: list[str], args: list[Any]) -> list[Row]:
               LEFT JOIN copies k ON k.video_id = v.id WHERE {" AND ".join(where)}"""
     with db.connect() as con:
         return db.rows(con.execute(sql, args))
+
+
+def _visit_order(
+    key: object,
+    plain: list[str],
+    table: Mapping[str, tuple[float, str | None]],
+    surface: str,
+    size: int,
+    now: str | None,
+) -> list[str]:
+    """What a visit to a list is shown: Home leaves out what was already played (they follow the rest), then the top is drawn through the shared engine
+    (upnext.draw_list) and counts as shown. Quick: the scores are in the table already. The order is kept for the pages that follow."""
+    from tubes import upnext  # here: upnext reads library
+
+    ordered, after_all = plain, []
+    if surface == "home":  # what was played is not drawn at all: it follows the rest
+        played = recommended.started()
+        ordered = [v for v in plain if v not in played]
+        after_all = [v for v in plain if v in played]
+    head = ordered[: upnext.LIST_POOL]
+    scores = {v: table[v][0] for v in head if v in table}
+    groups = {v: table[v][1] for v in head if v in table}
+    drawn = upnext.draw_list(surface, size, now)(ordered, scores, groups) + after_all
+    return recommended.visit(key, drawn) or drawn
 
 
 def _page(rank: list[str], after: str | None, limit: int, now: str | None = None) -> Row:

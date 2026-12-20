@@ -271,19 +271,58 @@ def test_a_list_page_is_drawn_through_the_engine_logged_and_counted_as_shown(mon
     assert [e.activity for e in log.events() if e.name == "played"] == [listed[3].activity]
 
 
-def test_a_ranking_made_behind_a_visit_logs_nothing_as_shown(monkeypatch) -> None:
-    from tubes import recommended
+def test_home_leaves_out_what_was_played_and_the_pages_after_the_first_read_on_where_it_stopped(monkeypatch) -> None:
+    from tubes import library as lib
 
     monkeypatch.setattr(upnext, "LIST_DRAW", True)
     library(big=20, small=10)
-    log = upnext.DecisionLog(db.engine(), RECOMMEND)
-    library_videos(12)  # a visit: one decision, a page listed
-    assert len(log.decisions()) == 1
-    listed = len([e for e in log.events() if e.name == "listed"])
-    monkeypatch.setattr(recommended, "REFRESH", lambda work: work())
-    recommended.changed()  # a watch: the ranking is made again behind the next visit, drawn but shown to nobody
-    assert len(log.decisions()) == 1 and len([e for e in log.events() if e.name == "listed"]) == listed
-    assert len(library_videos(12)) == 12  # the visit after reads the remade ranking
+    play("big00000001", "full")
+    play("big00000002", "partial")
+    first = lib.videos(limit=10, sort=lib.RECOMMENDED)
+    ids = [v["id"] for v in first["videos"]]
+    assert "big00000001" not in ids and "big00000002" not in ids  # played: after the rest
+    last = first["videos"][-1]
+    second = lib.videos(limit=10, sort=lib.RECOMMENDED, after=f"{last['published']}|{last['id']}")
+    more = [v["id"] for v in second["videos"]]
+    assert not set(ids) & set(more) and len(more) == 10  # no repeats down the pages
+    searched = lib.videos(limit=10, sort=lib.RECOMMENDED, search="big")
+    assert {"big00000001", "big00000002"} <= {
+        v["id"] for v in lib.videos(limit=30, sort=lib.RECOMMENDED, search="big")["videos"]
+    }  # a search keeps them
+    assert searched["videos"]
+
+
+def test_a_video_newer_than_the_table_counts_by_its_freshness_and_a_search_reads_the_table_only(monkeypatch) -> None:
+    from tubes import library as lib
+
+    library(big=5, small=2)
+    table = recommended.scores_of(lib._candidates("", ["(1 = 1)"], []))
+    assert set(table) >= {"big00000001"} and all(0 <= s <= 1.5 for s, _ in table.values())
+    rows = lib._candidates("", ["(1 = 1)"], [])
+    gone = {k: v for k, v in table.items() if k != rows[0]["id"]}
+    ordered = recommended.order(rows, None, None, table=gone)
+    assert set(ordered) == {r["id"] for r in rows}
+    assert recommended.cheap(rows[0], recommended.now_of(None)) > 0
+    assert recommended.started() == set()
+
+
+def test_the_visit_order_is_kept_a_while_and_read_back() -> None:
+    assert recommended.visit("v1") is None
+    assert recommended.visit("v1", ["a", "b"]) == ["a", "b"]
+    assert recommended.visit("v1") == ["a", "b"]
+    t = [0.0]
+    recommended.visit("v2", ["c"], lambda: t[0])
+    t[0] += recommended.TTL + 1
+    assert recommended.visit("v2", None, lambda: t[0]) is None
+
+
+def test_only_so_many_visits_are_kept(monkeypatch) -> None:
+    monkeypatch.setattr(recommended, "MAX_KEPT", 2)
+    t = [0.0]
+    for i in range(4):
+        t[0] += 1
+        recommended.visit(f"v{i}", [str(i)], lambda: t[0])
+    assert recommended.visit("v0", None, lambda: t[0]) is None and recommended.visit("v3", None, lambda: t[0]) == ["3"]
 
 
 def library_videos(n: int) -> list:
