@@ -405,6 +405,8 @@ def create_app(recover: bool = True) -> FastAPI:
             held = tagging.ref(tag) if tag else None
         except tagging.TagError as e:
             raise HTTPException(422, str(e)) from e
+        first = after is None  # the first page of a list is what is logged as offered
+        recommended_order = (sort or (None if group is not None else library.RECOMMENDED)) == library.RECOMMENDED
         while True:  # a past stream whose recording went is left out at once
             r = library.videos(
                 channel,
@@ -425,27 +427,12 @@ def create_app(recover: bool = True) -> FastAPI:
                 tag=held,
             )
             gone = catalogue.recheck_past(r["videos"])
-            if not gone:
-                if (
-                    after is None
-                    and (sort or (None if group is not None else library.RECOMMENDED)) == library.RECOMMENDED
-                ):
-                    where = (
-                        "channel"
-                        if channel
-                        else "group"
-                        if group is not None
-                        else "tag"
-                        if held
-                        else "search"
-                        if q or source or length or since or kind or language or captions or hd or watched or saved
-                        else "home"
-                    )
-                    upnext.listed(r["videos"], where)
-                return r
             shown = [v for v in r["videos"] if v["id"] not in gone]
-            if shown or not r["has_more"]:
-                return dict(r, videos=shown)
+            if not gone or shown or not r["has_more"]:
+                if first and recommended_order:
+                    searching = any((q, source, length, since, kind, language, captions, hd, watched, saved))
+                    upnext.listed(shown, upnext.list_surface(channel, group, held, searching))
+                return dict(r, videos=shown) if gone else r
             after = library.cursor(
                 r["videos"][-1]
             )  # every one went: the page reads on from the cursor, so read the next

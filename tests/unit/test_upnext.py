@@ -289,7 +289,31 @@ def test_a_snapshot_that_cannot_be_written_leaves_the_decision_without_a_version
     def broken(self, *a, **k):
         raise RuntimeError("no")
 
-    monkeypatch.setattr(upnext.DecisionLog, "latest_snapshot", broken)
+    monkeypatch.setattr(upnext.DecisionLog, "save_snapshot", broken)
     assert upnext.snapshot(NOW) == ""
     assert len(upnext.pick(4, now=NOW)) == 4
+    assert {d.snapshot for d in upnext.DecisionLog(db.engine(), RECOMMEND).decisions()} == {None}
     assert "snapshot could not be written" in caplog.text
+
+
+def test_the_videos_route_logs_the_first_page_of_a_recommended_list_where_it_is_shown() -> None:
+    from fastapi.testclient import TestClient
+
+    from tubes.server.app import create_app
+
+    chans, _ = library()
+    client = TestClient(create_app())
+    log = upnext.DecisionLog(db.engine(), RECOMMEND)
+
+    def surfaces() -> list[str]:
+        return [d.surface for d in log.decisions()]
+
+    assert client.get("/api/videos?limit=5").status_code == 200  # Home
+    assert client.get(f"/api/videos?channel={chans[0]['id']}&limit=5").status_code == 200
+    assert client.get("/api/videos?q=big&limit=5").status_code == 200
+    assert surfaces() == ["list:home", "list:channel", "list:search"]
+    first = client.get("/api/videos?limit=5").json()
+    client.get(f"/api/videos?limit=5&after={first['videos'][-1]['id']}")  # a later page is not a new decision
+    client.get("/api/videos?sort=new&limit=5")  # a strict order is not Recommended
+    assert surfaces() == ["list:home", "list:channel", "list:search", "list:home"]
+    assert {d.snapshot for d in log.decisions()} == {f"upnext-{upnext._time(None).date().isoformat()}"}

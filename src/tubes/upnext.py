@@ -34,7 +34,9 @@ import secrets
 import threading
 from collections import defaultdict
 from collections.abc import Callable, Mapping
+from contextlib import suppress
 
+from sqlalchemy.exc import IntegrityError
 from strata_python import recommend
 from strata_python.recommend import rank
 from strata_python.recommend.store import DecisionLog
@@ -66,16 +68,14 @@ def _time(now: str | None) -> datetime.datetime:
 
 
 def snapshot(now: str | None = None) -> str:
-    """The version of today's snapshot (design/engine.md D24), written the first time it is asked for each day: for now what is fixed (the preset, the
+    """The version of today's snapshot (recommending-research's design/engine.md D24), written the first time it is asked for each day: for now what is fixed (the preset, the
     blend, the recommended weights), so every decision names the settings it was made under and a day is one unit to compare. Nothing is fitted yet;
     a later nightly fit writes its models here. Never raises: the decision goes without a version."""
     when = _time(now)
     version = f"upnext-{when.date().isoformat()}"
     try:
-        log = DecisionLog(db.engine(), RECOMMEND)
-        latest = log.latest_snapshot()
-        if latest is None or latest.version != version:
-            log.save_snapshot(
+        with suppress(IntegrityError):  # a version is written once: a second try, now or from another request, is this
+            DecisionLog(db.engine(), RECOMMEND).save_snapshot(
                 version,
                 dict(
                     preset=PRESET.version, similarity_share=SIMILARITY_SHARE, weights=recommended.WEIGHTS, fitted=False
@@ -186,9 +186,14 @@ RANKED = recommend.Preset("ranked@1", temperature=0.0, slice_share=0.0, fatigue=
 RANKED_SURFACES = ("home", "channel", "tag", "group", "search")
 
 
-def listed(
-    rows: list[Row], surface: str, detail: str | None = None, now: str | None = None, key: str | None = None
-) -> None:
+def list_surface(channel: str | None, group: int | None, tag: object, searching: bool) -> str:
+    """Where a list in Recommended order is shown, one of RANKED_SURFACES: a channel's page, a group's, a tag's, Search (any word or filter) or Home."""
+    return (
+        "channel" if channel else "group" if group is not None else "tag" if tag else "search" if searching else "home"
+    )
+
+
+def listed(rows: list[Row], surface: str, now: str | None = None) -> None:
     """Log a first page of a list in Recommended order as one decision (mode `rank`, method `fixed-order`: the order is deterministic, no draw, every
     video's chance 1), with a `listed` event per video whose value is its place, so a play can be read against what it was picked from. These are not
     `offered` events, so they do not count as shown for Up next. Never raises: a page must load whether or not the log took the note."""
@@ -208,6 +213,7 @@ def listed(
             mode="rank",
             adaptive=False,
             presentation="assigned",
+            snapshot=snapshot(now) or None,
         )
         d = log.record(d)
         for i, o in enumerate(d.offered):
@@ -218,7 +224,7 @@ def listed(
 
 
 def played(play_id: int, video_id: str, now: str | None = None) -> None:
-    """A play started: if Up next offered, or a list in Recommended order showed, this video in the last PLAY_WINDOW_HOURS, note that on the decision that offered it (`played`, keyed
+    """A play started: if Up next offered, or a list in Recommended order showed, this video in the last PLAY_WINDOW_HOURS, note that on the decision that put it there (`played`, keyed
     by the play, whose own row says where it was started from and how it went), so what was offered and what it led to can be read together.
     Never raises: a play must start whether or not the log took the note."""
     try:
