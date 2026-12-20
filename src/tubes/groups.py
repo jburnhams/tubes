@@ -431,7 +431,7 @@ def by_meaning(video_ids: Sequence[str]) -> dict[str, dict[int, float]]:
     if not video_ids:
         return {}
     sums = (
-        "SELECT m.group_id, CAST(avg(e.vector) AS TEXT) FROM video_group_members m JOIN embeddings e ON e.video_id = m.video_id AND e.model = ? GROUP BY m.group_id"
+        "SELECT m.group_id, CAST(public.avg(e.vector) AS TEXT) FROM video_group_members m JOIN embeddings e ON e.video_id = m.video_id AND e.model = ? GROUP BY m.group_id"
         if similar.postgres()
         else "SELECT m.group_id, e.vector FROM video_group_members m JOIN embeddings e ON e.video_id = m.video_id AND e.model = ?"
     )
