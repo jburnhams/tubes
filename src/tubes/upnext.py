@@ -70,15 +70,19 @@ def _time(now: str | None) -> datetime.datetime:
 def snapshot(now: str | None = None) -> str:
     """The version of today's snapshot (recommending-research's design/engine.md D24), written the first time it is asked for each day: for now what is fixed (the preset, the
     blend, the recommended weights), so every decision names the settings it was made under and a day is one unit to compare. Nothing is fitted yet;
-    a later nightly fit writes its models here. Never raises: the decision goes without a version."""
+    the nightly fit writes its models as `tubes-fit-DATE`; this records which was in use. Never raises: the decision goes without a version."""
     when = _time(now)
     version = f"upnext-{when.date().isoformat()}"
     try:
+        from tubes import learned
+
+        fit = learned.active()
+        fitted = fit.version if fit else False
         with suppress(IntegrityError):  # a version is written once: a second try, now or from another request, is this
             DecisionLog(db.engine(), RECOMMEND).save_snapshot(
                 version,
                 dict(
-                    preset=PRESET.version, similarity_share=SIMILARITY_SHARE, weights=recommended.WEIGHTS, fitted=False
+                    preset=PRESET.version, similarity_share=SIMILARITY_SHARE, weights=recommended.WEIGHTS, fitted=fitted
                 ),
                 at=when.timestamp(),
             )
@@ -124,9 +128,7 @@ def activities(
         out.append(
             recommend.Activity(
                 v["id"],
-                desirability=worth[v["id"]]
-                if near
-                else sum(recommended.WEIGHTS[k] * parts[k] for k in recommended.WEIGHTS),
+                desirability=worth[v["id"]] if near else taste.desirability(v),
                 group=v["channel_id"],
                 exposure=shown.get(v["id"], 0.0),
                 features={k: round(x, 4) for k, x in parts.items()},

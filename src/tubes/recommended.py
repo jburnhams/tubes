@@ -185,6 +185,9 @@ class Taste:
         with db.connect() as con:
             for r in db.rows(con.execute(sql, args)):
                 self.all_tags.setdefault(r["owner_id"], []).append((r["type"], r["key"]))
+                share = self.tags.get((r["type"], r["key"]))
+                if share:  # the same tags the hand rule would read, so `parts` shows the affinity behind the score
+                    self.tagged.setdefault(r["owner_id"], []).append(share * TAG_TYPES[r["type"]])
 
     def affinity_of(self, v: Mapping[str, Any]) -> float:
         """What the person's plays say of liking this video: the mean of its two most liked tags' shares (each trusted as its type allows), which is

@@ -17,8 +17,8 @@ No feature names a platform: Takeout, which gives most of the evidence, has no P
 
 The fit (`fit`): positives are the first plays of videos (Tubes' plays, with their watched seconds, and the matched Takeout watches, counted as partial), each with
 30 negatives drawn from what the lists show (half uniform, half from channels already watched), features read from plays before the event. A ridge logistic
-regression, pulled toward `HAND` (the hand-set rule), with recent events counting more (`EVENT_HALF_LIFE`). The last third of events, in time order, is held
-out: the fit is only adopted if the positive ranks better among its negatives than under HAND and under the weights in use. It is stored as a snapshot in
+regression, pulled toward `hand()` (the hand-set rule), with recent events counting more (`EVENT_HALF_LIFE`). The last third of events, in time order, is held
+out: the fit is only adopted if the positive ranks better among its negatives than under `hand()` and under the weights in use. It is stored as a snapshot in
 the recommender's log (`tubes-fit-DATE`, with the weights and the figures), and `active` reads the latest adopted one; without one the hand rule is used.
 It runs in a thread the first time a list is made each day (`ensure`), and never raises."""
 
@@ -34,6 +34,7 @@ from dataclasses import dataclass
 from typing import Any
 
 import numpy as np
+from sqlalchemy.exc import IntegrityError
 from strata_python.recommend.store import DecisionLog
 
 from tubes import db, library, recommended
@@ -75,7 +76,6 @@ NEGATIVES = 30
 MAX_EVENTS = 1500
 LAMBDA = 0.02  # pull toward the prior
 HOLD_OUT = 0.3
-TAKEOUT_PLAY = ("partial", None, None)  # outcome, watched, length: a Takeout watch has none of the last two
 
 
 @dataclass(frozen=True)
@@ -203,6 +203,8 @@ def matrix(
                 x[row, j] = max(x[row, j], mid.get(k, 0.0))
     try:
         stamps = np.array([str(r.get("published") or "")[:19] for r in rows], dtype="datetime64[s]")
+        if np.isnat(stamps).any():  # an empty date is NaT, not an error: the slow way counts it as old
+            raise ValueError("unreadable date")
         age = np.maximum((np.datetime64(int(t), "s") - stamps).astype("timedelta64[s]").astype(float) / 86400.0, 0.0)
     except ValueError:  # an unreadable date somewhere: the slow way, which counts it as old
         age = np.array([age_days(r.get("published"), t) for r in rows])
@@ -421,7 +423,7 @@ def save(f: Fit, now: datetime.datetime) -> None:
     )
     try:
         log.save_snapshot(f.version, data, at=now.timestamp())
-    except Exception:  # a version is written once; a second fit the same day keeps the first
+    except IntegrityError:  # a version is written once; a second fit the same day keeps the first
         LOG.info("The fit %s was already stored", f.version)
 
 
@@ -437,7 +439,9 @@ def active() -> Weights | None:
 
         s = RECOMMEND.snapshots
         with db.engine().connect() as c:
-            for r in c.execute(select(s.c.version, s.c.data).order_by(s.c.at.desc()).limit(20)):
+            for r in c.execute(
+                select(s.c.version, s.c.data).where(s.c.version.like("tubes-fit-%")).order_by(s.c.at.desc()).limit(60)
+            ):
                 import json
 
                 d = json.loads(r.data)

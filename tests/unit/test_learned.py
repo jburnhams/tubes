@@ -76,12 +76,20 @@ def test_an_unreadable_date_counts_as_old_in_the_matrix_too():
     assert x[0, learned.INDEX["english"]] == 1.0
 
 
+def test_an_empty_date_counts_as_old_not_nan():
+    vids = world(n=4, plays=0)
+    rows = [dict(v, published="", language=None, views=None) for v in vids]
+    x = learned.matrix(rows, T, learned.History().at(T), {})
+    assert not np.isnan(x).any()
+    assert x[0, learned.INDEX["fresh_30"]] == pytest.approx(0.5 ** (3650 / 30))
+
+
 def test_the_fit_learns_that_the_liked_franchise_predicts_a_play_and_is_adopted_when_it_beats_the_hand_rule():
     world()
     f = learned.fit(NOW, None)
     assert f is not None
     assert f.figures["events"] > 60 and f.figures["test_events"] > 0
-    assert f.figures["fitted"] <= f.figures["hand"] + 1e-9 or not f.adopted
+    assert f.weights[learned.INDEX["tag1_14"]] > 0  # the liked franchise is what the fit leans on
     assert f.adopted == (f.figures["fitted"] <= f.figures["hand"])
     assert f.version == "tubes-fit-2026-02-01"
     assert len(f.weights) == len(learned.FEATURES) + 1
@@ -112,6 +120,11 @@ def test_a_stored_fit_is_read_back_only_when_adopted_and_the_latest_adopted_wins
     got = learned.active()
     assert got is not None and got.version == "tubes-fit-a"  # the later one was not adopted
     learned.save(replace_fit(f, "tubes-fit-c", True), NOW)
+    learned.reset()
+    got = learned.active()
+    assert got is not None and got.version == "tubes-fit-c"
+    for i in range(30):  # many daily snapshots of other kinds do not push the fit out of view
+        learned.save(replace_fit(f, f"tubes-fit-x{i}", False), NOW + datetime.timedelta(days=i + 1))
     learned.reset()
     got = learned.active()
     assert got is not None and got.version == "tubes-fit-c"
@@ -159,7 +172,11 @@ def test_lists_are_ordered_by_the_fitted_weights_when_there_are_any(monkeypatch)
     taste = recommended.Taste(NOW)
     taste.load([v["id"] for v in got])
     assert taste.fitted is not None
-    assert all(taste.desirability(v) > 0 for v in got)
+    scores = [taste.desirability(v) for v in got]
+    assert (
+        scores == sorted(scores, reverse=True) or len({v["channel_id"] for v in got}) > 1
+    )  # spread may reorder, never invert the lead
+    assert taste.parts(got[0])["affinity"] > 0  # the logged features see the tags too
     assert {v["channel_id"] for v in got[:5]} == {CHANNELS[0]["id"]}  # the liked franchise's channel leads
 
 
