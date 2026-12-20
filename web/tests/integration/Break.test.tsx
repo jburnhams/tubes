@@ -105,6 +105,20 @@ describe('Breaks', () => {
     expect(frame()).toBeNull()
   })
 
+  it('stays paused when the time limit ends the break', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      openApp(`/watch/${id}`)
+      await ready()
+      playFor(0, 60)
+      expect(frame()).not.toBeNull()
+      act(() => { vi.advanceTimersByTime(5 * 60_000) })
+      expect(frame()).toBeNull()
+      expect(play).not.toHaveBeenCalled()
+      await waitFor(() => expect(mock.breakEvents.map(b => b.event)).toContainEqual({ event: 'end', position: 60, resumed: false, how: 'limit' }))
+    } finally { vi.useRealTimers() }
+  })
+
   it('never comes while breaks are off', async () => {
     mock.settings = { ...mock.settings, break_on: 'false' }
     openApp(`/watch/${id}`)

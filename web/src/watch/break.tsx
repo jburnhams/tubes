@@ -124,7 +124,8 @@ export function useBreak(ref: RefObject<HTMLVideoElement | null>, b: Break | und
     const video = ref.current!
     const ended = (resumed: boolean) => reportRef.current?.({ event: 'end', position: video.currentTime, resumed, how })
     // A video paused before the break stays paused; a browser that refuses leaves it with its play button. The log says which happened.
-    if (wasPlaying.current) void video.play().then(() => ended(true), () => ended(false))
+    // Only the page saying it is done plays on: when nobody answered and the time limit ended the break, nobody is there to watch it start.
+    if (wasPlaying.current && how === 'done') void video.play().then(() => ended(true), () => ended(false))
     else ended(false)
   }, [ref])
   return { due, left: Math.max(0, seconds - played), start, end }
