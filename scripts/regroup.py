@@ -463,13 +463,22 @@ def nearest_centre(videos: Sequence[dict[str, Any]], rows: Sequence[int]) -> lis
     return sorted(rows, key=lambda i: (-float(videos[i]["vec"] @ c), i))
 
 
-def name(new: Sequence[dict[str, Any]], videos: Sequence[dict[str, Any]]) -> list[dict[str, Any]]:
-    """What the language model calls each of these groups: `{name, type, coherent}`, `{}` for one it left out."""
+def name(
+    new: Sequence[dict[str, Any]], videos: Sequence[dict[str, Any]], space: np.ndarray | None = None
+) -> list[dict[str, Any]]:
+    """What the language model calls each of these groups: `{name, type, coherent}`, `{}` for one it left out.
+    The titles shown are the ones nearest the group's centre in `space` (one row per video; the embeddings when not given)."""
     out: list[dict[str, Any]] = [{} for _ in new]
     for start in range(0, len(new), 8):
         lines: list[str] = []
         for n, g in enumerate(new[start : start + 8]):
-            rows = nearest_centre(videos, sorted(g["all"]))
+            rows = sorted(g["all"])
+            if space is None:
+                rows = nearest_centre(videos, rows)
+            else:
+                c = space[rows].mean(0)
+                c /= np.linalg.norm(c) or 1.0
+                rows.sort(key=lambda i: (-float(space[i] @ c), i))
             others = rows[CENTRE :: max(1, (len(rows) - CENTRE) // OTHERS)][:OTHERS]
             top = collections.Counter(videos[i]["channel"] or "" for i in rows).most_common(3)
             lines.append(
@@ -581,7 +590,7 @@ def topics(finder: Finder, shows: Sequence[dict[str, Any]]) -> list[dict[str, An
         return []
     taken = {key(g["name"]) for g in shows}
     out: dict[str, dict[str, Any]] = {}
-    for g, x in sorted(zip(found, name(found, finder.videos), strict=True), key=lambda p: -len(p[0]["all"])):
+    for g, x in sorted(zip(found, name(found, finder.videos, r), strict=True), key=lambda p: -len(p[0]["all"])):
         if not x or x["type"] not in TOPIC_TYPES or not str(x["name"]).strip() or key(str(x["name"])) in taken:
             continue  # the model's "coherent" is not asked of a topic: one holds what runs through many shows
         rows = sorted(g["all"])
@@ -592,8 +601,15 @@ def topics(finder: Finder, shows: Sequence[dict[str, Any]]) -> list[dict[str, An
         )
         k = key(str(x["name"]))
         if k not in out:
-            out[k] = dict(name=str(x["name"]).strip(), kind=x["type"], videos=scored)
-    return list(out.values())
+            out[k] = dict(name=str(x["name"]).strip(), kind=x["type"], videos=scored, centre=c)
+        else:  # the same topic split in two: the second's videos near the first's centre join it
+            have = {vid for vid, _ in out[k]["videos"]}
+            first = out[k]["centre"]
+            for i in rows:
+                near = round(float(r[i] @ first), 4)
+                if finder.videos[i]["id"] not in have and near >= TRIM:
+                    out[k]["videos"].append((finder.videos[i]["id"], near))
+    return [{a: b for a, b in g.items() if a != "centre"} for g in out.values()]
 
 
 def compare(videos: Sequence[dict[str, Any]], made: Sequence[dict[str, Any]]) -> None:
