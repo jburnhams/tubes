@@ -41,8 +41,8 @@ def test_unseen_new_videos_of_a_watched_channel_come_first_and_watched_ones_last
     )
     play("ccccccccccc", "full")
     got = recommended.order(library._candidates("", ["(1 = 1)"], []), now=NOW)
-    # the watched channel's unseen first, its seen one still above an unwatched channel's unseen
-    assert got == ["bbbbbbbbbbb", "aaaaaaaaaaa", "ccccccccccc", "ddddddddddd"]
+    # the watched channel's unseen first, its seen third video pays SPREAD x 2 and so falls below an unwatched channel's unseen
+    assert got == ["bbbbbbbbbbb", "aaaaaaaaaaa", "ddddddddddd", "ccccccccccc"]
 
 
 def test_one_channel_does_not_fill_the_top_but_keeps_its_own_order():
@@ -122,3 +122,35 @@ def test_a_ranking_is_kept_for_its_time_only():
     t[0] += recommended.TTL + 1
     recommended.kept("k", build, lambda: t[0])
     assert len(calls) == 2
+
+
+def test_a_channel_is_liked_by_the_time_watched_not_the_number_of_plays():
+    """Many short plays of one channel do not outweigh a long watch of another, and one play counts for at most PLAY_CAP."""
+    seed(
+        videos=vids(
+            ("aaaaaaaaaaa", 0, "2026-01-01T00:00:00Z", "Short one"),
+            ("bbbbbbbbbbb", 0, "2026-01-02T00:00:00Z", "Short two"),
+            ("ccccccccccc", 0, "2026-01-03T00:00:00Z", "Short three"),
+            ("ddddddddddd", 1, "2026-01-04T00:00:00Z", "A long film"),
+            ("eeeeeeeeeee", 1, "2026-01-05T00:00:00Z", "No seconds kept"),
+        )
+    )
+    at = "2026-01-30T12:00:00+00:00"
+    with db.connect() as con:
+        for v in ("aaaaaaaaaaa", "bbbbbbbbbbb", "ccccccccccc"):
+            con.execute(
+                "INSERT INTO plays (video_id, at, outcome, watched) VALUES (?, ?, ?, ?)", (v, at, "full", 120.0)
+            )
+        con.execute(
+            "INSERT INTO plays (video_id, at, outcome, watched) VALUES (?, ?, ?, ?)",
+            ("ddddddddddd", at, "partial", 7200.0),
+        )
+    liked = recommended.affinity(recommended.now_of(NOW))
+    chans = {c: liked[c] for c in liked}
+    short, film = (liked[CHANNELS[0]["id"]], liked[CHANNELS[1]["id"]])
+    assert film == pytest.approx(1.0)  # 7200 s is capped at PLAY_CAP
+    assert short == pytest.approx(360.0 / recommended.PLAY_CAP)
+    assert len(chans) == 2
+    play("eeeeeeeeeee", "full")  # no seconds kept: the outcome's share of PLAY_FALLBACK
+    again = recommended.affinity(recommended.now_of(NOW))
+    assert again[CHANNELS[1]["id"]] == pytest.approx(1.0)
