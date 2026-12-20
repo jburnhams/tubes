@@ -239,7 +239,7 @@ def test_no_videos_is_no_tag_query():
 
 
 def test_a_ranking_past_its_ttl_is_shown_while_one_fresh_one_is_built_behind_it(monkeypatch):
-    monkeypatch.setattr(recommended, "STALE", 3600.0)
+    monkeypatch.setattr(recommended, "STALE", recommended.TTL * 4)
     queued = []
     monkeypatch.setattr(recommended, "REFRESH", queued.append)
     t = [0.0]
@@ -257,7 +257,7 @@ def test_a_ranking_past_its_ttl_is_shown_while_one_fresh_one_is_built_behind_it(
 
 
 def test_a_refresh_that_fails_lets_the_next_visit_try_again(monkeypatch):
-    monkeypatch.setattr(recommended, "STALE", 3600.0)
+    monkeypatch.setattr(recommended, "STALE", recommended.TTL * 4)
     queued = []
     monkeypatch.setattr(recommended, "REFRESH", queued.append)
     t = [0.0]
@@ -275,7 +275,7 @@ def test_a_refresh_that_fails_lets_the_next_visit_try_again(monkeypatch):
 
 
 def test_an_inline_refresh_runner_and_a_busy_background_build_do_not_deadlock_or_clear_each_others_marker(monkeypatch):
-    monkeypatch.setattr(recommended, "STALE", 3600.0)
+    monkeypatch.setattr(recommended, "STALE", recommended.TTL * 4)
     monkeypatch.setattr(recommended, "REFRESH", lambda work: work())  # in line: must not hold the lock
     t = [0.0]
     recommended.kept("k3", lambda: ["a"], lambda: t[0])
@@ -298,3 +298,50 @@ def test_only_so_many_lists_are_kept(monkeypatch):
         recommended.kept(f"list{i}", lambda i=i: [str(i)], lambda: t[0])
     assert len(recommended._KEPT) <= 3
     assert recommended.kept("list5", lambda: ["new"], lambda: t[0]) == ["5"]  # the newest survived
+
+
+def test_a_watched_video_makes_every_ranking_in_use_out_of_date_and_made_again_in_a_thread(monkeypatch):
+    queued = []
+    monkeypatch.setattr(recommended, "REFRESH", queued.append)
+    monkeypatch.setattr(recommended, "STALE", 3600.0)
+    t = [0.0]
+    made = iter([["a"], ["b"], ["c"], ["d"]])
+    recommended.kept("home", lambda: next(made), lambda: t[0])
+    assert recommended.kept("home", lambda: next(made), lambda: t[0]) == [
+        "a"
+    ]  # nothing watched: kept, whatever its age under TTL
+    t[0] += 3600
+    assert recommended.kept("home", lambda: next(made), lambda: t[0]) == ["a"]
+    recommended.changed(lambda: t[0])
+    assert len(queued) == 1
+    queued[0]()  # the thread makes it again
+    assert recommended.kept("home", lambda: next(made), lambda: t[0]) == ["b"]  # fresh, no wait
+
+
+def test_a_ranking_out_of_date_is_shown_while_the_next_visit_makes_it_again(monkeypatch):
+    queued = []
+    monkeypatch.setattr(recommended, "REFRESH", queued.append)
+    monkeypatch.setattr(recommended, "STALE", 3600.0)
+    t = [0.0]
+    recommended.kept("h2", lambda: ["a"], lambda: t[0])
+    recommended.changed(lambda: t[0])  # the thread has not run yet
+    assert recommended.kept("h2", lambda: ["b"], lambda: t[0]) == ["a"]
+
+
+def test_one_list_failing_does_not_stop_the_others_from_being_made_again(monkeypatch, caplog):
+    queued = []
+    monkeypatch.setattr(recommended, "REFRESH", queued.append)
+    t = [0.0]
+
+    def boom() -> list[str]:
+        raise RuntimeError("down")
+
+    recommended.kept("x1", lambda: ["a"], lambda: t[0])
+    recommended.kept("x2", lambda: ["b"], lambda: t[0])
+    for k in list(recommended._KEPT):
+        at, ids, gen, _ = recommended._KEPT[k]
+        recommended._KEPT[k] = (at, ids, gen, boom if k[1] == "x1" else (lambda: ["fresh"]))
+    recommended.changed(lambda: t[0])
+    queued[0]()
+    assert recommended.kept("x2", lambda: ["no"], lambda: t[0]) == ["fresh"]
+    assert not recommended._BUILDING

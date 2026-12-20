@@ -271,6 +271,21 @@ def test_a_list_page_is_drawn_through_the_engine_logged_and_counted_as_shown(mon
     assert [e.activity for e in log.events() if e.name == "played"] == [listed[3].activity]
 
 
+def test_a_ranking_made_behind_a_visit_logs_nothing_as_shown(monkeypatch) -> None:
+    from tubes import recommended
+
+    monkeypatch.setattr(upnext, "LIST_DRAW", True)
+    library(big=20, small=10)
+    log = upnext.DecisionLog(db.engine(), RECOMMEND)
+    library_videos(12)  # a visit: one decision, a page listed
+    assert len(log.decisions()) == 1
+    listed = len([e for e in log.events() if e.name == "listed"])
+    monkeypatch.setattr(recommended, "REFRESH", lambda work: work())
+    recommended.changed()  # a watch: the ranking is made again behind the next visit, drawn but shown to nobody
+    assert len(log.decisions()) == 1 and len([e for e in log.events() if e.name == "listed"]) == listed
+    assert len(library_videos(12)) == 12  # the visit after reads the remade ranking
+
+
 def library_videos(n: int) -> list:
     from tubes import library as lib
 

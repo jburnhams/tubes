@@ -31,7 +31,7 @@ suggestions, which list only channels the library does not follow yet."""
 import datetime
 from typing import Any
 
-from tubes import db, library, upnext
+from tubes import db, library, recommended, upnext
 from tubes.db import Row
 
 FULL = 0.9
@@ -148,6 +148,7 @@ def report(
         )
     if result in ("partial", "full") and r["outcome"] not in ("partial", "full"):
         upnext.refresh_later()  # a video newly counts as watched: Home's "Similar to last watched" is made again
+        recommended.changed()  # and every kept Recommended ranking is made again
     return dict(play_id=play_id, video_id=r["video_id"], watched=seen, position=position, length=length, outcome=result)
 
 
