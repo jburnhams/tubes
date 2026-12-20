@@ -223,3 +223,16 @@ def test_tags_are_read_for_every_video_when_no_ids_are_given_and_not_at_all_when
     big = recommended.Taste(recommended.now_of(NOW))
     big.load([f"{i:011d}" for i in range(501)])  # too many to name: read them all
     assert set(big.tagged) == {"aaaaaaaaaaa", "bbbbbbbbbbb"}
+
+
+def test_no_videos_is_no_tag_query():
+    play_tag = db.connect  # a liked tag exists, so a query would be made for any ids given
+    seed(videos=vids(("aaaaaaaaaaa", 0, "2026-01-01T00:00:00Z", "One")))
+    with play_tag() as con:
+        con.execute(
+            "INSERT INTO item_tags (owner, owner_id, type, key, source) VALUES ('video', 'aaaaaaaaaaa', 'topic', 'trains', 'person')"
+        )
+    play("aaaaaaaaaaa", "full")
+    taste = recommended.Taste(recommended.now_of(NOW))
+    taste.load([])
+    assert taste.tagged == {}

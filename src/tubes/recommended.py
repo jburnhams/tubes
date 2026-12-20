@@ -146,6 +146,8 @@ class Taste:
         if not keys:
             return
         want = list(ids) if ids is not None else None
+        if want is not None and not want:
+            return  # nothing to look for: `IN ()` is not valid SQL
         sql = f"SELECT owner_id, type, key FROM item_tags WHERE owner = 'video' AND key IN ({', '.join('?' for _ in keys)})"  # noqa: S608 (only placeholders)
         args: list[Any] = list(keys)
         if want is not None and len(want) <= 500:
