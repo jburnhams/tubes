@@ -114,6 +114,7 @@ def activities(
     rows: list[Row], now: datetime.datetime, log: DecisionLog, near: dict[str, float] | None = None
 ) -> list[recommend.Activity]:
     taste, shown = recommended.Taste(now), shown_lately(log, now)
+    taste.load([v["id"] for v in rows])
     worth = rank.blend(near, {v["id"]: taste.desirability(v) for v in rows}, SIMILARITY_SHARE) if near else {}
     out: list[recommend.Activity] = []
     for v in rows:

@@ -65,7 +65,10 @@ def test_a_channel_that_has_been_watched_and_what_is_new_score_higher() -> None:
     acts = {a.id: a for a in upnext.activities(vids, now, upnext.DecisionLog(db.engine(), RECOMMEND))}
     assert acts["big00000000"].desirability < acts["big00000002"].desirability  # seen vs unseen, same channel
     assert acts["sml00000000"].features["fresh"] > acts["big00000002"].features["fresh"]
-    assert acts["big00000002"].features["affinity"] == 1.0 and acts["sml00000000"].features["affinity"] == 0.0
+    assert (
+        acts["big00000002"].features["affinity"] == recommended.CHANNEL_SHARE
+        and acts["sml00000000"].features["affinity"] == 0.0
+    )
 
 
 def test_what_was_offered_lately_gives_way_and_one_channel_does_not_fill_the_list() -> None:
@@ -162,8 +165,9 @@ def test_up_next_beside_a_video_is_near_it_mixed_with_what_is_recommended() -> N
     assert "big00000000" not in ids and len(ids) == 6  # not itself
     assert ids[0] == "big00000001"  # the nearest first, when what is recommended is much the same
     # watching the small channel's videos makes them worth more, enough to come before a nearer one of the big channel
-    for i in range(3):
-        play(f"sml0000000{i}", "full")
+    for _ in range(3):  # watched repeatedly: its videos count more than the big channel's two plays
+        for i in range(3):
+            play(f"sml0000000{i}", "partial")
     assert upnext.best(10, now=NOW, current="big00000000")[0]["id"] == "sml00000000"
     d = upnext.pick(5, now=NOW, current="big00000000")
     assert "big00000000" not in [v["id"] for v in d] and len(d) == 5

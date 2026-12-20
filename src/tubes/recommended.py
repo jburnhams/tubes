@@ -2,8 +2,9 @@
 
 A video's desirability is made of three things, each 0 to 1 and weighted by WEIGHTS (so the sum is 0 to 1 too):
 
-  affinity   how much of the channel's videos were watched, lately: a full play counts 1, a partial play half, a look a tenth, each fading by
-             half every `half_life_days` (the eviction score's own half-life), as a share of the channel watched most
+  affinity   how much of the channel was watched, lately: each play counts half the seconds seen (at most PLAY_CAP, so a film does not swamp a
+             hundred episodes) and half the proportion of the video seen (a full play is all of it), each fading by half every `half_life_days`
+             (the eviction score's own half-life), as a share of the channel watched most. A play with no seconds kept counts its outcome's weight
   unseen     no full play of this video yet
   fresh      how new it is, halving about every FRESH_DAYS
 
@@ -34,12 +35,19 @@ from strata_python.recommend import rank
 
 from tubes import db, settings
 
-WEIGHTS = dict(affinity=0.5, unseen=0.3, fresh=0.2)
-PLAY_WEIGHT = {"full": 1.0, "partial": 0.5, "short": 0.1}
+WEIGHTS = dict(affinity=0.4, unseen=0.2, fresh=0.4)
+PLAY_WEIGHT = {"full": 1.0, "partial": 0.5, "short": 0.1}  # a play with no seconds kept
+# The tag types that count toward liking a video, each with how far its share is trusted: franchise, topic, activity and occasion say what a
+# video is about; genre, cast, director and studio separate a mixed channel (a film channel) but are broad, so they count for less.
+TAG_TYPES = dict(franchise=1.0, topic=1.0, activity=1.0, occasion=1.0, genre=0.3, cast=0.4, director=0.4, studio=0.4)
+CHANNEL_SHARE = (
+    0.3  # a video with no liked tag takes this much of its channel's share; one with a liked tag takes its tags' alone
+)
+PLAY_CAP = 1800.0  # seconds of one play that count toward a channel's affinity
 AFFINITY_DAYS = 180
-FRESH_DAYS = 120.0
+FRESH_DAYS = 30.0
 MATCH_SHARE = 0.5
-SPREAD = 0.05
+SPREAD = 0.1
 TTL = 120.0  # seconds a list's ranking is kept
 
 _KEPT: dict[Hashable, tuple[float, list[str]]] = {}
@@ -50,6 +58,16 @@ def now_of(now: str | None = None) -> datetime.datetime:
     return datetime.datetime.fromisoformat(now) if now else datetime.datetime.now(datetime.UTC)
 
 
+def play_weight(outcome: str | None, watched: float | None, length: float | None) -> float:
+    """What one play says of liking its channel, 0 to 1: half the time given (the seconds watched, at most PLAY_CAP) and half the proportion of
+    the video seen (a play counted full, stopped at the credits say, is all of it however long). With no seconds kept, the outcome's own weight."""
+    if watched is None:
+        return PLAY_WEIGHT.get(outcome or "", 0.0)
+    time = min(float(watched), PLAY_CAP) / PLAY_CAP
+    seen = 1.0 if outcome == "full" else min(float(watched) / length, 1.0) if length and length > 0 else time
+    return (time + seen) / 2
+
+
 def affinity(now: datetime.datetime) -> dict[str, float]:
     """Each channel's share, 0 to 1, of the most watched one: plays in the last AFFINITY_DAYS, weighted by how far each went and how long ago."""
     since = (now - datetime.timedelta(days=AFFINITY_DAYS)).isoformat(timespec="seconds")
@@ -58,17 +76,40 @@ def affinity(now: datetime.datetime) -> dict[str, float]:
     with db.connect() as con:
         for r in db.rows(
             con.execute(
-                "SELECT v.channel_id AS channel, p.at AS at, p.outcome AS outcome FROM plays p JOIN videos v ON v.id = p.video_id"
+                "SELECT v.channel_id AS channel, p.at AS at, p.outcome AS outcome, p.watched AS watched, COALESCE(p.length, v.duration) AS length FROM plays p JOIN videos v ON v.id = p.video_id"
                 " WHERE p.at >= ? AND v.channel_id IS NOT NULL",
                 (since,),
             )
         ):
-            weight = PLAY_WEIGHT.get(r["outcome"] or "", 0.0)
-            if weight:
+            weight = play_weight(r["outcome"], r["watched"], r["length"])
+            if weight > 0:
                 age = max((now - datetime.datetime.fromisoformat(r["at"])).total_seconds(), 0.0) / 86400.0
                 totals[r["channel"]] += weight * 0.5 ** (age / half_life)
     top = max(totals.values(), default=0.0)
     return {c: t / top for c, t in totals.items()} if top > 0 else {}
+
+
+def tag_affinity(now: datetime.datetime) -> dict[tuple[str, str], float]:
+    """Each curated tag's share, 0 to 1, of the most watched one, as `affinity` is of channels: the plays in the last AFFINITY_DAYS of videos that
+    carry it (only TAG_TYPES)."""
+    since = (now - datetime.timedelta(days=AFFINITY_DAYS)).isoformat(timespec="seconds")
+    half_life = settings.get_float("half_life_days")
+    totals: dict[tuple[str, str], float] = defaultdict(float)
+    types = list(TAG_TYPES)
+    marks = ", ".join("?" for _ in types)
+    sql = (
+        "SELECT t.type AS type, t.key AS key, p.at AS at, p.outcome AS outcome, p.watched AS watched, COALESCE(p.length, v.duration) AS length"  # noqa: S608 (only placeholders are built)
+        " FROM plays p JOIN videos v ON v.id = p.video_id JOIN item_tags t ON t.owner = 'video' AND t.owner_id = p.video_id"
+        f" WHERE p.at >= ? AND t.type IN ({marks})"
+    )
+    with db.connect() as con:
+        for r in db.rows(con.execute(sql, (since, *types))):
+            weight = play_weight(r["outcome"], r["watched"], r["length"])
+            if weight > 0:
+                age = max((now - datetime.datetime.fromisoformat(r["at"])).total_seconds(), 0.0) / 86400.0
+                totals[(r["type"], r["key"])] += weight * 0.5 ** (age / half_life)
+    top = max(totals.values(), default=0.0)
+    return {k: t / top for k, t in totals.items()} if top > 0 else {}
 
 
 def finished() -> set[str]:
@@ -96,10 +137,39 @@ class Taste:
 
     def __init__(self, now: datetime.datetime) -> None:
         self.now, self.liked, self.done = now, affinity(now), finished()
+        self.tags = tag_affinity(now)
+        self.tagged: dict[str, list[float]] = {}
+
+    def load(self, ids: Iterable[str] | None = None) -> None:
+        """Read which of the liked tags each video carries (those of `ids`, up to a few hundred, else of every video), before `parts` is asked."""
+        keys = sorted({k for _, k in self.tags})
+        if not keys:
+            return
+        want = list(ids) if ids is not None else None
+        if want is not None and not want:
+            return  # nothing to look for: `IN ()` is not valid SQL
+        sql = f"SELECT owner_id, type, key FROM item_tags WHERE owner = 'video' AND key IN ({', '.join('?' for _ in keys)})"  # noqa: S608 (only placeholders)
+        args: list[Any] = list(keys)
+        if want is not None and len(want) <= 500:
+            sql += f" AND owner_id IN ({', '.join('?' for _ in want)})"
+            args += want
+        with db.connect() as con:
+            for r in db.rows(con.execute(sql, args)):
+                share = self.tags.get((r["type"], r["key"]))
+                if share:
+                    self.tagged.setdefault(r["owner_id"], []).append(share * TAG_TYPES[r["type"]])
+
+    def affinity_of(self, v: Mapping[str, Any]) -> float:
+        """What the person's plays say of liking this video: the mean of its two most liked tags' shares (each trusted as its type allows), which is
+        what a franchise across channels and a mixed channel's separate kinds need; with no liked tag, CHANNEL_SHARE of its channel's share."""
+        shares = sorted(self.tagged.get(v["id"], ()), reverse=True)[:2]
+        if shares:
+            return sum(shares) / 2
+        return CHANNEL_SHARE * self.liked.get(v["channel_id"], 0.0)
 
     def parts(self, v: Mapping[str, Any]) -> dict[str, float]:
         return dict(
-            affinity=self.liked.get(v["channel_id"], 0.0),
+            affinity=self.affinity_of(v),
             unseen=float(v["id"] not in self.done),
             fresh=0.5 ** (age_days(v.get("published"), self.now) / FRESH_DAYS),
         )
@@ -116,6 +186,8 @@ def order(rows: Iterable[Mapping[str, Any]], q: str | None = None, now: str | No
     scores: dict[str, float] = {}
     groups: dict[str, str | None] = {}
     published: dict[str, str] = {}
+    rows = list(rows)
+    taste.load([v["id"] for v in rows] if len(rows) <= 500 else None)
     for v in rows:
         s = taste.desirability(v)
         scores[v["id"]] = rank.with_match(rank.match(query, v.get("title")), s, MATCH_SHARE) if query else s

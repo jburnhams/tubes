@@ -41,8 +41,9 @@ def test_unseen_new_videos_of_a_watched_channel_come_first_and_watched_ones_last
     )
     play("ccccccccccc", "full")
     got = recommended.order(library._candidates("", ["(1 = 1)"], []), now=NOW)
-    # the watched channel's unseen first, its seen one still above an unwatched channel's unseen
-    assert got == ["bbbbbbbbbbb", "aaaaaaaaaaa", "ccccccccccc", "ddddddddddd"]
+    # the watched channel's new unseen video first; a new video of another channel comes before its old unseen one (freshness counts for as much
+    # as liking, and a channel's second video pays SPREAD); the seen one is last
+    assert got == ["bbbbbbbbbbb", "ddddddddddd", "aaaaaaaaaaa", "ccccccccccc"]
 
 
 def test_one_channel_does_not_fill_the_top_but_keeps_its_own_order():
@@ -122,3 +123,116 @@ def test_a_ranking_is_kept_for_its_time_only():
     t[0] += recommended.TTL + 1
     recommended.kept("k", build, lambda: t[0])
     assert len(calls) == 2
+
+
+def test_a_play_counts_the_time_given_and_the_proportion_seen():
+    cap = recommended.PLAY_CAP
+    w = recommended.play_weight
+    assert w("full", 120.0, 120.0) == pytest.approx((120.0 / cap + 1) / 2)
+    assert w("full", 7200.0, 7200.0) == pytest.approx(
+        1.0
+    )  # a film played through: all the time that counts and all of it
+    assert w("full", 7000.0, 7800.0) > w("partial", 1800.0, 7800.0)  # stopped at the credits is a full play
+    assert w("partial", 300.0, 600.0) == pytest.approx((300.0 / cap + 0.5) / 2)  # half of a short video
+    assert w("partial", 300.0, None) == pytest.approx(300.0 / cap)  # no length: time alone
+    assert w("partial", None, 600.0) == 0.5 and w("short", None, None) == 0.1  # no seconds kept: the outcome's weight
+    assert w("none", 0.0, 600.0) == 0.0
+
+
+def test_a_channel_is_liked_by_the_time_and_proportion_watched_not_the_number_of_plays():
+    seed(
+        videos=vids(
+            ("aaaaaaaaaaa", 0, "2026-01-01T00:00:00Z", "Short one"),
+            ("bbbbbbbbbbb", 1, "2026-01-02T00:00:00Z", "A long film"),
+        )
+    )
+    at = "2026-01-30T12:00:00+00:00"
+    with db.connect() as con:
+        con.execute(
+            "INSERT INTO plays (video_id, at, outcome, watched, length) VALUES (?, ?, ?, ?, ?)",
+            ("aaaaaaaaaaa", at, "short", 20.0, 600.0),
+        )
+        con.execute(
+            "INSERT INTO plays (video_id, at, outcome, watched, length) VALUES (?, ?, ?, ?, ?)",
+            ("bbbbbbbbbbb", at, "full", 7000.0, 7200.0),
+        )
+    liked = recommended.affinity(recommended.now_of(NOW))
+    assert liked[CHANNELS[1]["id"]] == pytest.approx(1.0)
+    assert liked[CHANNELS[0]["id"]] < 0.1
+
+
+def test_a_video_of_a_liked_franchise_is_liked_in_another_channel_too():
+    seed(
+        videos=vids(
+            ("aaaaaaaaaaa", 0, "2026-01-01T00:00:00Z", "Watched"),
+            ("bbbbbbbbbbb", 1, "2026-01-01T00:00:00Z", "Same franchise, other channel"),
+            ("ccccccccccc", 1, "2026-01-01T00:00:00Z", "Nothing in common"),
+        )
+    )
+    with db.connect() as con:
+        for v, t, k in (
+            ("aaaaaaaaaaa", "franchise", "pups"),
+            ("bbbbbbbbbbb", "franchise", "pups"),
+            ("ccccccccccc", "genre", "family"),  # genre counts, but for little
+            ("aaaaaaaaaaa", "genre", "family"),
+        ):
+            con.execute(
+                "INSERT INTO item_tags (owner, owner_id, type, key, source) VALUES ('video', ?, ?, ?, 'person')",
+                (v, t, k),
+            )
+    play("aaaaaaaaaaa", "full")
+    taste = recommended.Taste(recommended.now_of(NOW))
+    assert taste.tags == {("franchise", "pups"): 1.0, ("genre", "family"): 1.0}
+    taste.load(["bbbbbbbbbbb", "ccccccccccc"])
+    rows = {r["id"]: r for r in library.videos(limit=10, now=NOW)["videos"]}
+    b, c = taste.parts(rows["bbbbbbbbbbb"])["affinity"], taste.parts(rows["ccccccccccc"])["affinity"]
+    assert b == pytest.approx(
+        0.5
+    )  # one liked tag: the mean of its share and nothing; its channel is not watched and does not matter
+    assert c == pytest.approx(recommended.TAG_TYPES["genre"] / 2)  # only a broad tag in common
+    assert taste.parts(dict(id="zzzzzzzzzzz", channel_id=CHANNELS[0]["id"], published=None))[
+        "affinity"
+    ] == pytest.approx(recommended.CHANNEL_SHARE)
+
+
+def test_tags_are_read_for_every_video_when_no_ids_are_given_and_not_at_all_when_none_is_liked():
+    seed(
+        videos=vids(
+            ("aaaaaaaaaaa", 0, "2026-01-01T00:00:00Z", "One"), ("bbbbbbbbbbb", 1, "2026-01-01T00:00:00Z", "Two")
+        )
+    )
+    taste = recommended.Taste(recommended.now_of(NOW))
+    taste.load()  # nothing watched: nothing to look for
+    assert taste.tagged == {}
+    with db.connect() as con:
+        for v in ("aaaaaaaaaaa", "bbbbbbbbbbb"):
+            con.execute(
+                "INSERT INTO item_tags (owner, owner_id, type, key, source) VALUES ('video', ?, 'topic', 'trains', 'person')",
+                (v,),
+            )
+    with db.connect() as con:  # the same key under a type that is not counted, and a play that said nothing
+        con.execute(
+            "INSERT INTO item_tags (owner, owner_id, type, key, source) VALUES ('video', 'bbbbbbbbbbb', 'genre', 'trains', 'person')"
+        )
+    play("bbbbbbbbbbb", "none")
+    play("aaaaaaaaaaa", "full")
+    taste = recommended.Taste(recommended.now_of(NOW))
+    taste.load()
+    assert taste.tagged == {"aaaaaaaaaaa": [1.0], "bbbbbbbbbbb": [1.0]}
+    assert set(taste.tagged) == {"aaaaaaaaaaa", "bbbbbbbbbbb"}
+    big = recommended.Taste(recommended.now_of(NOW))
+    big.load([f"{i:011d}" for i in range(501)])  # too many to name: read them all
+    assert set(big.tagged) == {"aaaaaaaaaaa", "bbbbbbbbbbb"}
+
+
+def test_no_videos_is_no_tag_query():
+    play_tag = db.connect  # a liked tag exists, so a query would be made for any ids given
+    seed(videos=vids(("aaaaaaaaaaa", 0, "2026-01-01T00:00:00Z", "One")))
+    with play_tag() as con:
+        con.execute(
+            "INSERT INTO item_tags (owner, owner_id, type, key, source) VALUES ('video', 'aaaaaaaaaaa', 'topic', 'trains', 'person')"
+        )
+    play("aaaaaaaaaaa", "full")
+    taste = recommended.Taste(recommended.now_of(NOW))
+    taste.load([])
+    assert taste.tagged == {}
