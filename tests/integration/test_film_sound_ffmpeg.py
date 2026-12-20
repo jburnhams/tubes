@@ -76,3 +76,13 @@ def test_a_quiet_file_is_sampled_and_levelled_to_come_out_where_a_loud_one_does(
         assert found is not None and found[0] is not None
         out.append(levels("stereo", [amplitude, amplitude], fetcher.sound(found[0]))[0])
     assert out[0] == pytest.approx(out[1], abs=0.5)
+
+
+def test_sound_that_starts_late_stays_late():
+    """A file whose sound begins 3 s in (the picture at 0) keeps 3 s of silence first, not its first sound written at time 0."""
+    out = subprocess.run(
+        ["ffmpeg", "-hide_banner", "-nostats", "-itsoffset", "3", "-f", "lavfi", "-i", "aevalsrc=0.3*sin(2*PI*440*t):c=stereo:s=48000:d=3",
+         "-af", f"{fetcher.sound(None)},atrim=end=2,astats=measure_overall=none:measure_perchannel=RMS_level", "-f", "null", "-"],
+        check=True, capture_output=True, text=True,
+    ).stderr  # fmt: skip
+    assert set(re.findall(r"RMS level dB: (-?[\d.]+|-inf)", out)) == {"-inf"}, out

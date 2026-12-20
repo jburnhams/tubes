@@ -306,6 +306,9 @@ def plex_copy(video_id: str, decodes: Iterable[str] | None = None) -> str:
 #   compressor at the same level: a gentle one (2.5:1 above -21 dBFS) brings the loud parts towards the speech, then 7 dB of make-up gain
 #   and a limiter at -1.5 dBFS. It comes out near -15 LUFS; loudness.py measures the whole result and gives the player the last step.
 MIX = "aformat=channel_layouts=5.1,pan=stereo|FL=FL+1.414*FC+0.707*BL|FR=FR+1.414*FC+0.707*BR"
+# Some films' sound starts well after the video (a file measured 14.7 s late). ffmpeg then writes the first sound at 0, so it plays that much
+# early against the picture; padding the start with silence up to time 0 keeps every sound where the file puts it.
+START = "aresample=async=1:first_pts=0"
 LEVEL_LUFS = -16.0
 LEVEL_RANGE_DB = (-12.0, 24.0)  # the most a file is brought down or up before the compressor
 
@@ -316,6 +319,7 @@ def sound(level: float | None) -> str:
     gain = 0.0 if level is None else min(max(LEVEL_LUFS - level, low), high)
     return ",".join(
         [
+            START,
             MIX,
             f"volume={gain:.1f}dB",
             "acompressor=threshold=-21dB:ratio=2.5:attack=20:release=300:knee=6:makeup=7dB",
