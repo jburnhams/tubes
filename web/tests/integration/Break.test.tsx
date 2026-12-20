@@ -47,6 +47,10 @@ describe('Breaks', () => {
     done()
     expect(frame()).toBeNull()
     expect(play).toHaveBeenCalled()
+    await waitFor(() => expect(mock.breakEvents.map(b => b.event)).toEqual(expect.arrayContaining([
+      { event: 'start', position: 60 },
+      { event: 'end', position: 61, resumed: false, how: 'done' },        // the browser refused, so the log does not say it played
+    ])))
     expect(localStorage.getItem(PLAYED_KEY)).toBe('0')
     pause.mockClear()
     act(() => { video().dispatchEvent(new Event('play')) })       // after it, playing is left alone
@@ -81,6 +85,10 @@ describe('Breaks', () => {
     done()
     expect(frame()).toBeNull()
     expect(play).not.toHaveBeenCalled()                            // it was paused when the break began, so it stays paused
+    await waitFor(() => expect(mock.breakEvents.map(b => b.event)).toEqual(expect.arrayContaining([     // (another test's late report may be in the list too)
+      { event: 'start', position: 20, how: 'button' },
+      { event: 'end', position: 20, resumed: false, how: 'done' },
+    ])))
     expect(localStorage.getItem(PLAYED_KEY)).toBe('0')
     expect(screen.getByRole('button', { name: 'Break now · next in 1:00' })).toBeInTheDocument()
   })

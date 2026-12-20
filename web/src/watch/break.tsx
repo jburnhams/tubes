@@ -122,8 +122,10 @@ export function useBreak(ref: RefObject<HTMLVideoElement | null>, b: Break | und
     writePlayed(0)
     setPlayed(0)
     const video = ref.current!
-    reportRef.current?.({ event: 'end', position: video.currentTime, resumed: wasPlaying.current, how })
-    if (wasPlaying.current) void video.play().catch(() => undefined)   // a video paused before the break stays paused; a browser that refuses leaves it with its play button
+    const ended = (resumed: boolean) => reportRef.current?.({ event: 'end', position: video.currentTime, resumed, how })
+    // A video paused before the break stays paused; a browser that refuses leaves it with its play button. The log says which happened.
+    if (wasPlaying.current) void video.play().then(() => ended(true), () => ended(false))
+    else ended(false)
   }, [ref])
   return { due, left: Math.max(0, seconds - played), start, end }
 }

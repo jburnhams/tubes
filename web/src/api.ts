@@ -143,8 +143,9 @@ export type VideoPage = Schema<'VideoPage'>
 /** `GET /api/videos/{id}/stream`: how far the copy has got. `state` none means there is no copy and no fetch. */
 export type Stream = Schema<'Stream'>
 
-/** What the player saw when it stalled (`POST /api/videos/{id}/stall`). */
+/** A break starting or ending (`POST /api/videos/{id}/break-event`), for the server's log. */
 export type BreakEvent = Schema<'BreakEventIn'>
+/** What the player saw when it stalled (`POST /api/videos/{id}/stall`). */
 export type StallReport = Schema<'StallIn'>
 
 export type CacheItem = Schema<'CacheItem'>

@@ -683,6 +683,15 @@ def test_a_stall_the_player_reports_goes_to_the_log(client, capsys):
     assert client.post("/api/videos/aaaaaaaaaaa/stall", json=dict(body, attempt=0)).status_code == 422
 
 
+def test_a_break_the_page_reports_goes_to_the_log(client, capsys):
+    body = dict(event="end", position=23.5, resumed=True, how="limit")
+    r = client.post("/api/videos/aaaaaaaaaaa/break-event", json=body)
+    assert r.status_code == 204 and r.content == b""
+    assert "break end on aaaaaaaaaaa at 23.5s, how limit, resumed True" in capsys.readouterr().err
+    assert client.post("/api/videos/aaaaaaaaaaa/break-event", json=dict(body, position=-1)).status_code == 422
+    assert client.post("/api/videos/aaaaaaaaaaa/break-event", json=dict(body, how="other")).status_code == 422
+
+
 def test_break_minutes_follow_the_schedule(client):
     today = dt.date.today()
     day = lambda n: (today + dt.timedelta(days=n)).isoformat()
