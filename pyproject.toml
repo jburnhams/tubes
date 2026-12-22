@@ -24,7 +24,7 @@ tubes = "tubes.cli:main"
 dev = [
     "strata-python[dev]",   # ruff, pyright, ty, httpx and the pytest plugins (cov, randomly, timeout, xdist) at the versions strata-check expects
     "hypothesis>=6.177.1",
-    "diff-cover>=9",
+    "diff-cover>=12.0.0",
 ]
 
 [tool.hatch.build.targets.wheel]
