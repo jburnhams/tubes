@@ -119,7 +119,7 @@ class Prefetcher:
             return "limit"
         vid = next((v for v in self.candidates() if self.eligible(v, now)), None)
         if vid is None:
-            return self.subtitles_step(now)
+            return "none"
         self.tried[vid] = now
         self.count += 1
         v = obj(library.video(vid))
@@ -167,7 +167,10 @@ class Prefetcher:
 
     def tick(self) -> float:
         """One step; the seconds to wait before the next."""
-        return WAITS.get(self.step(), GAP_SECONDS)
+        did = self.step()
+        if did == "none":  # no start is due: the subtitles of what is listed
+            did = self.subtitles_step(self.clock())
+        return WAITS.get(did, GAP_SECONDS)
 
     def failed(self, e: BaseException) -> None:
         print(f"tubes: prefetch failed: {e}", file=sys.stderr, flush=True)

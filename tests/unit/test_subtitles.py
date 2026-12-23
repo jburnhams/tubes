@@ -256,3 +256,12 @@ def test_prefetch_fetches_subtitles_ahead(monkeypatch):
     before = ahead.count
     monkeypatch.setattr(subtitles, "warm", lambda v: None)
     assert ahead.subtitles_step(later) == "nothing" and ahead.count == before + 1
+
+
+def test_a_tick_with_no_start_due_fetches_subtitles(monkeypatch):
+    from tubes import prefetch
+
+    ahead = prefetch.Prefetcher(clock=lambda: 1000.0)
+    monkeypatch.setattr(ahead, "step", lambda: "none")
+    monkeypatch.setattr(ahead, "subtitles_step", lambda now: "aaaaaaaaaaa")
+    assert ahead.tick() == prefetch.GAP_SECONDS
