@@ -34,6 +34,9 @@ INDEX = "index.json"
 RECHECK = timedelta(days=1)
 RETRY_SECONDS = 300  # a fetch that failed is not tried again for this long
 FILE = re.compile(r"^en(-auto)?\.vtt$")
+# Only English is shown, but a source often has several: the first of these it has is taken, then any other `en-...`. A person's captions
+# (the uploader's, or a file's) always go before automatic ones.
+ENGLISH = ("en-gb", "en", "en-us", "en-au", "en-ca", "en-ie")
 TEXT_CODECS = {"srt", "subrip", "ass", "ssa", "mov_text", "webvtt", "vtt"}
 EXTRACT_TIMEOUT = 900
 COLOURS = {
@@ -208,17 +211,31 @@ def _iplayer(video_id: str) -> Found:
 # YouTube
 
 
+def preference(tag: str) -> int | None:
+    """Where a language tag stands among the English variants (lower is better), or None when it is not English."""
+    tag = tag.lower().replace("_", "-")
+    if tag == "eng":
+        tag = "en"
+    if tag in ENGLISH:
+        return ENGLISH.index(tag)
+    return len(ENGLISH) if tag.startswith("en-") else None
+
+
+def _best(keys: Json) -> str | None:
+    ranked = sorted((rank, k) for k in keys if (rank := preference(k)) is not None)
+    return ranked[0][1] if ranked else None
+
+
 def choose_youtube(info: Json) -> tuple[str, bool] | None:
     """(yt-dlp's language key, automatic) for the English captions to take from a probe, or None."""
-    manual = obj(info.get("subtitles"))
-    keys = sorted((k for k in manual if k == "en" or k.startswith("en-")), key=lambda k: (k not in ("en", "en-GB"), k))
-    if keys:
-        return keys[0], False
+    manual = _best(obj(info.get("subtitles")))
+    if manual:
+        return manual, False
     auto = obj(info.get("automatic_captions"))
-    for key in ("en-orig", "en"):
-        if key in auto:
-            return key, True
-    return None
+    if "en-orig" in auto:  # the speech itself, before a translation into any variant
+        return "en-orig", True
+    key = _best(auto)
+    return (key, True) if key else None
 
 
 def from_json3(text: str, automatic: bool = False) -> str:
@@ -277,19 +294,25 @@ def _youtube(video_id: str) -> Found:
 # Plex
 
 
+def _tag(stream: Json) -> str:
+    return str(stream.get("languageTag") or stream.get("languageCode") or "")
+
+
 def choose_plex(streams: list[Json]) -> Json | None:
-    """The stream to use of a file's: an English text one that is not forced, a file beside the video before one inside it, and one that is
-    not for the hard of hearing before one that is."""
+    """The stream to use of a file's: an English text one that is not forced, the best variant (ENGLISH), then a file beside the video before
+    one inside it, and one that is not for the hard of hearing before one that is."""
     english = [
         s
         for s in streams
         if s.get("streamType") == 3
-        and str(s.get("languageTag") or s.get("languageCode") or "").lower().split("-")[0] in ("en", "eng")
+        and preference(_tag(s)) is not None
         and str(s.get("codec") or "").lower() in TEXT_CODECS
         and not s.get("forced")
         and (s.get("key") or isinstance(s.get("index"), int))
     ]
-    english.sort(key=lambda s: (not s.get("key"), bool(s.get("hearingImpaired")), s.get("index") or 0))
+    english.sort(
+        key=lambda s: (preference(_tag(s)), not s.get("key"), bool(s.get("hearingImpaired")), s.get("index") or 0)
+    )
     return english[0] if english else None
 
 
