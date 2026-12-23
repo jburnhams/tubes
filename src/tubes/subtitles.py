@@ -342,6 +342,11 @@ def _tag(stream: Json) -> str:
     return str(stream.get("languageTag") or stream.get("languageCode") or "")
 
 
+def _sdh(stream: Json) -> bool:
+    """For the hard of hearing: Plex's flag, or the file's own name for the track (`SDH`), which is often all there is."""
+    return bool(stream.get("hearingImpaired")) or "sdh" in str(stream.get("title") or "").lower()
+
+
 def choose_plex(streams: list[Json]) -> list[Json]:
     """The streams to use of a file's, the preferred first: each English text one that is not forced, the best variant (ENGLISH), then a file beside the video before
     one inside it, and one that is not for the hard of hearing before one that is."""
@@ -354,9 +359,7 @@ def choose_plex(streams: list[Json]) -> list[Json]:
         and not s.get("forced")
         and (s.get("key") or isinstance(s.get("index"), int))
     ]
-    english.sort(
-        key=lambda s: (preference(_tag(s)), not s.get("key"), bool(s.get("hearingImpaired")), s.get("index") or 0)
-    )
+    english.sort(key=lambda s: (preference(_tag(s)), not s.get("key"), _sdh(s), s.get("index") or 0))
     return english[:MOST]
 
 
@@ -410,6 +413,4 @@ def _plex(video_id: str) -> Found:
             outputs: list[tuple[int | None, str]] = [(index, os.path.join(tmp, f"out{n}.vtt")) for n, index in inside]
             got = _convert(plex.file_url(part.get("key")), outputs, plex.headers())
             texts.update({n: text for (n, _), text in zip(inside, got, strict=True)})
-    return _numbered(
-        [(_label(_tag(s), "SDH" if s.get("hearingImpaired") else ""), texts[n]) for n, s in enumerate(chosen)]
-    )
+    return _numbered([(_label(_tag(s), "SDH" if _sdh(s) else ""), texts[n]) for n, s in enumerate(chosen)])

@@ -54,7 +54,7 @@ def test_choose_plex_english_text_not_forced():
     def s(**kw):
         return dict(streamType=3, languageTag="en", codec="srt", index=1) | kw
 
-    best, sdh = s(index=4), s(hearingImpaired=True)
+    best, sdh = s(index=4), s(title="SDH")
     streams = [s(forced=True), s(codec="pgs"), s(languageTag="fr"), sdh, best]
     assert subtitles.choose_plex(streams) == [best, sdh]
     beside = s(key="/library/streams/9", index=None)
