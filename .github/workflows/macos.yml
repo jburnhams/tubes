@@ -26,7 +26,7 @@ jobs:
           python-version: '3.13'
           enable-cache: true
       - run: uv sync --locked
-      # The fetch tests run real ffmpeg on media made by the stand-in yt-dlp (tests/utils/fake_ytdlp.py); elsewhere they are skipped.
+      # The fetch tests run real ffmpeg on media made by the stand-in yt-dlp (tests/utils/fake_ytdlp.py) where ffmpeg is installed.
       - name: Integration tests (CLI and HTTP API end-to-end)
         run: uv run pytest tests/integration -n auto --durations=10
 
