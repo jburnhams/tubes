@@ -437,8 +437,8 @@ def episode_url(pid: str) -> str:
 # Streams.
 
 
-def mediaselector(vpid: str) -> list[str]:
-    """The mediaselector's answer for a version: its HLS master playlists (one per CDN). Raises IplayerError saying why there are none."""
+def selection(vpid: str) -> Json:
+    """The mediaselector's whole answer for a version. Raises IplayerError saying why there is none."""
     url = f"{os.environ.get('TUBES_MEDIASELECTOR', MEDIASELECTOR)}/mediaset/{MEDIASET}/vpid/{vpid}/format/json"
     try:
         d = obj(json.loads(_get(url, error_body=True)))
@@ -450,9 +450,14 @@ def mediaselector(vpid: str) -> list[str]:
             "selectionunavailable": "iPlayer has no stream of this episode (it may have just expired).",
         }.get(d["result"])
         raise IplayerError(why or f"iPlayer would not play this episode ({d['result']}).")
+    return d
+
+
+def mediaselector(vpid: str) -> list[str]:
+    """A version's HLS master playlists (one per CDN). Raises IplayerError saying why there are none."""
     masters = [
         c["href"]
-        for m in arr(d.get("media"))
+        for m in arr(selection(vpid).get("media"))
         if m.get("kind") == "video"
         for c in arr(m.get("connection"))
         if c.get("transferFormat") == "hls" and c.get("href")
@@ -460,6 +465,30 @@ def mediaselector(vpid: str) -> list[str]:
     if not masters:
         raise IplayerError("iPlayer offered no HLS stream of this episode.")
     return list(dict.fromkeys(masters))
+
+
+def captions(episode_pid: str) -> str | None:
+    """An episode's subtitles as the TTML the BBC serves, or None when it has none. Raises IplayerError when iPlayer cannot be asked."""
+    ep = episode(episode_pid)
+    v = version(ep) if ep else None
+    if v is None:
+        raise IplayerError("iPlayer no longer offers this episode.")
+    urls = [
+        c["href"]
+        for m in arr(selection(v["id"]).get("media"))
+        if m.get("kind") == "captions"
+        for c in arr(m.get("connection"))
+        if c.get("href")
+    ]
+    error = None
+    for url in dict.fromkeys(urls):  # one per CDN
+        try:
+            return _get(url, accept="*/*").decode("utf8", "replace")
+        except IplayerError as e:
+            error = e
+    if error:
+        raise error
+    return None
 
 
 ATTR = re.compile(r'([A-Z0-9-]+)=("[^"]*"|[^,]*)')

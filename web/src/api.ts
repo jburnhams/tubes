@@ -22,6 +22,9 @@ export type SegmentKind = Schema<'SegmentKind'>
 
 /** `GET /api/videos/{id}/segments`: what can be skipped, and `error` when its source could not be asked just now. */
 export type Segments = Schema<'Segments'>
+
+/** `GET /api/videos/{id}/subtitles`: the English subtitle tracks, or that the server is still asking their source for them. */
+export type Subtitles = Schema<'Subtitles'>
 /** `GET /api/break`: the page the Watch page shows over a paused video every so often (settings break_*); `url` null when off. */
 export type Break = Schema<'Break'>
 
@@ -318,6 +321,8 @@ export const paths = {
   breakEvent: (id: string) => `/api/videos/${encodeURIComponent(id)}/break-event`,
   stall: (id: string) => `/api/videos/${encodeURIComponent(id)}/stall`,
   segments: (id: string) => `/api/videos/${encodeURIComponent(id)}/segments`,
+  subtitles: (id: string) => `/api/videos/${encodeURIComponent(id)}/subtitles`,
+  subtitle: (id: string, file: string) => `/api/videos/${encodeURIComponent(id)}/subtitles/${file}`,
   skipping: '/api/skipping',
   break: '/api/break',
   check: '/api/videos/check',
@@ -369,6 +374,7 @@ export const keys = {
   play: (id: string) => ['play', id],
   stream: (id: string) => ['stream', id],
   segments: (id: string) => ['segments', id],
+  subtitles: (id: string) => ['subtitles', id],
   skipping: ['settings', 'skipping'],
   break: ['settings', 'break'],
   cache: ['cache'],
@@ -460,6 +466,7 @@ export const api = {
   breakEvent: async (id: string, r: BreakEvent) => { await fetch(withBase(paths.breakEvent(id)), { ...send('POST', r satisfies In<'BreakEventIn'>), keepalive: true }) },
   stall: async (id: string, r: StallReport) => { await fetch(withBase(paths.stall(id)), { ...send('POST', r satisfies In<'StallIn'>), keepalive: true }) },
   segments: (id: string) => fetchJson<Segments>(withBase(paths.segments(id))),
+  subtitles: (id: string) => fetchJson<Subtitles>(withBase(paths.subtitles(id))),
   skipping: () => fetchJson<SegmentKind[]>(withBase(paths.skipping)),
   break: () => fetchJson<Break>(withBase(paths.break)),
   cache: () => fetchJson<CacheReport>(withBase(paths.cache)),
