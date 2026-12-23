@@ -212,3 +212,12 @@ def test_odd_input_is_left_out(monkeypatch):
     monkeypatch.setattr(plex, "item", lambda key: dict(Media=[dict(Part=[dict(Stream=[])])]))
     assert subtitles.fetch("plex-7") == []
     assert subtitles.status("plex-8", start=False) == dict(state="ready", tracks=[])
+
+
+def test_english_variants_are_taken_in_order():
+    assert subtitles.choose_youtube(dict(subtitles={"en-IN": [], "en-US": [], "en": []})) == ("en", False)
+    assert subtitles.choose_youtube(dict(subtitles={"en-IN": [], "en-US": []})) == ("en-US", False)
+    assert subtitles.choose_youtube(dict(subtitles={"en-uYU-mmqFLq8": []})) == ("en-uYU-mmqFLq8", False)
+    us = dict(streamType=3, languageTag="en-US", codec="srt", key="/library/streams/1")
+    gb = dict(streamType=3, languageTag="en-GB", codec="srt", index=3)
+    assert subtitles.choose_plex([us, gb]) == gb
