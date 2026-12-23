@@ -8,6 +8,14 @@ from fastapi.testclient import TestClient
 from tubes import iplayer, plex, subtitles, ytdlp
 from tubes.server.app import create_app
 
+
+@pytest.fixture(autouse=True)
+def nothing_remembered():
+    """What failed or is running is kept in the module, by video id, which tests share."""
+    subtitles._failed.clear()
+    subtitles._running.clear()
+
+
 TTML = """<tt xmlns="http://www.w3.org/ns/ttml" xmlns:tts="http://www.w3.org/ns/ttml#styling">
 <head><styling><style xml:id="W" tts:color="#ffffffff"/><style xml:id="Y" tts:color="#ffff00ff"/></styling></head>
 <body><div>
@@ -34,23 +42,33 @@ def test_json3_automatic_captions_do_not_overlap():
     assert "00:00:00.000 --> 00:00:04.000\none" in subtitles.from_json3(text)
 
 
-def test_choose_youtube_prefers_the_uploaders():
-    assert subtitles.choose_youtube(dict(subtitles={"en-US": [], "en-GB": [], "fr": []})) == ("en-GB", False)
-    assert subtitles.choose_youtube(dict(automatic_captions={"en": [], "en-orig": []})) == ("en-orig", True)
-    assert subtitles.choose_youtube(dict(automatic_captions={"en": []})) == ("en", True)
-    assert subtitles.choose_youtube(dict(subtitles={"de": []})) is None
+def test_choose_youtube_takes_the_uploaders_then_one_automatic():
+    info = dict(subtitles={"en-US": [], "en-GB": [], "fr": []}, automatic_captions={"en": [], "en-orig": []})
+    assert subtitles.choose_youtube(info) == [("en-GB", False), ("en-US", False), ("en-orig", True)]
+    assert subtitles.choose_youtube(dict(automatic_captions={"en": []})) == [("en", True)]
+    assert subtitles.choose_youtube(dict(subtitles={"en": []}, automatic_captions={"en": []})) == [("en", False)]
+    assert subtitles.choose_youtube(dict(subtitles={"de": []})) == []
 
 
 def test_choose_plex_english_text_not_forced():
     def s(**kw):
         return dict(streamType=3, languageTag="en", codec="srt", index=1) | kw
 
-    best = s(index=4)
-    streams = [s(forced=True), s(codec="pgs"), s(languageTag="fr"), s(hearingImpaired=True), best]
-    assert subtitles.choose_plex(streams) == best
+    best, sdh = s(index=4), s(hearingImpaired=True)
+    streams = [s(forced=True), s(codec="pgs"), s(languageTag="fr"), sdh, best]
+    assert subtitles.choose_plex(streams) == [best, sdh]
     beside = s(key="/library/streams/9", index=None)
-    assert subtitles.choose_plex([*streams, beside]) == beside
-    assert subtitles.choose_plex([s(codec="vobsub")]) is None
+    assert subtitles.choose_plex([*streams, beside]) == [beside, best, sdh]
+    assert subtitles.choose_plex([s(codec="vobsub")]) == []
+
+
+def test_tracks_are_labelled_apart():
+    got = subtitles._numbered([(subtitles._label("en"), "a"), (subtitles._label("en-US"), "b"), ("English", "c")])
+    assert [(f, label) for f, label, _ in got] == [
+        ("en.vtt", "English"),
+        ("en-2.vtt", "English (American)"),
+        ("en-3.vtt", "English 2"),
+    ]
 
 
 def settle(video_id):
@@ -99,7 +117,7 @@ def test_youtube_writes_the_chosen_track(monkeypatch):
         return subprocess.CompletedProcess(cmd, 0, "", "")
 
     monkeypatch.setattr(subprocess, "run", run)
-    assert subtitles.fetch("abcdefghijk")[0] == dict(file="en-auto.vtt", language="en", label="English (automatic)")
+    assert subtitles.fetch("abcdefghijk")[0] == dict(file="en.vtt", language="en", label="English (automatic)")
 
 
 def test_plex_downloads_a_file_beside_the_video(monkeypatch):
@@ -134,7 +152,7 @@ def test_routes(monkeypatch):
     assert client.get(f"/api/videos/{video}/subtitles").json()["tracks"][0]["file"] == "en.vtt"
     got = client.get(f"/api/videos/{video}/subtitles/en.vtt")
     assert got.headers["content-type"].startswith("text/vtt") and got.text.startswith("WEBVTT")
-    assert client.get(f"/api/videos/{video}/subtitles/en-auto.vtt").status_code == 404
+    assert client.get(f"/api/videos/{video}/subtitles/en-2.vtt").status_code == 404
 
 
 def test_iplayer_captions_are_read_from_the_mediaselector(fake_iplayer, monkeypatch):
@@ -215,12 +233,11 @@ def test_odd_input_is_left_out(monkeypatch):
 
 
 def test_english_variants_are_taken_in_order():
-    assert subtitles.choose_youtube(dict(subtitles={"en-IN": [], "en-US": [], "en": []})) == ("en", False)
-    assert subtitles.choose_youtube(dict(subtitles={"en-IN": [], "en-US": []})) == ("en-US", False)
-    assert subtitles.choose_youtube(dict(subtitles={"en-uYU-mmqFLq8": []})) == ("en-uYU-mmqFLq8", False)
+    manual = dict(subtitles={"en-IN": [], "en-US": [], "en": [], "en-uYU-mmqFLq8": []})
+    assert [k for k, _ in subtitles.choose_youtube(manual)] == ["en", "en-US", "en-IN", "en-uYU-mmqFLq8"]
     us = dict(streamType=3, languageTag="en-US", codec="srt", key="/library/streams/1")
     gb = dict(streamType=3, languageTag="en-GB", codec="srt", index=3)
-    assert subtitles.choose_plex([us, gb]) == gb
+    assert subtitles.choose_plex([us, gb]) == [gb, us]
 
 
 def test_prefetch_fetches_subtitles_ahead(monkeypatch):

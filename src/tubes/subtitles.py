@@ -33,7 +33,8 @@ FOLDER = "subtitles"  # under the data folder
 INDEX = "index.json"
 RECHECK = timedelta(days=1)
 RETRY_SECONDS = 300  # a fetch that failed is not tried again for this long
-FILE = re.compile(r"^en(-auto)?\.vtt$")
+FILE = re.compile(r"^en(-\d)?\.vtt$")
+MOST = 5  # tracks kept of one video
 # Only English is shown, but a source often has several: the first of these it has is taken, then any other `en-...`. A person's captions
 # (the uploader's, or a file's) always go before automatic ones.
 ENGLISH = ("en-gb", "en", "en-us", "en-au", "en-ca", "en-ie")
@@ -135,7 +136,7 @@ def fetch(video_id: str) -> list[Row]:
     out = folder(video_id)
     os.makedirs(out, exist_ok=True)
     tracks: list[Row] = []
-    for name, label, text in [found] if found else []:
+    for name, label, text in found:
         if "-->" not in text:
             continue
         with open(os.path.join(out, name), "w", encoding="utf8") as f:
@@ -147,7 +148,27 @@ def fetch(video_id: str) -> list[Row]:
     return tracks
 
 
-Found = tuple[str, str, str] | None  # (file name, label, WebVTT)
+Found = list[tuple[str, str, str]]  # (file name, label, WebVTT), the preferred one first
+
+REGIONS = {"gb": "British", "us": "American", "au": "Australian", "ca": "Canadian", "ie": "Irish", "in": "Indian"}
+
+
+def _label(tag: str, *notes: str) -> str:
+    """`English`, `English (American)`, `English (SDH)`: what tells a track from the others."""
+    region = tag.lower().replace("_", "-").partition("-")[2].partition("-")[0]
+    told = [n for n in (REGIONS.get(region), *notes) if n]
+    return f"English ({', '.join(told)})" if told else "English"
+
+
+def _numbered(tracks: list[tuple[str, str]]) -> Found:
+    """(label, WebVTT) in order of preference as files: en.vtt, en-2.vtt... with labels that differ (the player remembers one by its label)."""
+    out: Found = []
+    seen: dict[str, int] = {}
+    for label, text in tracks[:MOST]:
+        seen[label] = seen.get(label, 0) + 1
+        name = f"en-{len(out) + 1}.vtt" if out else "en.vtt"
+        out.append((name, label if seen[label] == 1 else f"{label} {seen[label]}", text))
+    return out
 
 
 def timestamp(seconds: float) -> str:
@@ -227,7 +248,7 @@ def from_ttml(text: str) -> str:
 
 def _iplayer(video_id: str) -> Found:
     text = iplayer.captions(video_id)
-    return ("en.vtt", "English", from_ttml(text)) if text else None
+    return [("en.vtt", "English", from_ttml(text))] if text else []
 
 
 # YouTube
@@ -243,21 +264,19 @@ def preference(tag: str) -> int | None:
     return len(ENGLISH) if tag.startswith("en-") else None
 
 
-def _best(keys: Json) -> str | None:
+def _english(keys: Json) -> list[str]:
     ranked = sorted((rank, k) for k in keys if (rank := preference(k)) is not None)
-    return ranked[0][1] if ranked else None
+    return [k for _, k in ranked]
 
 
-def choose_youtube(info: Json) -> tuple[str, bool] | None:
-    """(yt-dlp's language key, automatic) for the English captions to take from a probe, or None."""
-    manual = _best(obj(info.get("subtitles")))
-    if manual:
-        return manual, False
+def choose_youtube(info: Json) -> list[tuple[str, bool]]:
+    """(yt-dlp's language key, automatic) of each English track to take from a probe: the uploader's, best variant first, then one automatic."""
+    manual = [(k, False) for k in _english(obj(info.get("subtitles")))][: MOST - 1]
     auto = obj(info.get("automatic_captions"))
-    if "en-orig" in auto:  # the speech itself, before a translation into any variant
-        return "en-orig", True
-    key = _best(auto)
-    return (key, True) if key else None
+    taken = {k for k, _ in manual}
+    # `en-orig` is the speech itself, before a translation into any variant
+    keys = (["en-orig"] if "en-orig" in auto else []) + _english(auto)
+    return manual + [(k, True) for k in keys if k not in taken][:1]
 
 
 def from_json3(text: str, automatic: bool = False) -> str:
@@ -284,17 +303,17 @@ def _youtube(video_id: str) -> Found:
     info = ytdlp.probe(url, auto_client=True)
     chosen = choose_youtube(info)
     if not chosen:
-        return None
-    key, automatic = chosen
+        return []
     with tempfile.TemporaryDirectory() as tmp:
         probe = os.path.join(tmp, "probe.json")
         write_json_atomic(probe, info, indent=None)
         cmd = [
             *ytdlp.base_command(auto_client=True),
             "--skip-download",
-            "--write-auto-subs" if automatic else "--write-subs",
+            *(["--write-subs"] if any(not auto for _, auto in chosen) else []),
+            *(["--write-auto-subs"] if any(auto for _, auto in chosen) else []),
             "--sub-langs",
-            re.escape(key),
+            ",".join(re.escape(key) for key, _ in chosen),
             "--sub-format",
             "json3",
             "--load-info-json",
@@ -303,14 +322,17 @@ def _youtube(video_id: str) -> Found:
             os.path.join(tmp, "sub"),
         ]
         p = subprocess.run(cmd, capture_output=True, text=True, timeout=ytdlp.PROBE_TIMEOUT)  # noqa: S603
-        got = os.path.join(tmp, f"sub.{key}.json3")
-        if p.returncode != 0 or not os.path.isfile(got):
+        tracks: list[tuple[str, str]] = []
+        for key, automatic in chosen:
+            got = os.path.join(tmp, f"sub.{key}.json3")
+            if os.path.isfile(got):
+                with open(got, encoding="utf8") as f:
+                    text = from_json3(f.read(), automatic)
+                # a channel's own track key (`en-uYU-mmqFLq8`) is not a region
+                tracks.append((_label(key, "automatic") if automatic else _label(key), text))
+        if not tracks:
             raise ytdlp.YtdlpError(ytdlp.last_error(p.stderr) or "yt-dlp wrote no subtitles.")
-        with open(got, encoding="utf8") as f:
-            text = from_json3(f.read(), automatic)
-    if automatic:
-        return "en-auto.vtt", "English (automatic)", text
-    return "en.vtt", "English", text
+    return _numbered(tracks)
 
 
 # Plex
@@ -320,8 +342,8 @@ def _tag(stream: Json) -> str:
     return str(stream.get("languageTag") or stream.get("languageCode") or "")
 
 
-def choose_plex(streams: list[Json]) -> Json | None:
-    """The stream to use of a file's: an English text one that is not forced, the best variant (ENGLISH), then a file beside the video before
+def choose_plex(streams: list[Json]) -> list[Json]:
+    """The streams to use of a file's, the preferred first: each English text one that is not forced, the best variant (ENGLISH), then a file beside the video before
     one inside it, and one that is not for the hard of hearing before one that is."""
     english = [
         s
@@ -335,36 +357,28 @@ def choose_plex(streams: list[Json]) -> Json | None:
     english.sort(
         key=lambda s: (preference(_tag(s)), not s.get("key"), bool(s.get("hearingImpaired")), s.get("index") or 0)
     )
-    return english[0] if english else None
+    return english[:MOST]
 
 
-def extract_command(source: str, index: int | None, out: str, headers: str | None = None) -> list[str]:
-    """ffmpeg turning a text subtitle file, or stream `index` of a video, into WebVTT."""
-    return [
-        settings.get("ffmpeg"),
-        "-hide_banner",
-        "-loglevel",
-        "error",
-        "-nostdin",
-        "-y",
-        *(["-headers", headers] if headers else []),
-        "-i",
-        source,
-        *(["-map", f"0:{index}"] if index is not None else []),
-        "-f",
-        "webvtt",
-        out,
-    ]
+def extract_command(source: str, outputs: list[tuple[int | None, str]], headers: str | None = None) -> list[str]:
+    """ffmpeg turning a text subtitle file (one output, index None), or streams of a video (by index), into WebVTT files, in one read."""
+    cmd = [settings.get("ffmpeg"), "-hide_banner", "-loglevel", "error", "-nostdin", "-y"]
+    cmd += [*(["-headers", headers] if headers else []), "-i", source]
+    for index, out in outputs:
+        cmd += [*(["-map", f"0:{index}"] if index is not None else []), "-f", "webvtt", out]
+    return cmd
 
 
-def _convert(source: str, index: int | None, tmp: str, headers: str | None = None) -> str:
-    out = os.path.join(tmp, "out.vtt")
-    cmd = extract_command(source, index, out, headers)
+def _convert(source: str, outputs: list[tuple[int | None, str]], headers: str | None = None) -> list[str]:
+    cmd = extract_command(source, outputs, headers)
     p = subprocess.run(cmd, capture_output=True, text=True, timeout=EXTRACT_TIMEOUT)  # noqa: S603
     if p.returncode != 0:
         raise plex.PlexError(plex.redact(ytdlp.last_error(p.stderr)) or "ffmpeg could not read the subtitles.")
-    with open(out, encoding="utf8") as f:
-        return re.sub(r"\{\\[^}]*\}|</?font[^>]*>", "", f.read())  # styling that SubRip and ASS files carry
+    texts: list[str] = []
+    for _, out in outputs:
+        with open(out, encoding="utf8") as f:
+            texts.append(re.sub(r"\{\\[^}]*\}|</?font[^>]*>", "", f.read()))  # styling that SubRip and ASS files carry
+    return texts
 
 
 def _plex(video_id: str) -> Found:
@@ -375,20 +389,27 @@ def _plex(video_id: str) -> Found:
     part = parts[0] if parts else None
     if part is None:
         raise plex.PlexError("Plex has no file for this video.")
-    s = choose_plex([obj(x) for x in arr(part.get("Stream"))])
-    if not s:
-        return None
+    chosen = choose_plex([obj(x) for x in arr(part.get("Stream"))])
     with tempfile.TemporaryDirectory() as tmp:
-        if s.get("key"):
+        texts: dict[int, str] = {}  # by place in `chosen`
+        inside: list[tuple[int, int]] = []  # (place, stream index)
+        for n, s in enumerate(chosen):
+            if not s.get("key"):
+                inside.append((n, int(s["index"])))
+                continue
             data = plex.download(str(s["key"]))
             try:
                 decoded = data.decode("utf-8-sig")
             except UnicodeDecodeError:
                 decoded = data.decode("cp1252", "replace")  # older SubRip files
-            source = os.path.join(tmp, "in." + ("ass" if str(s.get("codec")).lower() in ("ass", "ssa") else "srt"))
+            source = os.path.join(tmp, f"in{n}." + ("ass" if str(s.get("codec")).lower() in ("ass", "ssa") else "srt"))
             with open(source, "w", encoding="utf8") as f:
                 f.write(decoded)
-            text = _convert(source, None, tmp)
-        else:
-            text = _convert(plex.file_url(part.get("key")), int(s["index"]), tmp, plex.headers())
-    return "en.vtt", "English", text
+            texts[n] = _convert(source, [(None, os.path.join(tmp, f"out{n}.vtt"))])[0]
+        if inside:
+            outputs: list[tuple[int | None, str]] = [(index, os.path.join(tmp, f"out{n}.vtt")) for n, index in inside]
+            got = _convert(plex.file_url(part.get("key")), outputs, plex.headers())
+            texts.update({n: text for (n, _), text in zip(inside, got, strict=True)})
+    return _numbered(
+        [(_label(_tag(s), "SDH" if s.get("hearingImpaired") else ""), texts[n]) for n, s in enumerate(chosen)]
+    )
