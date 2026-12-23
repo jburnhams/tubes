@@ -88,16 +88,38 @@ def status(video_id: str, start: bool = True) -> Row:
     return dict(state="fetching", tracks=[])
 
 
-def _run(video_id: str) -> None:
+def wanted(video_id: str) -> bool:
+    """Whether asking now would fetch something: not yet asked about (or with none, a day ago), not being fetched and not just failed."""
+    found = _index(video_id)
+    if found and (found.get("tracks") or cache.utcnow() - datetime.fromisoformat(found["checked"]) < RECHECK):
+        return False
+    with _lock:
+        return video_id not in _running and time.monotonic() - _failed.get(video_id, -RETRY_SECONDS) >= RETRY_SECONDS
+
+
+def warm(video_id: str) -> str | None:
+    """Fetch a video's subtitles here and now, ahead of a play (prefetch.py), when they are wanted; returns why it failed, if it did."""
+    if not wanted(video_id):
+        return None
+    with _lock:
+        if video_id in _running:
+            return None
+        _running.add(video_id)
+    return _run(video_id)
+
+
+def _run(video_id: str) -> str | None:
     try:
         fetch(video_id)
     except Exception as e:  # a thread's error would otherwise be lost, and playback never depends on this
         print(f"tubes: subtitles of {video_id}: {plex.redact(str(e))}", flush=True)
         with _lock:
             _failed[video_id] = time.monotonic()
+        return plex.redact(str(e))
     finally:
         with _lock:
             _running.discard(video_id)
+    return None
 
 
 def fetch(video_id: str) -> list[Row]:

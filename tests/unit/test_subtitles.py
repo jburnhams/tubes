@@ -221,3 +221,38 @@ def test_english_variants_are_taken_in_order():
     us = dict(streamType=3, languageTag="en-US", codec="srt", key="/library/streams/1")
     gb = dict(streamType=3, languageTag="en-GB", codec="srt", index=3)
     assert subtitles.choose_plex([us, gb]) == gb
+
+
+def test_prefetch_fetches_subtitles_ahead(monkeypatch):
+    from library import seed
+
+    from tubes import prefetch
+
+    seed()
+    asked = []
+    monkeypatch.setattr(subtitles.fetcher, "platform", lambda v: "iplayer")
+    monkeypatch.setattr(iplayer, "captions", lambda pid: asked.append(pid) or TTML)
+    ahead = prefetch.Prefetcher(clock=lambda: 1000.0)
+    monkeypatch.setattr(ahead, "candidates", lambda: ["nothing", "aaaaaaaaaaa"])
+    assert ahead.subtitles_step(1000.0) == "aaaaaaaaaaa"
+    assert asked == ["aaaaaaaaaaa"] and ahead.count == 1
+    assert ahead.subtitles_step(1000.0) == "none"
+    assert subtitles.warm("aaaaaaaaaaa") is None and len(asked) == 1
+
+    def slow(pid):
+        raise iplayer.IplayerError("429 too many requests")
+
+    monkeypatch.setattr(iplayer, "captions", slow)
+    ahead.subtitle("bbbbbbbbbbb", 1000.0)
+    assert ahead.paused_until == 1000.0 + prefetch.PAUSE_SECONDS
+    live = dict(live="live", gone=False, platform="youtube")
+    monkeypatch.setattr(prefetch.library, "video", lambda v: live)
+    later = 1000.0 + prefetch.PAUSE_SECONDS * 48
+    assert ahead.subtitles_step(later) == "none"  # a live stream is left alone
+    monkeypatch.setattr(prefetch.library, "video", lambda v: dict(live, live=None))
+    monkeypatch.setattr(subtitles, "wanted", lambda v: True)
+    monkeypatch.setattr(subtitles, "_running", {"nothing"})
+    assert subtitles.warm("nothing") is None  # already being fetched
+    before = ahead.count
+    monkeypatch.setattr(subtitles, "warm", lambda v: None)
+    assert ahead.subtitles_step(later) == "nothing" and ahead.count == before + 1
