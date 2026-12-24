@@ -40,6 +40,7 @@ import os
 import shutil
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 from collections.abc import Callable, Iterable, Sequence
@@ -768,7 +769,10 @@ def pipeline(
     out = cache.folder(job.video_id)
     rv, wv = os.pipe()
     ra, wa = os.pipe()
-    with open(os.path.join(out, LOG), "ab") as log:
+    with (
+        tempfile.TemporaryDirectory(prefix="tubes-frag-", ignore_cleanup_errors=True) as tmp,
+        open(os.path.join(out, LOG), "ab") as log,
+    ):
         try:
             ff = subprocess.Popen(
                 hls_command(video_fd=rv, audio_fd=ra),
@@ -782,8 +786,8 @@ def pipeline(
             for fmt, pipe, part in ((video_fmt, wv, "video"), (audio_fmt, wa, "audio")):
                 # yt-dlp writes each fragment of a fragmented format to a file in its working folder while streaming to stdout,
                 # under the same name (`--Frag1`) whatever the video or stream: each gets a folder of its own
-                scratch = os.path.join(out, f"frag-{part}")
-                os.makedirs(scratch, exist_ok=True)
+                scratch = os.path.join(tmp, part)
+                os.mkdir(scratch)
                 job.procs.append(
                     subprocess.Popen(
                         stream_command(fmt, os.path.abspath(info_path), signed_in, job.auto_client),
@@ -804,9 +808,7 @@ def pipeline(
         if job.cancelled:
             job.stop()  # a stop that came while they were starting saw only some of them
         stalled = not job.cancelled and watch(job)
-    codes = [p.wait() for p in job.procs]
-    for part in ("video", "audio"):
-        shutil.rmtree(os.path.join(out, f"frag-{part}"), ignore_errors=True)
+        codes = [p.wait() for p in job.procs]
     return outcome(job, codes, stalled, duration)
 
 

@@ -119,11 +119,9 @@ def test_each_download_runs_in_a_folder_of_its_own(monkeypatch, fake_ytdlp, tmp_
     cwds = tmp_path / "cwds"
     monkeypatch.setenv("FAKE_YTDLP_CWDS", str(cwds))
     assert fetcher.start("aaaaaaaaaaa", background=False)["state"] == "ready"
-    out = cache.folder("aaaaaaaaaaa")
-    assert sorted(cwds.read_text(encoding="utf8").splitlines()) == [
-        os.path.realpath(os.path.join(out, f"frag-{part}")) for part in ("audio", "video")
-    ]
-    assert not [n for n in os.listdir(out) if n.startswith("frag-")]
+    used = cwds.read_text(encoding="utf8").splitlines()
+    assert sorted(os.path.basename(d) for d in used) == ["audio", "video"]
+    assert not any(os.path.exists(d) for d in used)
 
 
 def test_a_probe_without_usable_streams_is_tried_once_more(monkeypatch):
@@ -375,14 +373,9 @@ def test_pipeline_wires_two_downloads_into_ffmpeg(monkeypatch):
     assert (
         ff.cmd[7] == f"pipe:{fds[0]}" and ff.cmd[9] == f"pipe:{fds[1]}" and ff.kw["cwd"] == cache.folder("aaaaaaaaaaa")
     )
-    assert v.cmd[-6:] == ["-f", "399", "--load-info-json", "/c/probe.json", "-o", "-"] and a.cmd[-6:] == [
-        "-f",
-        "140",
-        "--load-info-json",
-        "/c/probe.json",
-        "-o",
-        "-",
-    ]
+    probe = os.path.abspath("/c/probe.json")  # the downloads run elsewhere (and Windows gives it a drive)
+    assert v.cmd[-6:] == ["-f", "399", "--load-info-json", probe, "-o", "-"]
+    assert a.cmd[-6:] == ["-f", "140", "--load-info-json", probe, "-o", "-"]
     assert isinstance(v.kw["stdout"], int) and isinstance(a.kw["stdout"], int)
     for fd in (*fds, v.kw["stdout"], a.kw["stdout"]):
         with pytest.raises(OSError, match=r"Bad file descriptor|handle is invalid"):
