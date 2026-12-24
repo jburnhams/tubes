@@ -297,6 +297,17 @@ class Break(Answer):
     limit_minutes: float = Field(description="The longest a break lasts when its page never says it is done.")
 
 
+class SubtitleTrack(Answer):
+    file: str
+    language: str
+    label: str
+
+
+class Subtitles(Answer):
+    state: Literal["ready", "fetching", "failed"] = Field(description="`fetching`: ask again shortly.")
+    tracks: list[SubtitleTrack]
+
+
 class SegmentKind(Answer):
     id: str
     label: str

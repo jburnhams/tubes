@@ -29,6 +29,7 @@ import { Link, useNavigate, useParams } from 'react-router'
 import { Button, DataView, TagLozenge, describeHttpError, format, HttpError, type Load, type MediaHeading, type MediaNext, type MediaSpanData, type MediaStat, MediaPlayer, type PlayerWarningEvent, type SpanOutcome, useAsyncAction, useLoad, usePlayerWarnings } from 'strata-react'
 import { api, describeError, keys, paths, withBase, type BreakEvent, type Channel, type Segment, type SegmentKind, type Segments, type Stream, type TagOut, type Video, type VideoDetail } from '../api'
 import { attachStream, startingAt } from '../player'
+import { useCaptions } from './captions'
 import { decodes } from '../decodes'
 import { Avatar, RowsSkeleton, VideoRow, useChannelsById } from './cards'
 import { countFor, iplayerText, runningTime, viewsAndAge } from './format'
@@ -142,10 +143,11 @@ export function Player({ src, title, heading, next, segments, kinds, length, gro
   const onSpan = useCallback((s: MediaSpanData, what: SpanOutcome) => { if (what === 'skipped') seen.mark(s.start, s.end) }, [seen])
   const breakLoad = useLoad({ queryKey: keys.break, queryFn: api.break })    // no break (not an error) until it answers, or if it fails
   const breakNow = breakLoad.status === 'ready' ? breakLoad.data : undefined
+  const captions = useCaptions(copyId.split('~')[0])          // the video's, not the copy's (a Plex native copy is `<id>~native`)
   const pause = useBreak(element, breakNow, useCallback((e: BreakEvent) => { void api.breakEvent(copyId, e).catch(() => undefined) }, [copyId]))
   return (
     <div ref={box}>
-      <MediaPlayer kind="video" label={title} sources={[{ src, title, duration: length ?? undefined }]} attach={attach} autoPlay growing={growing !== undefined ? { status: growing } : undefined}
+      <MediaPlayer kind="video" label={title} sources={[{ src, title, duration: length ?? undefined }]} attach={attach} autoPlay {...captions} growing={growing !== undefined ? { status: growing } : undefined}
         spans={spans} spanKinds={spanKinds} onSpan={onSpan} warning={warning} gain={gain} boost={BOOST} heading={pause.due && breakNow?.url ? undefined : heading} next={pause.due && breakNow?.url ? undefined : next} stats={pause.due && breakNow?.url ? undefined : stats}
         status={breakNow?.url && !pause.due ? <Button variant="ghost" size="sm" onClick={pause.start}>Break now · next in <span className="tabular-nums">{runningTime(pause.left)}</span></Button> : undefined}
         overlay={media => pause.due && breakNow?.url ? <BreakFrame url={breakNow.url} limitMinutes={breakNow.limit_minutes} onDone={pause.end} /> : picked && (

@@ -243,6 +243,8 @@ export const handlers = [
   // The break, as the server reads it from the settings: no page while it is off.
   http.get(at(paths.break), () => { mock.breakReads++; return HttpResponse.json(breakOf(mock.settings)) }),
   // The first video has an intro, a sponsor read and end cards; the rest have nothing to skip.
+  http.get(at('/api/videos/:id/subtitles'), ({ params }) => HttpResponse.json({ state: 'ready', tracks: params.id === 'wo000000000' ? [{ file: 'en.vtt', language: 'en', label: 'English' }] : [] })),
+  http.get(at('/api/videos/:id/subtitles/:file'), () => new HttpResponse('WEBVTT\n\n00:00.000 --> 00:05.000\nThe first throw of the day.\n', { headers: { 'Content-Type': 'text/vtt' } })),
   http.get(at('/api/videos/:id/segments'), ({ params }) => HttpResponse.json({ segments: params.id === 'wo000000000' ? sampleSegments : [], categories: kindsFor(mock.settings), error: null })),
   http.put(at(paths.settings), async ({ request }) => {
     const body = (await request.json()) as Partial<Settings>

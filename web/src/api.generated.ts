@@ -1001,6 +1001,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/videos/{video_id}/subtitles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Subtitles
+         * @description The video's English subtitles, asked of its source in the background the first time (subtitles.py).
+         */
+        get: operations["get_subtitles_api_videos__video_id__subtitles_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/videos/{video_id}/subtitles/{name}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Subtitle File */
+        get: operations["get_subtitle_file_api_videos__video_id__subtitles__name__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/videos/{video_id}/up-next": {
         parameters: {
             query?: never;
@@ -2235,6 +2272,26 @@ export interface components {
              * @description none: there is no copy and no fetch.
              */
             state: ("fetching" | "partial" | "ready" | "failed") | "none";
+        };
+        /** SubtitleTrack */
+        SubtitleTrack: {
+            /** File */
+            file: string;
+            /** Label */
+            label: string;
+            /** Language */
+            language: string;
+        };
+        /** Subtitles */
+        Subtitles: {
+            /**
+             * State
+             * @description `fetching`: ask again shortly.
+             * @enum {string}
+             */
+            state: "ready" | "fetching" | "failed";
+            /** Tracks */
+            tracks: components["schemas"]["SubtitleTrack"][];
         };
         /** Suggestion */
         Suggestion: {
@@ -4651,6 +4708,69 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Stream"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_subtitles_api_videos__video_id__subtitles_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                video_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Subtitles"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_subtitle_file_api_videos__video_id__subtitles__name__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                video_id: string;
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
                 };
             };
             /** @description Validation Error */

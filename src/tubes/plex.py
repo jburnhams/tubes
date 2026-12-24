@@ -44,6 +44,7 @@ PREFIX = "plex-"
 FILMS = "plex-films"  # the channel films followed one by one are kept under
 FILTER = "plex-filter-"
 VIDEO_ID = re.compile(r"^plex-(\d{1,12})$")
+STREAM = re.compile(r"^/library/streams/\d+$")
 PART = re.compile(r"^/library/parts/\d+/\d+/file\.[A-Za-z0-9]{1,8}$")
 IMAGE = re.compile(r"^/library/(metadata|media)/\d+/[A-Za-z]+(/\d+){1,2}$")
 FILTER_KEYS = (
@@ -130,6 +131,13 @@ def image_bytes(path: str) -> bytes:
     if not IMAGE.match(path or ""):
         raise PlexError("That is not a Plex picture.")
     return _get(path, accept="image/*")
+
+
+def download(key: str) -> bytes:
+    """A file Plex serves whole by its key, such as a subtitle file kept beside a film (`/library/streams/<id>`)."""
+    if not STREAM.match(key or ""):
+        raise PlexError(f"{key!r} is not a Plex stream.")
+    return _get(key, accept="*/*")
 
 
 def file_url(part_key: str | None) -> str:

@@ -3466,6 +3466,56 @@
     "title": "Stream",
     "type": "object"
    },
+   "SubtitleTrack": {
+    "properties": {
+     "file": {
+      "title": "File",
+      "type": "string"
+     },
+     "label": {
+      "title": "Label",
+      "type": "string"
+     },
+     "language": {
+      "title": "Language",
+      "type": "string"
+     }
+    },
+    "required": [
+     "file",
+     "language",
+     "label"
+    ],
+    "title": "SubtitleTrack",
+    "type": "object"
+   },
+   "Subtitles": {
+    "properties": {
+     "state": {
+      "description": "`fetching`: ask again shortly.",
+      "enum": [
+       "ready",
+       "fetching",
+       "failed"
+      ],
+      "title": "State",
+      "type": "string"
+     },
+     "tracks": {
+      "items": {
+       "$ref": "#/components/schemas/SubtitleTrack"
+      },
+      "title": "Tracks",
+      "type": "array"
+     }
+    },
+    "required": [
+     "state",
+     "tracks"
+    ],
+    "title": "Subtitles",
+    "type": "object"
+   },
    "Suggestion": {
     "properties": {
      "channel_id": {
@@ -7942,6 +7992,92 @@
      }
     },
     "summary": "Get Stream"
+   }
+  },
+  "/api/videos/{video_id}/subtitles": {
+   "get": {
+    "description": "The video's English subtitles, asked of its source in the background the first time (subtitles.py).",
+    "operationId": "get_subtitles_api_videos__video_id__subtitles_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "video_id",
+      "required": true,
+      "schema": {
+       "title": "Video Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Subtitles"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Get Subtitles"
+   }
+  },
+  "/api/videos/{video_id}/subtitles/{name}": {
+   "get": {
+    "operationId": "get_subtitle_file_api_videos__video_id__subtitles__name__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "video_id",
+      "required": true,
+      "schema": {
+       "title": "Video Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "title": "Name",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Get Subtitle File"
    }
   },
   "/api/videos/{video_id}/up-next": {

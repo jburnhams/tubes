@@ -37,6 +37,8 @@ API (JSON):
   GET  /api/plays/summary?days=           the last `days` of viewing in numbers: plays by outcome and by source, seconds seen, channel visits by source
   GET  /api/channel-views?limit=&after=   a page of visits to channel pages, newest first, with where each came from: {items, has_more}
   POST /api/channels/{id}/views {source, detail}   someone opened the channel's page, and from where
+  GET  /api/videos/{id}/subtitles         {state: ready|fetching|failed, tracks: [{file, language, label}]}: its English subtitles
+  GET  /api/videos/{id}/subtitles/{file}  one track as WebVTT
   GET  /api/videos/{id}/stream             the stream status: {state, segments, seconds, complete, playable, error, formats, plays, last_played}
   POST /api/videos/{id}/break-event         a break started or ended (what the page did with the video), for the log (204)
   POST /api/videos/{id}/stall              the player stalled with the copy ahead of it: what it saw, for the log (204)
@@ -103,6 +105,7 @@ from tubes import (
     quota,
     segments,
     settings,
+    subtitles,
     tag_images,
     tagging,
     upnext,
@@ -628,6 +631,20 @@ def create_app(recover: bool = True) -> FastAPI:
         """The parts of the video the player can skip, and what it does in each kind (segments.py)."""
         video_or_404(video_id)
         return segments.for_video(video_id)
+
+    @app.get("/api/videos/{video_id}/subtitles", responses=answer(A.Subtitles))
+    def get_subtitles(video_id: str):
+        """The video's English subtitles, asked of its source in the background the first time (subtitles.py)."""
+        video_or_404(video_id)
+        return subtitles.status(video_id)
+
+    @app.get("/api/videos/{video_id}/subtitles/{name}")
+    def get_subtitle_file(video_id: str, name: str):
+        video_or_404(video_id)
+        p = subtitles.file_path(video_id, name)
+        if p is None:
+            raise HTTPException(404, "no such file")
+        return FileResponse(p, media_type="text/vtt; charset=utf-8", headers={"Cache-Control": "private, max-age=3600"})
 
     @app.get("/api/videos/{video_id}/stream", responses=answer(A.Stream))
     def get_stream(video_id: str):

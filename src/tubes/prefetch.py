@@ -14,7 +14,11 @@ Going easy on YouTube: each prefetch is a probe (two at once when signed in, as 
 a time, GAP_SECONDS apart, never while a play's fetch runs, at most `prefetch_per_day` a day; a video whose prefetch failed is not tried
 again for RETRY_HOURS, and YouTube asking to slow down ("try again later", "not a bot") pauses prefetching for PAUSE_SECONDS. iPlayer
 episodes are prefetched too (their first segment comes 0.5-2.3 s after Play; their intro points come from iPlayer itself, segments.py);
-live and scheduled streams are not."""
+live and scheduled streams are not.
+
+Subtitles (subtitles.py) are fetched ahead too: with each prefetched start, and, once no start is due, for the other videos on those two
+lists one at a time, Plex ones included (their video needs no prefetch, but taking a text track out of a large file takes about a
+minute). Asking YouTube this way counts towards the day's limit like a prefetch."""
 
 import datetime
 import itertools
@@ -25,7 +29,7 @@ from collections.abc import Callable
 
 from strata_python.tasks import Ticker
 
-from tubes import cache, fetcher, library, segments, settings, upnext, ytdlp
+from tubes import cache, fetcher, library, segments, settings, subtitles, upnext, ytdlp
 from tubes.db import Row
 from tubes.shape import arr, obj
 
@@ -71,6 +75,7 @@ class Prefetcher:
         self.tried: dict[str, float] = {}  # video id -> when its prefetch last ran
         self.day: datetime.date | None = None
         self.count, self.paused_until = 0, 0.0
+        self.subtitled: dict[str, float] = {}  # video id -> when its subtitles were last asked for
         self.last: Row | None = None
 
     def candidates(self) -> list[str]:
@@ -133,14 +138,39 @@ class Prefetcher:
             and obj(cache.entry(vid)).get("state") == "failed"
         ):
             cache.forget([vid])  # nothing to show for it; tried again after RETRY_HOURS
+        if not error:
+            self.subtitle(vid, now)
         self.last = dict(
             video_id=vid, wanted=want, seconds=st.get("seconds", 0), state=st["state"], error=error, at=cache.stamp()
         )
         return vid
 
+    def subtitle(self, video_id: str, now: float) -> None:
+        self.subtitled[video_id] = now
+        error = subtitles.warm(video_id)
+        if error and SLOW_DOWN.search(error):
+            self.paused_until = now + PAUSE_SECONDS
+
+    def subtitles_step(self, now: float) -> str:
+        """The subtitles of the next listed video that lacks them; returns its id, or `none`."""
+        for vid in self.candidates():
+            if now - self.subtitled.get(vid, -1e12) < RETRY_HOURS * 3600 or not subtitles.wanted(vid):
+                continue
+            v = library.video(vid)
+            if not v or v["live"] in ("live", "upcoming") or v["gone"]:
+                continue
+            if (v["platform"] or "youtube") == "youtube":
+                self.count += 1
+            self.subtitle(vid, now)
+            return vid
+        return "none"
+
     def tick(self) -> float:
         """One step; the seconds to wait before the next."""
-        return WAITS.get(self.step(), GAP_SECONDS)
+        did = self.step()
+        if did == "none":  # no start is due: the subtitles of what is listed
+            did = self.subtitles_step(self.clock())
+        return WAITS.get(did, GAP_SECONDS)
 
     def failed(self, e: BaseException) -> None:
         print(f"tubes: prefetch failed: {e}", file=sys.stderr, flush=True)

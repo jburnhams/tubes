@@ -423,3 +423,7 @@ Similar to last watched is a static list: `upnext.refresh` makes it again in a t
 ## 2026-12-20: a Plex film's late sound is padded, not moved to the start
 
 PAW Patrol: The Mighty Movie has its first sound packet at 14.7 s (picture at 0). ffmpeg wrote the converted sound from time 0, so it played about 14.8 s early the whole film; a muxed segment 100 held video 400 s but audio 385 s. `fetcher.sound` now starts with `aresample=async=1:first_pts=0`, which pads silence up to the first sound (checked on the real file: audio within 0.15 s of the picture). Cached copies made before the change are not marked: the scan was by hand (first video and audio pts of a middle segment of every copy; over 0.5 s apart is the bug), found only that film, and it was deleted with its `loudness` row and fetched again. There were no partial Plex copies, so no stale `prefix.*`; a future change to `sound()` still needs the cached `plex-*` copies, their loudness rows and any prefixes removed.
+
+## 2026-12-23: subtitles
+
+English subtitles (`subtitles.py`): iPlayer's TTML, YouTube's captions, a Plex file's text tracks, as WebVTT the player loads as `<track>`s; fetched at first watch and ahead by prefetch. Of 1,002 Plex videos still on the server, 422 have English text, 124 only picture subtitles (PGS, VobSub), 450 none. Picture subtitles are not converted yet: Tesseract through strata-models read them well in a trial (about 45 lines checked by eye; capital I read as `|` is the common slip), 13 s for an episode and 80 s for a film, plus reading the file (8 s to 5 min).
