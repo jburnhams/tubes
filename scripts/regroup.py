@@ -1,6 +1,6 @@
 #!/usr/bin/env -S uv run --script
 # /// script
-# requires-python = ">=3.11"
+# requires-python = ">=3.13"
 # dependencies = ["numpy>=2", "scipy>=1.14", "scikit-learn>=1.5", "igraph>=0.11", "leidenalg>=0.10", "strata-python[db]>=1.0.13,<2"]
 # ///
 """Make the groups of videos again (src/tubes/groups.py), from what the videos say: `scripts/regroup.py OUT.json`, then `tubes groups renew

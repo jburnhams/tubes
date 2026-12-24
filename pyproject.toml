@@ -7,7 +7,7 @@ name = "tubes"
 version = "0.1.0"        # the single source of truth: `tubes.__version__` reads it back with importlib.metadata
 description = "Home video server: a library of YouTube channels, iPlayer programmes and Plex films, fetched on first play and streamed while they download"
 readme = "README.md"
-requires-python = ">=3.11"
+requires-python = ">=3.13"
 dependencies = [
     # strata-python brings FastAPI, uvicorn and pydantic, and with [db] SQLAlchemy, Alembic and psycopg (strata_python.db, the shared database);
     # a major release may break, so the cap is the next major (read its CHANGELOG before raising it). uv.lock pins the release.
@@ -65,7 +65,7 @@ fail_under = 99
 
 [tool.ruff]
 line-length = 120            # strata-python's gate: `ruff format` at 120, as every strata app
-target-version = "py311"
+target-version = "py313"
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP", "SIM", "RUF", "C4", "PT", "S", "TID"]     # python-app-template's set
@@ -88,7 +88,7 @@ ignore = [
 
 [tool.pyright]
 include = ["src"]
-pythonVersion = "3.11"
+pythonVersion = "3.13"
 typeCheckingMode = "strict"
 
 # scripts/check runs strata-python's gate: ruff, ruff format, pyright (strict) and ty over these, then the unit tests with coverage.
