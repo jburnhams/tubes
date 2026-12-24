@@ -330,7 +330,7 @@ def started() -> set[str]:
         }
 
 
-def kept(key: Hashable, build: Callable[[], T], clock: Callable[[], float] = time.monotonic) -> T:
+def kept[T](key: Hashable, build: Callable[[], T], clock: Callable[[], float] = time.monotonic) -> T:
     """The ranking `build` makes for this list, kept until `changed` or TTL, and served for up to STALE more while a fresh one is built behind it (the list is named by `key`: what it is of, not when it was asked)."""
     now = clock()
     key = (db.engine().url.render_as_string(hide_password=True), key)
@@ -354,7 +354,7 @@ def _is_table(key: Hashable) -> bool:
     return isinstance(key, tuple) and isinstance(key[1], tuple) and key[1][:1] == (TABLE,)  # type: ignore[index]
 
 
-def _build(key: Hashable, build: Callable[[], T], clock: Callable[[], float], own: bool) -> T:
+def _build[T](key: Hashable, build: Callable[[], T], clock: Callable[[], float], own: bool) -> T:
     """Make the ranking and keep it; `own` is the background build, which alone clears its marker in _BUILDING."""
     try:
         gen = generation  # read before the build: a play that lands during it leaves this ranking out of date
