@@ -105,6 +105,7 @@ from tubes import (
     quota,
     segments,
     settings,
+    subtitle_queue,
     subtitles,
     tag_images,
     tagging,
@@ -761,6 +762,7 @@ def create_app(recover: bool = True) -> FastAPI:
 def main(argv: Sequence[str] | None = None) -> None:
     app = create_app()
     app.state.prefetch.start()
+    subtitle_queue.Queue().start()
     web.serve(
         app,
         argv,

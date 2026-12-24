@@ -1,5 +1,12 @@
 # Progress log
 
+## 2026-12-24: Picture subtitles read by OCR
+
+- Asked for: convert Plex videos that only have picture subtitles, queued when a video is added.
+- `subtitle_ocr.py`: PyAV reads the PGS or VobSub stream, cues are drawn black on white and read a page of 30 at a time by strata-models' `ocr` role (Tesseract). `subtitles.py` uses it when there is no English text stream, so a video opened before the queue reached it is read then.
+- `subtitle_queue.py`: a loop in the server takes Plex videos newest added first and reads those that need it; ids dealt with are in `data/subtitles/queue.json`. It waits while a video is being fetched for a play.
+- New dependencies: `av`, `pillow`. Italics are lost.
+
 ## 2026-12-14: Up next is picked by the shared recommender
 
 - Asked for (the owner, 2026-12-14): move the apps onto one shared recommendation engine, so a change to it benefits all of them, and have Tubes not always recommend the same, most popular, videos. Up next was `library.shuffle`, a plain random pick.

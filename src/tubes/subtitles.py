@@ -8,8 +8,8 @@ into WebVTT:
   YouTube  yt-dlp's `json3`: the uploader's English captions, else YouTube's automatic ones (those of the original speech when it is
            English, else its machine translation). json3 rather than VTT, whose automatic captions repeat each line as it rolls.
   Plex     the file's English text track (not a "forced" one, which only translates foreign lines): a file beside the video is downloaded, one
-           inside it is taken out by ffmpeg, which reads the whole file (about a minute for a large film). Picture subtitles (PGS, VobSub)
-           would need reading by OCR and are left out.
+           inside it is taken out by ffmpeg, which reads the whole file (about a minute for a large film). Where the only English ones are
+           pictures (PGS, VobSub), they are read by OCR (subtitle_ocr.py).
 
 A video found to have none is asked about again after `RECHECK` (captions are added after upload)."""
 
@@ -23,9 +23,10 @@ import time
 import xml.etree.ElementTree as ET
 from datetime import datetime, timedelta
 
+from strata_python.clients import models as service
 from strata_python.files import write_json_atomic
 
-from tubes import cache, fetcher, iplayer, plex, settings, ytdlp
+from tubes import cache, fetcher, iplayer, plex, settings, subtitle_ocr, ytdlp
 from tubes.db import Row
 from tubes.shape import Json, arr, obj, objs
 
@@ -85,7 +86,7 @@ def status(video_id: str, start: bool = True) -> Row:
         if not start:
             return dict(state="ready", tracks=[])
         _running.add(video_id)
-    threading.Thread(target=_run, args=(video_id,), name=f"subtitles-{video_id}", daemon=True).start()
+    threading.Thread(target=_run, args=(video_id, "high"), name=f"subtitles-{video_id}", daemon=True).start()
     return dict(state="fetching", tracks=[])
 
 
@@ -98,9 +99,10 @@ def wanted(video_id: str) -> bool:
         return video_id not in _running and time.monotonic() - _failed.get(video_id, -RETRY_SECONDS) >= RETRY_SECONDS
 
 
-def warm(video_id: str) -> str | None:
-    """Fetch a video's subtitles here and now, ahead of a play (prefetch.py), when they are wanted; returns why it failed, if it did."""
-    if not wanted(video_id):
+def warm(video_id: str, again: bool = False) -> str | None:
+    """Fetch a video's subtitles here and now, ahead of a play (prefetch.py), when they are wanted (`again`: whatever was found before);
+    returns why it failed, if it did."""
+    if not again and not wanted(video_id):
         return None
     with _lock:
         if video_id in _running:
@@ -109,9 +111,9 @@ def warm(video_id: str) -> str | None:
     return _run(video_id)
 
 
-def _run(video_id: str) -> str | None:
+def _run(video_id: str, priority: service.Priority = "low") -> str | None:
     try:
-        fetch(video_id)
+        fetch(video_id, priority)
     except Exception as e:  # a thread's error would otherwise be lost, and playback never depends on this
         print(f"tubes: subtitles of {video_id}: {plex.redact(str(e))}", flush=True)
         with _lock:
@@ -123,14 +125,14 @@ def _run(video_id: str) -> str | None:
     return None
 
 
-def fetch(video_id: str) -> list[Row]:
+def fetch(video_id: str, priority: service.Priority = "low") -> list[Row]:
     """Ask the video's source for its English subtitles now, write them as WebVTT and return the tracks. Raises when the source cannot be
     asked (nothing is recorded, so it is asked again)."""
     where = fetcher.platform(video_id)
     if where == "iplayer":
         found = _iplayer(video_id)
     elif where == "plex":
-        found = _plex(video_id)
+        found = _plex(video_id, priority)
     else:
         found = _youtube(video_id)
     out = folder(video_id)
@@ -363,6 +365,22 @@ def choose_plex(streams: list[Json]) -> list[Json]:
     return english[:MOST]
 
 
+def choose_picture(streams: list[Json]) -> Json | None:
+    """The English picture stream to read when there is no text one: inside the file, not forced, the best variant, not SDH first."""
+    pictures = [
+        s
+        for s in streams
+        if s.get("streamType") == 3
+        and preference(_tag(s)) is not None
+        and str(s.get("codec") or "").lower() in subtitle_ocr.PICTURE_CODECS
+        and not s.get("forced")
+        and not s.get("key")
+        and isinstance(s.get("index"), int)
+    ]
+    pictures.sort(key=lambda s: (preference(_tag(s)), _sdh(s), s["index"]))
+    return pictures[0] if pictures else None
+
+
 def extract_command(source: str, outputs: list[tuple[int | None, str]], headers: str | None = None) -> list[str]:
     """ffmpeg turning a text subtitle file (one output, index None), or streams of a video (by index), into WebVTT files, in one read."""
     cmd = [settings.get("ffmpeg"), "-hide_banner", "-loglevel", "error", "-nostdin", "-y"]
@@ -384,7 +402,8 @@ def _convert(source: str, outputs: list[tuple[int | None, str]], headers: str | 
     return texts
 
 
-def _plex(video_id: str) -> Found:
+def _part(video_id: str) -> Json:
+    """The file Plex has for a video, with its streams."""
     base = fetcher.base_id(video_id)
     m = plex.item(plex.rating_key(base))
     media = objs(obj(m).get("Media"))
@@ -392,7 +411,28 @@ def _plex(video_id: str) -> Found:
     part = parts[0] if parts else None
     if part is None:
         raise plex.PlexError("Plex has no file for this video.")
-    chosen = choose_plex([obj(x) for x in arr(part.get("Stream"))])
+    return part
+
+
+def needs_reading(video_id: str) -> bool:
+    """Whether a Plex video's English subtitles are only pictures, and have not been read."""
+    found = _index(video_id)
+    if found and found.get("tracks"):
+        return False
+    streams = [obj(x) for x in arr(_part(video_id).get("Stream"))]
+    return not choose_plex(streams) and choose_picture(streams) is not None
+
+
+def _plex(video_id: str, priority: service.Priority) -> Found:
+    part = _part(video_id)
+    streams = [obj(x) for x in arr(part.get("Stream"))]
+    chosen = choose_plex(streams)
+    picture = None if chosen else choose_picture(streams)
+    if picture is not None:
+        url, index = plex.file_url(part.get("key")), int(picture["index"])
+        read = subtitle_ocr.read(url, index, plex.headers(), priority)
+        text = vtt([(a, b, _lines(escape(t))) for a, b, t in read])
+        return [("en.vtt", _label(_tag(picture), "SDH" if _sdh(picture) else ""), text)]
     with tempfile.TemporaryDirectory() as tmp:
         texts: dict[int, str] = {}  # by place in `chosen`
         inside: list[tuple[int, int]] = []  # (place, stream index)
