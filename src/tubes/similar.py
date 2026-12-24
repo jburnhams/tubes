@@ -166,7 +166,12 @@ def embed_missing(limit: int = 0, now: str | None = None) -> int:
         if not rows:
             break
         made = service.embed_text(
-            [text(r["channel"], r["title"], r["description"]) for r in rows], "tubes", "low", MODEL, batch=BATCH, timeout=WAIT_SECONDS
+            [text(r["channel"], r["title"], r["description"]) for r in rows],
+            "tubes",
+            "low",
+            MODEL,
+            batch=BATCH,
+            timeout=WAIT_SECONDS,
         )
         done += save({r["id"]: np.asarray(v, dtype=np.float32) for r, v in zip(rows, made.vectors, strict=True)}, now)
     return done

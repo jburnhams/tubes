@@ -11,8 +11,10 @@ def strata_python(text: str) -> str:
     return found[1]
 
 
-def test_the_regroup_script_asks_for_the_strata_python_the_app_needs():
-    """The script has its own libraries (`uv run`) but imports the app's code, so an older strata-python fails only when the weekly job runs."""
+def test_the_regroup_script_allows_the_strata_python_the_app_is_on():
+    """The script has its own libraries (`uv run`, which takes the newest its range allows) but imports the app's code, so a range capped below
+    the app's fails only when the weekly job runs. A raised lower bound alone (Dependabot) changes nothing."""
     project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf8"))["project"]["dependencies"]
     script = (ROOT / "scripts" / "regroup.py").read_text(encoding="utf8")
-    assert strata_python(script) in project
+    cap = strata_python(script).rsplit(",", 1)[1]
+    assert cap.startswith("<") and any(d.startswith("strata-python[db]") and d.endswith("," + cap) for d in project)
