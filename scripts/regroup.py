@@ -1,7 +1,7 @@
 #!/usr/bin/env -S uv run --script
 # /// script
 # requires-python = ">=3.11"
-# dependencies = ["numpy>=2", "scipy>=1.14", "scikit-learn>=1.5", "igraph>=0.11", "leidenalg>=0.10", "strata-python[db]>=1.0.12,<2"]
+# dependencies = ["numpy>=2", "scipy>=1.14", "scikit-learn>=1.5", "igraph>=0.11", "leidenalg>=0.10", "strata-python[db]>=1.0.13,<2"]
 # ///
 """Make the groups of videos again (src/tubes/groups.py), from what the videos say: `scripts/regroup.py OUT.json`, then `tubes groups renew
 OUT.json`. Run now and then (weekly on the server), so a programme or a topic that is new gets a group; `tubes sort` places new videos in the

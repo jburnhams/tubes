@@ -317,7 +317,10 @@ def cmd_sort(args: argparse.Namespace) -> int:
 def cmd_embed(args: argparse.Namespace) -> int:
     try:
         n = similar.embed_missing(args.limit)
-    except (service.Unavailable, service.JobFailed, TimeoutError) as e:
+    except TimeoutError as e:  # busy, not broken: what is left is embedded next time, and the sync is not failed for it
+        print(f"  strata-models is busy, left for next time: {e}", file=sys.stderr)
+        return 0
+    except (service.Unavailable, service.JobFailed) as e:
         print(f"  strata-models gave no answer: {e}", file=sys.stderr)
         return 1
     return out(args, dict(embedded=n), f"  {n} video(s) embedded")
