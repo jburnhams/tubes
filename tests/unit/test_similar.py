@@ -79,7 +79,8 @@ def test_text_and_missing():
 
 
 def fake_service(monkeypatch: pytest.MonkeyPatch, calls: list[tuple[int, str | None]]):
-    def embed_text(texts, app, priority="normal", model=None, **_):
+    def embed_text(texts, app, priority="normal", model=None, timeout=None, **_):
+        assert timeout == similar.WAIT_SECONDS  # never without limit: the sync this runs in has one
         calls.append((len(texts), model))
         return service.TextEmbeddings([list(vec(1, len(t) % 7)) for t in texts], model, similar.DIMENSIONS)
 

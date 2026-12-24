@@ -1,5 +1,9 @@
 # Progress log
 
+## 2026-12-24: A busy graphics card no longer times out the sync
+
+- `tubes-sync` hit its 30 minute limit: a training job held the card, so strata-models left the `text-embed` job queued. `tubes embed` now waits five minutes, then leaves the videos for next time (the eviction after it still runs).
+
 ## 2026-12-24: Job failures
 
 - Weekly regroup failing since 20 December: `scripts/regroup.py` pinned strata-python below 0.8 while the app's code needs 1.0.12. A test now keeps the two the same.
