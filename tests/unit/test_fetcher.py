@@ -113,6 +113,19 @@ def test_a_fetch_in_the_background_succeeds_and_trims_the_cache(monkeypatch):
     assert fetcher.running() == []
 
 
+def test_each_download_runs_in_a_folder_of_its_own(monkeypatch, fake_ytdlp, tmp_path):
+    """yt-dlp writes `--Frag1` and so on to its working folder: two streams (or two videos) sharing one would take each other's."""
+    seed()
+    cwds = tmp_path / "cwds"
+    monkeypatch.setenv("FAKE_YTDLP_CWDS", str(cwds))
+    assert fetcher.start("aaaaaaaaaaa", background=False)["state"] == "ready"
+    out = cache.folder("aaaaaaaaaaa")
+    assert sorted(cwds.read_text(encoding="utf8").splitlines()) == [
+        os.path.realpath(os.path.join(out, f"frag-{part}")) for part in ("audio", "video")
+    ]
+    assert not [n for n in os.listdir(out) if n.startswith("frag-")]
+
+
 def test_a_probe_without_usable_streams_is_tried_once_more(monkeypatch):
     answers = [
         dict(formats=[dict(format_id="96", vcodec="avc1", acodec="mp4a", height=1080, protocol="m3u8_native")]),

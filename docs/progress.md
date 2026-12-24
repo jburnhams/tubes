@@ -1,5 +1,10 @@
 # Progress log
 
+## 2026-12-24: Job failures
+
+- Weekly regroup failing since 20 December: `scripts/regroup.py` pinned strata-python below 0.8 while the app's code needs 1.0.12. A test now keeps the two the same.
+- Some videos failing with `No such file or directory: '--Frag1'`: yt-dlp writes fragment files to its working folder, which every download shared (the live checkout). Each stream now runs in a folder of its own in the video's cache folder.
+
 ## 2026-12-24: Picture subtitles read by OCR
 
 - Asked for: convert Plex videos that only have picture subtitles, queued when a video is added.

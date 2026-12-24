@@ -779,22 +779,20 @@ def pipeline(
                 stderr=log,
             )
             job.procs.append(ff)
-            job.procs.append(
-                subprocess.Popen(
-                    stream_command(video_fmt, info_path, signed_in, job.auto_client),
-                    stdin=subprocess.DEVNULL,
-                    stdout=wv,
-                    stderr=log,
+            for fmt, pipe, part in ((video_fmt, wv, "video"), (audio_fmt, wa, "audio")):
+                # yt-dlp writes each fragment of a fragmented format to a file in its working folder while streaming to stdout,
+                # under the same name (`--Frag1`) whatever the video or stream: each gets a folder of its own
+                scratch = os.path.join(out, f"frag-{part}")
+                os.makedirs(scratch, exist_ok=True)
+                job.procs.append(
+                    subprocess.Popen(
+                        stream_command(fmt, os.path.abspath(info_path), signed_in, job.auto_client),
+                        cwd=scratch,
+                        stdin=subprocess.DEVNULL,
+                        stdout=pipe,
+                        stderr=log,
+                    )
                 )
-            )
-            job.procs.append(
-                subprocess.Popen(
-                    stream_command(audio_fmt, info_path, signed_in, job.auto_client),
-                    stdin=subprocess.DEVNULL,
-                    stdout=wa,
-                    stderr=log,
-                )
-            )
         except OSError:
             job.stop()
             raise
@@ -806,7 +804,10 @@ def pipeline(
         if job.cancelled:
             job.stop()  # a stop that came while they were starting saw only some of them
         stalled = not job.cancelled and watch(job)
-    return outcome(job, [p.wait() for p in job.procs], stalled, duration)
+    codes = [p.wait() for p in job.procs]
+    for part in ("video", "audio"):
+        shutil.rmtree(os.path.join(out, f"frag-{part}"), ignore_errors=True)
+    return outcome(job, codes, stalled, duration)
 
 
 def outcome(job: Job, codes: list[int], stalled: bool, duration: float | None) -> str | None:
