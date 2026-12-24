@@ -113,17 +113,6 @@ def test_a_fetch_in_the_background_succeeds_and_trims_the_cache(monkeypatch):
     assert fetcher.running() == []
 
 
-def test_each_download_runs_in_a_folder_of_its_own(monkeypatch, fake_ytdlp, tmp_path):
-    """yt-dlp writes `--Frag1` and so on to its working folder: two streams (or two videos) sharing one would take each other's."""
-    seed()
-    cwds = tmp_path / "cwds"
-    monkeypatch.setenv("FAKE_YTDLP_CWDS", str(cwds))
-    assert fetcher.start("aaaaaaaaaaa", background=False)["state"] == "ready"
-    used = cwds.read_text(encoding="utf8").splitlines()
-    assert sorted(os.path.basename(d) for d in used) == ["audio", "video"]
-    assert not any(os.path.exists(d) for d in used)
-
-
 def test_a_probe_without_usable_streams_is_tried_once_more(monkeypatch):
     answers = [
         dict(formats=[dict(format_id="96", vcodec="avc1", acodec="mp4a", height=1080, protocol="m3u8_native")]),
@@ -376,6 +365,9 @@ def test_pipeline_wires_two_downloads_into_ffmpeg(monkeypatch):
     probe = os.path.abspath("/c/probe.json")  # the downloads run elsewhere (and Windows gives it a drive)
     assert v.cmd[-6:] == ["-f", "399", "--load-info-json", probe, "-o", "-"]
     assert a.cmd[-6:] == ["-f", "140", "--load-info-json", probe, "-o", "-"]
+    # yt-dlp writes `--Frag1` and so on to its working folder: two streams (or two videos) sharing one would take each other's
+    assert [os.path.basename(d) for d in (v.kw["cwd"], a.kw["cwd"])] == ["video", "audio"]
+    assert not os.path.exists(v.kw["cwd"]) and not os.path.exists(a.kw["cwd"])
     assert isinstance(v.kw["stdout"], int) and isinstance(a.kw["stdout"], int)
     for fd in (*fds, v.kw["stdout"], a.kw["stdout"]):
         with pytest.raises(OSError, match=r"Bad file descriptor|handle is invalid"):

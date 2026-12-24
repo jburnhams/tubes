@@ -64,9 +64,6 @@ if fmt not in [x["format_id"] for x in saved["formats"]]:
     print("ERROR: [youtube] fake: Requested format is not available", file=sys.stderr)
     sys.exit(1)
 ff = os.environ.get("TUBES_FFMPEG", "ffmpeg")
-if os.environ.get("FAKE_YTDLP_CWDS"):  # where a download ran: yt-dlp leaves its fragment files there
-    with open(os.environ["FAKE_YTDLP_CWDS"], "a", encoding="utf8") as f:
-        f.write(os.getcwd() + "\n")
 if fmt == "v264":
     src, codec = (
         ["-f", "lavfi", "-i", f"testsrc=size=320x180:rate=25:duration={seconds}"],

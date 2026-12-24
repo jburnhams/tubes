@@ -45,7 +45,7 @@ markers = [
 # strata-python's pytest plugin makes every test hermetic: HOME, TUBES_HOME and TUBES_DATA in a fresh folder, no network, and these
 # variables removed (credentials and the overrides a developer sets to try things), then strata_env set.
 strata_env_prefix = "TUBES"
-strata_tuning_vars = ["TUBES_YOUTUBE_API", "TUBES_YOUTUBE_WEB", "YOUTUBE_API_KEY", "YOUTUBE_API_REFERER", "YOUTUBE_API_QUOTA", "TUBES_CACHE", "TUBES_YTDLP", "TUBES_FFMPEG", "TUBES_HISTORY_URL", "TUBES_HISTORY_TABLE", "STRATA_DB_URL", "STRATA_DB_DATABASE", "TUBES_DATABASE_URL", "FAKE_YTDLP_SECONDS", "FAKE_YTDLP_FAIL", "FAKE_YTDLP_CWDS", "PLEX_URL", "PLEX_TOKEN"]
+strata_tuning_vars = ["TUBES_YOUTUBE_API", "TUBES_YOUTUBE_WEB", "YOUTUBE_API_KEY", "YOUTUBE_API_REFERER", "YOUTUBE_API_QUOTA", "TUBES_CACHE", "TUBES_YTDLP", "TUBES_FFMPEG", "TUBES_HISTORY_URL", "TUBES_HISTORY_TABLE", "STRATA_DB_URL", "STRATA_DB_DATABASE", "TUBES_DATABASE_URL", "FAKE_YTDLP_SECONDS", "FAKE_YTDLP_FAIL", "PLEX_URL", "PLEX_TOKEN"]
 strata_env = [
     "TUBES_SYNC_RETRY=0",                         # a failed channel is tried again at once, not after catalogue.RETRY_DELAY
     "TUBES_IPLAYER_API=http://127.0.0.1:9",       # nothing answers there: iPlayer is unreachable unless a test uses fake_iplayer
