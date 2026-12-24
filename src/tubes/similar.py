@@ -152,16 +152,21 @@ def neighbours(seeds: list[str]) -> dict[str, float]:
     return rank.average_near(each, set(seeds), NEAR_COPY)
 
 
+# `tubes embed` runs inside the sync, which has a time limit: a graphics card taken up by something else leaves the job queued for hours
+WAIT_SECONDS = 300.0
+
+
 def embed_missing(limit: int = 0, now: str | None = None) -> int:
     """Embed videos that have no vector of MODEL yet, newest first, `limit` of them (0: all), through strata-models at low priority; how many were made.
-    Raises service.Unavailable or service.JobFailed when the service gives no answer (what was made before it is kept)."""
+    Raises service.Unavailable, service.JobFailed or, after WAIT_SECONDS, TimeoutError when the service gives no answer (what was made before it is
+    kept)."""
     done = 0
     while not limit or done < limit:
         rows = missing(min(BATCH * 8, limit - done) if limit else BATCH * 8)
         if not rows:
             break
         made = service.embed_text(
-            [text(r["channel"], r["title"], r["description"]) for r in rows], "tubes", "low", MODEL, batch=BATCH
+            [text(r["channel"], r["title"], r["description"]) for r in rows], "tubes", "low", MODEL, batch=BATCH, timeout=WAIT_SECONDS
         )
         done += save({r["id"]: np.asarray(v, dtype=np.float32) for r, v in zip(rows, made.vectors, strict=True)}, now)
     return done

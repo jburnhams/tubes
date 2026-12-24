@@ -409,3 +409,9 @@ def test_embed(capsys, monkeypatch):
 
     monkeypatch.setattr(similar, "embed_missing", down)
     assert cli.main(["embed"]) == 1 and "strata-models gave no answer" in capsys.readouterr().err
+
+    def busy(limit: int = 0, now: str | None = None) -> int:
+        raise TimeoutError("job 1 is still queued")
+
+    monkeypatch.setattr(similar, "embed_missing", busy)
+    assert cli.main(["embed"]) == 0 and "left for next time" in capsys.readouterr().err  # the sync is not failed for it
