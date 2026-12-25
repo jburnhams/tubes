@@ -5,6 +5,7 @@ import os
 
 import pytest
 from fastapi.testclient import TestClient
+from strata_python import streaming
 
 from tubes import catalogue, db, fetcher, library, metadata, plex, segments
 from tubes.server.app import create_app
@@ -337,10 +338,7 @@ def test_which_copy_and_how_it_is_made(fake_plex):
     )
     assert plain[plain.index("-c:v") + 1] == "copy" and "-tag:v" not in plain
     made = fetcher.plex_command("U", "mpeg4", False, 720)
-    assert (
-        made[made.index("-c:v") + 1] == "libx264"
-        and made[made.index("-vf") + 1] == "scale=-2:'min(ih,720)',format=yuv420p"
-    )
+    assert made[made.index("-c:v") + 1] == "libx264" and made[made.index("-vf") + 1] == streaming.video_filters(720)
     assert (
         "tonemap=hable"
         in fetcher.plex_command("U", "hevc", False, 1080, hdr=True)[
