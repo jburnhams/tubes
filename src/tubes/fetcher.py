@@ -47,7 +47,7 @@ from collections.abc import Callable, Iterable, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
-from strata_python import oslib
+from strata_python import oslib, streaming
 from strata_python.files import write_json_atomic
 
 from tubes import cache, catalogue, db, iplayer, loudness, plex, settings, ytdlp
@@ -121,21 +121,7 @@ def hls_command(out_name: str = cache.PLAYLIST, video_fd: int = 3, audio_fd: int
         "1:a:0",
         "-c",
         "copy",
-        "-f",
-        "hls",
-        "-hls_time",
-        "4",
-        "-hls_segment_type",
-        "fmp4",
-        "-hls_playlist_type",
-        "event",
-        "-hls_flags",
-        "independent_segments+temp_file",
-        "-hls_fmp4_init_filename",
-        "init.mp4",
-        "-hls_segment_filename",
-        "seg_%05d.m4s",
-        out_name,
+        *streaming.event_hls_args(out_name),
     ]
 
 
@@ -158,21 +144,7 @@ def direct_command(url: str, out_name: str = cache.PLAYLIST) -> list[str]:
         "copy",
         "-bsf:a",
         "aac_adtstoasc",
-        "-f",
-        "hls",
-        "-hls_time",
-        "4",
-        "-hls_segment_type",
-        "fmp4",
-        "-hls_playlist_type",
-        "event",
-        "-hls_flags",
-        "independent_segments+temp_file",
-        "-hls_fmp4_init_filename",
-        "init.mp4",
-        "-hls_segment_filename",
-        "seg_%05d.m4s",
-        out_name,
+        *streaming.event_hls_args(out_name),
     ]
 
 
@@ -340,19 +312,14 @@ def plex_command(
 ) -> list[str]:
     """ffmpeg reading a Plex file (`url`, plex.file_url) into growing fMP4 HLS: its first video and first sound. The sound becomes stereo
     AAC through `sound(level)` (Chrome plays neither DTS nor AC-3); the video is copied when it is H.264 or the copy is `native` (HEVC is
-    tagged `hvc1`, which Chrome needs in MP4), else converted here to H.264 no taller than `max_height` (an HDR file tone-mapped to SDR)."""
+    tagged `hvc1`, which Chrome needs in MP4), else converted here to H.264 whose short side is no more than `max_height` (an HDR file tone-mapped to SDR)."""
     copy = native or codec == "h264"
     if copy:
         video = ["-c:v", "copy"] + (["-tag:v", "hvc1"] if codec == "hevc" else [])
     else:
-        size = (
-            f"zscale=w=-2:h='min(ih,{int(max_height)})':t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,tonemap=hable:desat=0,zscale=t=bt709:m=bt709:r=tv,format=yuv420p"
-            if hdr
-            else f"scale=-2:'min(ih,{int(max_height)})',format=yuv420p"
-        )
         video = [
             "-vf",
-            size,
+            streaming.video_filters(max_height, hdr=hdr),
             "-c:v",
             "libx264",
             "-preset",
@@ -390,21 +357,7 @@ def plex_command(
         "48000",
         "-b:a",
         "192k",
-        "-f",
-        "hls",
-        "-hls_time",
-        "4",
-        "-hls_segment_type",
-        "fmp4",
-        "-hls_playlist_type",
-        "event",
-        "-hls_flags",
-        "independent_segments+temp_file",
-        "-hls_fmp4_init_filename",
-        "init.mp4",
-        "-hls_segment_filename",
-        "seg_%05d.m4s",
-        out_name,
+        *streaming.event_hls_args(out_name),
     ]
 
 

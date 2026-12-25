@@ -339,8 +339,9 @@ def test_which_copy_and_how_it_is_made(fake_plex):
     made = fetcher.plex_command("U", "mpeg4", False, 720)
     assert (
         made[made.index("-c:v") + 1] == "libx264"
-        and made[made.index("-vf") + 1] == "scale=-2:'min(ih,720)',format=yuv420p"
-    )
+        and made[made.index("-vf") + 1]
+        == "scale=w='if(gt(iw,ih),-2,min(iw,720))':h='if(gt(iw,ih),min(ih,720),-2)',format=yuv420p"
+    )  # short side
     assert (
         "tonemap=hable"
         in fetcher.plex_command("U", "hevc", False, 1080, hdr=True)[
