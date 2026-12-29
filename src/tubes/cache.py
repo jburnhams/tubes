@@ -164,6 +164,15 @@ def status(video_id: str) -> Row:
     return dict(state=e["state"], **p, playable=p["segments"] > 0, error=e["error"], formats=e["formats"], bytes=size)
 
 
+def held(video_id: str) -> str:
+    """What of the video can be played already: `whole`, `start` (its first seconds or more) or `none`. Asked before a play's fetch, it says
+    whether the video was fetched ahead, and is kept with the play (viewing.start)."""
+    st = status(video_id)
+    if st["state"] == "ready" and st["complete"]:
+        return "whole"
+    return "start" if st["playable"] else "none"
+
+
 def ready_ids() -> list[str]:
     """The ids of the whole copies in the cache."""
     with db.connect() as con:

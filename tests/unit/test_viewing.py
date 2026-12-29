@@ -273,3 +273,12 @@ def test_a_video_newly_counting_as_watched_makes_the_kept_rankings_out_of_date(m
         p["play_id"], position=550, watched=550, length=600.0, now=day(1)
     )  # the same play going on: nothing new
     assert recommended.generation == before + 1
+
+
+@pytest.mark.parametrize(
+    ("state", "complete", "playable", "held"),
+    [("ready", True, True, "whole"), ("partial", False, True, "start"), ("fetching", False, False, "none")],
+)
+def test_held_says_what_can_be_played_already(monkeypatch, state, complete, playable, held):
+    monkeypatch.setattr(cache, "status", lambda v: dict(state=state, complete=complete, playable=playable))
+    assert cache.held(A) == held
