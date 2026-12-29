@@ -34,6 +34,7 @@ import { decodes } from '../decodes'
 import { Avatar, RowsSkeleton, VideoRow, useChannelsById } from './cards'
 import { countFor, iplayerText, runningTime, viewsAndAge } from './format'
 import { FromHere, fromState, useArrivedFrom } from './from'
+import { canAppFull, setAppFull, useAppFull } from './fullScreen'
 import { Seen, useWatchReport } from './progress'
 import { BreakFrame, useBreak } from './break'
 import { reportMissing, useHidden } from './missing'
@@ -145,9 +146,10 @@ export function Player({ src, title, heading, next, segments, kinds, length, gro
   const breakNow = breakLoad.status === 'ready' ? breakLoad.data : undefined
   const captions = useCaptions(copyId.split('~')[0])          // the video's, not the copy's (a Plex native copy is `<id>~native`)
   const pause = useBreak(element, breakNow, useCallback((e: BreakEvent) => { void api.breakEvent(copyId, e).catch(() => undefined) }, [copyId]))
+  const full = useAppFull()
   return (
     <div ref={box}>
-      <MediaPlayer kind="video" label={title} sources={[{ src, title, duration: length ?? undefined }]} attach={attach} autoPlay {...captions} growing={growing !== undefined ? { status: growing } : undefined}
+      <MediaPlayer fullscreen={canAppFull() && { active: full, onActiveChange: setAppFull }} kind="video" label={title} sources={[{ src, title, duration: length ?? undefined }]} attach={attach} autoPlay {...captions} growing={growing !== undefined ? { status: growing } : undefined}
         spans={spans} spanKinds={spanKinds} onSpan={onSpan} warning={warning} gain={gain} boost={BOOST} heading={pause.due && breakNow?.url ? undefined : heading} next={pause.due && breakNow?.url ? undefined : next} stats={pause.due && breakNow?.url ? undefined : stats}
         status={breakNow?.url && !pause.due ? <Button variant="ghost" size="sm" onClick={pause.start}>Break now · next in <span className="tabular-nums">{runningTime(pause.left)}</span></Button> : undefined}
         overlay={media => pause.due && breakNow?.url ? <BreakFrame url={breakNow.url} limitMinutes={breakNow.limit_minutes} onDone={pause.end} /> : picked && (
@@ -238,6 +240,7 @@ function Stage({ v }: { v: VideoDetail }) {
 
   return (
     <div className="grid content-start gap-3">
+      <div className="tube-stage">
       {play.status === 'error' ? (
         <Frame><div role="alert" className="grid justify-items-center gap-2"><p className="text-tube-lg font-medium">This video cannot start now</p><p className="text-tube-sm opacity-80">{play.message}</p></div></Frame>
       ) : !s ? (
@@ -259,6 +262,9 @@ function Stage({ v }: { v: VideoDetail }) {
         <Frame><p role="status" className="text-tube-base opacity-80">{waitingText(s)}</p></Frame>
       )}
 
+      </div>
+
+      <div data-bar="details" className="tube-details grid content-start gap-3">
       <h1 className="text-tube-lg font-bold">{v.title}</h1>
       <Link to={`/channels/${encodeURIComponent(v.channel_id)}`} state={fromState({ source: 'watch', detail: v.id })} className="flex w-fit items-center gap-3">
         <Avatar channel={channel} name={v.channel} size="size-10" />
@@ -283,6 +289,7 @@ function Stage({ v }: { v: VideoDetail }) {
         )}
       </dl>
       <Description text={v.description} tagline={v.tagline} />
+      </div>
     </div>
   )
 }
@@ -358,7 +365,7 @@ export function WatchScreen() {
         {v => <Stage key={v.id} v={v} />}
       </DataView>
       </div>
-      <div className="grid shrink-0 content-start gap-6 xl:w-96"><UpNext current={id} /></div>
+      <div data-bar="next" className="tube-side grid shrink-0 content-start gap-6 xl:w-96"><UpNext current={id} /></div>
     </div>
   )
 }

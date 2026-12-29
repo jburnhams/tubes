@@ -1,11 +1,12 @@
 // The watching side's frame, as the old Tubes app laid it out: a fixed top bar (menu button, the
 // mark, a search box in the middle), a left rail (Home, Channels, Tags with its types beneath, then Admin) and the page. The menu button folds the rail to icons; on a phone it starts
 // folded. The admin area has its own frame (screens/Layout.tsx) in Strata's look.
-import { Home, Menu, Search, Settings, Tag, Tv } from 'lucide-react'
+import { Home, Maximize, Menu, Minimize, Search, Settings, Tag, Tv } from 'lucide-react'
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { Link, NavLink, Outlet, useLocation, useNavigate, useSearchParams } from 'react-router'
 import { useLoad } from 'strata-react'
 import { api, keys } from '../api'
+import { canAppFull, setAppFull, useAppFull, useAway } from './fullScreen'
 import { useReconcile } from './missing'
 import { FILTER_PARAMS } from './SearchScreen'
 import { tagPath } from './TagsScreen'
@@ -90,10 +91,10 @@ function TagTypes() {
   )
 }
 
-function Rail({ wide }: { wide: boolean }) {
+function Rail({ wide, away }: { wide: boolean; away: boolean }) {
   const icon = 'size-6 shrink-0'
   return (
-    <nav aria-label="Main" className={`fixed top-14 bottom-0 left-0 overflow-y-auto bg-tube-page px-1 py-2 ${wide ? 'w-60 px-3' : 'w-18'}`}>
+    <nav data-bar="rail" inert={away} aria-label="Main" className={`fixed top-14 bottom-0 left-0 overflow-y-auto bg-tube-page px-1 py-2 ${wide ? 'w-60 px-3' : 'w-18'}`}>
       <RailLink to="/" end icon={<Home className={icon} strokeWidth={1.75} />} label="Home" wide={wide} />
       <RailLink to="/channels" icon={<Tv className={icon} strokeWidth={1.75} />} label="Channels" wide={wide} />
       <RailLink to="/tags" icon={<Tag className={icon} strokeWidth={1.75} />} label="Tags" wide={wide} />
@@ -111,9 +112,13 @@ const startsWide = () => typeof window.matchMedia !== 'function' || !window.matc
 export function Shell() {
   const [wide, setWide] = useState(startsWide)
   useReconcile()
+  const full = useAppFull()
+  const { pathname } = useLocation()
+  const cinema = full && pathname.startsWith('/watch/')
+  const away = useAway(cinema)
   return (
-    <div className="tube min-h-screen bg-tube-page font-tube text-tube-ink">
-      <header className="fixed inset-x-0 top-0 z-10 flex h-14 items-center gap-4 bg-tube-page px-4">
+    <div className="tube min-h-screen bg-tube-page font-tube text-tube-ink" data-cinema={cinema ? (wide ? 'wide' : 'folded') : undefined} data-away={away || undefined}>
+      <header data-bar="top" inert={away} className="fixed inset-x-0 top-0 z-10 flex h-14 items-center gap-4 bg-tube-page px-4">
         <div className="flex shrink-0 items-center gap-2">
           <button type="button" onClick={() => setWide(w => !w)} aria-label={wide ? 'Fold the menu' : 'Open the menu'} aria-expanded={wide} className="grid size-10 place-items-center rounded-full hover:bg-tube-chip">
             <Menu className="size-6" strokeWidth={1.75} />
@@ -121,9 +126,15 @@ export function Shell() {
           <Mark />
         </div>
         <SearchBox />
-        <div className="hidden w-32 shrink-0 md:block" />
+        <div className="flex shrink-0 justify-end md:w-32">
+          {canAppFull() && (
+            <button type="button" onClick={() => setAppFull(!full)} aria-label={full ? 'Leave full screen app' : 'Full screen app'} title={full ? 'Leave full screen' : 'Full screen'} className="grid size-10 place-items-center rounded-full hover:bg-tube-chip">
+              {full ? <Minimize className="size-5" strokeWidth={1.75} /> : <Maximize className="size-5" strokeWidth={1.75} />}
+            </button>
+          )}
+        </div>
       </header>
-      <Rail wide={wide} />
+      <Rail wide={wide} away={away} />
       <main className={`pt-14 ${wide ? 'pl-60' : 'pl-18'}`}>
         <div className="px-6 py-6">
           <Outlet />

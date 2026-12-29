@@ -87,3 +87,53 @@
   /* The pill's height (h-9); the rail and search controls keep their own sizes. */
   --control-h: 2.25rem;
 }
+
+/* Full screen on the Watch page (watch/fullScreen.ts): the player holds the middle of the screen and the four bars sit round it, so
+   none covers the picture or its controls. With `data-away` they slide off and the player takes the whole screen. The same elements
+   as the page's own layout, only placed differently, so the player is never mounted again. */
+.tube[data-cinema] {
+  --cine-top: 3.5rem;
+  --cine-left: 15rem;
+  --cine-right: min(24rem, 30vw);
+  --cine-bottom: 30vh;
+  --cine-slide: 300ms ease;
+
+  &[data-cinema='folded'] { --cine-left: 4.5rem; }
+
+  & > header, & > nav, .tube-details, .tube-side { transition: translate var(--cine-slide), visibility var(--cine-slide); }
+
+  .tube-stage {
+    position: fixed;
+    inset: var(--cine-top) var(--cine-right) var(--cine-bottom) var(--cine-left);
+    display: grid;
+    padding: 0.5rem;
+    transition: inset var(--cine-slide);
+    & > *, & > * > * { min-height: 0; height: 100%; aspect-ratio: auto; }
+  }
+
+  .tube-details, .tube-side { position: fixed; overflow-y: auto; background: var(--tube-page); padding: 0.75rem 1rem; }
+  .tube-details { left: var(--cine-left); right: var(--cine-right); bottom: 0; height: var(--cine-bottom); }
+  .tube-side { top: var(--cine-top); right: 0; bottom: 0; width: var(--cine-right); }
+
+  &[data-away] {
+    cursor: none;
+    .tube-stage { inset: 0; padding: 0; }
+    & > header { translate: 0 -100%; visibility: hidden; }
+    & > nav { translate: -100% 0; visibility: hidden; }
+    .tube-details { translate: 0 100%; visibility: hidden; }
+    .tube-side { translate: 100% 0; visibility: hidden; }
+  }
+
+  /* A narrow window has no room beside the player: the rail goes, and Up next takes the bottom in place of the details. */
+  @media (width < 64rem) {
+    --cine-bottom: 45vh;
+    &, &[data-cinema='folded'] { --cine-left: 0px; --cine-right: 0px; }
+    & > nav, .tube-details { display: none; }
+    .tube-side { top: auto; left: 0; width: auto; height: var(--cine-bottom); }
+    &[data-away] .tube-side { translate: 0 100%; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    & > header, & > nav, .tube-details, .tube-side, .tube-stage { transition: none; }
+  }
+}
