@@ -1,5 +1,11 @@
 # Progress log
 
+## 2026-12-29: Full screen for the whole app
+
+- Asked for: choosing Up next in the full-screen player left full screen, and a full-screen view for the whole app, with the bars sliding away while playing.
+- `watch/fullScreen.ts`: the document element goes full screen (top bar button, or the player's own through strata-react's `fullscreen={{ active, onActiveChange }}`), so changing video keeps it. On Watch, the bars sit round the player and slide off after 3 s of playing untouched (`tube.css`); a narrow window has Up next below and no rail.
+- Needs a strata-react release with strata-react#748.
+
 ## 2026-12-24: A busy graphics card no longer times out the sync
 
 - `tubes-sync` hit its 30 minute limit: a training job held the card, so strata-models left the `text-embed` job queued. `tubes embed` now waits five minutes, then leaves the videos for next time (the eviction after it still runs).

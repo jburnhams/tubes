@@ -103,6 +103,8 @@ export default defineVisualConfig({
         path: '/watch/wo000000000',
         states: {
           playing: { setup: firstFrame },
+          // The whole app full screen, held still: the bars round the player (watch/fullScreen.ts).
+          'full-screen': { setup: async page => { await firstFrame(page); await page.getByRole('button', { name: 'Full screen app' }).click(); await page.getByRole('button', { name: 'Leave full screen app' }).waitFor(); await page.mouse.move(0, 0); await firstFrame(page) } },
           // Still being fetched: the player says so with the copy's progress.
           // The two-second test card can run to its end (the player then says it waits for more) before it is held, and how far it got
           // depends on the machine: hold it, wait until the player stops waiting, and hold it again.
