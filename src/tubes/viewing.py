@@ -101,7 +101,12 @@ def resume(video_id: str, now: str | None = None) -> float | None:
 
 
 def start(
-    video_id: str, now: str | None = None, source: str | None = None, detail: object = None, rank: object = None
+    video_id: str,
+    now: str | None = None,
+    source: str | None = None,
+    detail: object = None,
+    rank: object = None,
+    cached: str | None = None,
 ) -> Row:
     """Record a play: `{play_id, resume}`, `resume` being where it picks up (None: from the start)."""
     now = _now(now)
@@ -109,8 +114,8 @@ def start(
     rank = rank if isinstance(rank, int) and rank >= 0 else None
     with db.connect() as con:
         play_id = con.execute(
-            "INSERT INTO plays (video_id, at, source, detail, rank, outcome) VALUES (?, ?, ?, ?, ?, ?) RETURNING id",
-            (video_id, now, _source(source), _detail(detail), rank, "none"),
+            "INSERT INTO plays (video_id, at, source, detail, rank, outcome, cached) VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id",
+            (video_id, now, _source(source), _detail(detail), rank, "none", cached),
         ).scalar_one()
     upnext.played(play_id, video_id, now)
     return dict(play_id=play_id, resume=picks_up)

@@ -16,7 +16,7 @@ carry them, so they sort and compare as text on both engines.
   copies             one row per video that has (or is getting) a copy in the cache folder: fetching, partial (the first seconds only, prefetched), ready or failed, its size, whether it is
                      pinned, and the title and channel the library gave when it was fetched (kept, so a copy still has a name after its video
                      leaves the library). No foreign key to videos for the same reason.
-  plays              one row per play, for the eviction score, Continue watching and predicting what to watch or fetch next: where it was
+  plays              one row per play (and whether it had been fetched ahead), for the eviction score, Continue watching and predicting what to watch or fetch next: where it was
                      started from (home, a channel, a search, Up next...), and as the player reports it, how much was seen and where it
                      stopped, summed up as an `outcome` (short, partial, or full at 90% and more), viewing.py.
   channel_views      one row each time a channel's page is opened, and where from (the rail, the Channels page, a video's card...).
@@ -245,6 +245,9 @@ class Play(Base):
         String(16), default=None
     )  # none, short, partial or full (90% and more seen), viewing.outcome
     updated: Mapped[str | None] = mapped_column(String(40), default=None)  # the last report
+    cached: Mapped[str | None] = mapped_column(
+        String(8), default=None
+    )  # what was here when Play was asked for: whole, start (its first seconds) or none (cache.held)
 
 
 class ChannelView(Base):

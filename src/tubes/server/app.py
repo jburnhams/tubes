@@ -489,9 +489,10 @@ def create_app(recover: bool = True) -> FastAPI:
         v = video_or_404(video_id)
         b = b or FromIn()
         copy = fetcher.plex_copy(video_id, b.decodes)  # the video itself, but for a Plex file a browser plays as it is
+        cached = cache.held(copy)  # before the fetch: was it here already
         fetcher.start(copy, v["title"], v["channel"])
         started = viewing.start(
-            video_id, cache.stamp(), source=b.source, detail=b.detail, rank=b.rank
+            video_id, cache.stamp(), source=b.source, detail=b.detail, rank=b.rank, cached=cached
         )  # before the status, so its count has this play
         return dict(stream(copy), copy=copy, **started)
 

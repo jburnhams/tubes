@@ -8,7 +8,7 @@ import time
 
 import pytest
 
-from tubes import fetcher
+from tubes import db, fetcher
 
 needs_ffmpeg = pytest.mark.skipif(
     not shutil.which("ffmpeg") or not fetcher.CAN_PASS_FDS, reason="fetching needs ffmpeg on PATH and Linux or macOS"
@@ -55,6 +55,11 @@ def test_add_sync_browse_and_settings(client, fake_ytdlp, fake_youtube):
 
 
 @needs_ffmpeg
+def _held():
+    with db.connect() as con:
+        return [r[0] for r in con.execute("SELECT cached FROM plays ORDER BY id")]
+
+
 def test_play_streams_while_it_fetches_then_plays_from_the_cache(client, fake_ytdlp, fake_youtube):
     library(client, fake_youtube)
     fake_ytdlp.seconds(20)
@@ -62,6 +67,7 @@ def test_play_streams_while_it_fetches_then_plays_from_the_cache(client, fake_yt
     assert first["state"] == "fetching"
     playable = wait_for(lambda: (s := client.get(f"/api/videos/{V}/stream").json())["playable"] and s)
     assert playable["segments"] >= 1 and playable["bytes"] > 0  # the size so far, counted while it is fetched
+    assert _held() == ["none"]  # nothing was here when Play was pressed
 
     done = wait_for(lambda: (s := client.get(f"/api/videos/{V}/stream").json())["state"] == "ready" and s)
     assert done == dict(
