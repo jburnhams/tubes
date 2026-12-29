@@ -117,7 +117,6 @@ def test_a_watched_channels_videos_move_up_and_nothing_offered_elsewhere_is_aske
     after = p.candidates()
     assert after != before and set(after) == set(before)
     assert library.videos(channel_id=channel, limit=1)["videos"][0]["id"] in after[:2]
-    assert not hasattr(p, "want")  # a channel's page, a search or Up next do not feed it
 
 
 def test_videos_that_cannot_or_need_not_be_prefetched_are_passed_over(monkeypatch):
@@ -240,3 +239,19 @@ def test_homes_similar_list_is_warmed_turn_about_with_the_recommended_top(monkey
     got = prefetch.Prefetcher().candidates()
     assert got[0] == near[0] and got[1] == top[0]
     assert sorted(got) == sorted(top)
+
+
+def test_the_up_next_beside_what_is_playing_is_fetched_first(monkeypatch):
+    seed()
+    done = runs(monkeypatch)
+    p = prefetch.Prefetcher(clock=lambda: DAY)
+    settings.save(dict(prefetch_up_next=2))
+    last = p.candidates()[-1]
+    other = p.candidates()[-2]
+    p.want([last, other, "ignored"])
+    assert p.candidates()[:2] == [last, other] and "ignored" not in p.candidates()
+    p.step()
+    assert [v for v, _ in done] == [last]
+    settings.save(dict(prefetch_up_next=0))
+    p.want([other])
+    assert p.beside == []

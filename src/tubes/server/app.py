@@ -482,7 +482,9 @@ def create_app(recover: bool = True) -> FastAPI:
         video_or_404(video_id)
         rows = upnext.suggested(count, current=video_id)
         gone = catalogue.recheck_past(rows)
-        return [v for v in rows if v["id"] not in gone]
+        shown = [v for v in rows if v["id"] not in gone]
+        ahead.want([v["id"] for v in shown])  # the Watch page asks as a video starts
+        return shown
 
     @app.post("/api/videos/{video_id}/play", responses=answer(A.Started))
     def post_play(video_id: str, b: FromIn | None = None):

@@ -25,7 +25,7 @@ import itertools
 import re
 import sys
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 
 from strata_python.tasks import Ticker
 
@@ -76,19 +76,26 @@ class Prefetcher:
         self.day: datetime.date | None = None
         self.count, self.paused_until = 0, 0.0
         self.subtitled: dict[str, float] = {}  # video id -> when its subtitles were last asked for
+        self.beside: list[str] = []  # the top of the Up next list last shown: fetched before the other lists
         self.last: Row | None = None
 
+    def want(self, video_ids: Sequence[str]) -> None:
+        """The videos offered beside the one playing, in order (the latest Watch page's replace the last): the first
+        `prefetch_up_next` go to the front, and the prefetcher looks again now."""
+        self.beside = list(video_ids)[: settings.get_int("prefetch_up_next")]
+        self.ticker.poke()
+
     def candidates(self) -> list[str]:
-        """Video ids to consider, in order: the top of the Recommended order and Home's "Similar to last watched" list, taken turn about so both
-        are ready."""
+        """Video ids to consider, in order: the top of the Up next list beside what is playing (`want`); then the top of the Recommended order and
+        Home's "Similar to last watched" list, taken turn about so both are ready."""
         try:
             top = [v["id"] for v in library.videos(limit=TOP, sort=library.RECOMMENDED, draw=False)["videos"]]
             near = [v["id"] for v in upnext.stored()]
         except Exception as e:
             print(f"tubes: prefetch could not read what to warm: {e}", file=sys.stderr, flush=True)
-            return []
+            return self.beside
         turns = [i for pair in itertools.zip_longest(near, top) for i in pair if i]
-        return list(dict.fromkeys(turns))
+        return list(dict.fromkeys([*self.beside, *turns]))
 
     def eligible(self, video_id: str, now: float) -> bool:
         if now - self.tried.get(video_id, -1e12) < RETRY_HOURS * 3600:
