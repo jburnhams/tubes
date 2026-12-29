@@ -17,6 +17,7 @@ export const defaultSettings: Settings = {
   protect_days: 7,
   prefetch_seconds: 20,
   prefetch_per_day: 150,
+  prefetch_up_next: 6,
   ytdlp: 'yt-dlp',
   ffmpeg: 'ffmpeg',
   history_url: '',
