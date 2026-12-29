@@ -245,13 +245,38 @@ def test_the_up_next_beside_what_is_playing_is_fetched_first(monkeypatch):
     seed()
     done = runs(monkeypatch)
     p = prefetch.Prefetcher(clock=lambda: DAY)
+    other, last = p.candidates()[-2:]
     settings.save(dict(prefetch_up_next=2))
-    last = p.candidates()[-1]
-    other = p.candidates()[-2]
-    p.want([last, other, "ignored"])
-    assert p.candidates()[:2] == [last, other] and "ignored" not in p.candidates()
+    p.offered("one", [last, other, "ignored"])
+    assert p.beside() == []  # a page only looked at
+    p.play("one")
+    p.offered("two", ["elsewhere"])  # a slow answer for a page since left
+    assert p.candidates()[:2] == [last, other] and "elsewhere" not in p.candidates()
     p.step()
     assert [v for v, _ in done] == [last]
     settings.save(dict(prefetch_up_next=0))
-    p.want([other])
-    assert p.beside == []
+    assert p.beside() == []
+    for n in range(prefetch.LISTS):
+        p.offered(str(n), [])
+    assert "one" not in p.lists
+
+
+def test_a_new_up_next_cuts_a_long_wait_short_but_not_the_gap(monkeypatch):
+    p = prefetch.Prefetcher()
+    poked = []
+    monkeypatch.setattr(p.ticker, "poke", lambda: poked.append(1))
+    for due in (None, time.time() + prefetch.GAP_SECONDS, time.time() + 300):
+        p.ticker.next_at = due
+        p.play("one")
+    assert len(poked) == 1
+
+
+def test_up_next_is_still_fetched_when_the_recommended_order_cannot_be_read(monkeypatch):
+    def broken(**kw):
+        raise RuntimeError("no database")
+
+    monkeypatch.setattr(library, "videos", broken)
+    p = prefetch.Prefetcher()
+    p.offered("one", ["a"])
+    p.play("one")
+    assert p.candidates() == ["a"]
