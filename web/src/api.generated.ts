@@ -2676,6 +2676,8 @@ export interface components {
             prefetch_per_day: number;
             /** Prefetch Seconds */
             prefetch_seconds: number;
+            /** Prefetch Up Next */
+            prefetch_up_next: number;
             /** Protect Days */
             protect_days: number;
             /**

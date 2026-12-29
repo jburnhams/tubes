@@ -660,6 +660,17 @@ def test_prefetch_takes_the_top_of_the_recommended_order_and_system_says_how_it_
     )
 
 
+def test_the_up_next_of_a_played_video_is_queued_to_be_fetched(monkeypatch):
+    seed()
+    monkeypatch.setattr(fetcher, "start", lambda *a, **k: {})
+    app = create_app()
+    c = TestClient(app)
+    ids = [v["id"] for v in c.get("/api/videos/aaaaaaaaaaa/up-next").json()]
+    assert ids and app.state.prefetch.beside() == []
+    c.post("/api/videos/aaaaaaaaaaa/play")
+    assert app.state.prefetch.beside() == ids[:6]
+
+
 def test_a_fetch_from_a_prefix_serves_the_prefixes_init_segment(client):
     from test_cache import keep
 

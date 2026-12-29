@@ -14,6 +14,7 @@
   prefetch_seconds  how much of a video's start to fetch ahead of a play, for the videos Home and Up next show (prefetch.py), so they start
                    at once (default 20; more when a part the player skips covers the start; 0 = no prefetching).
   prefetch_per_day  at most this many prefetches a day, to go easy on YouTube (default 150).
+  prefetch_up_next  how many of the Up next list beside a playing video are fetched ahead, before the other lists (default 6; 0 = none).
   up_next_engine   whether Up next is picked by the shared recommender (upnext.py: what was watched, what is new, what was shown lately, one channel
                    not filling the list) instead of at random (default on).
   ytdlp, ffmpeg    the commands to run (default `yt-dlp` and `ffmpeg` from PATH).
@@ -122,6 +123,7 @@ SETTINGS = Settings(
         Setting("protect_days", default="7", normalise=number_between(0, 36500)),
         Setting("prefetch_seconds", default="20", normalise=number_between(0, 3600)),
         Setting("prefetch_per_day", default="150", normalise=whole_between(0, 100000)),
+        Setting("prefetch_up_next", default="6", normalise=whole_between(0, 50)),
         Setting("ytdlp", default="yt-dlp", normalise=non_empty, env="TUBES_YTDLP"),
         Setting("ffmpeg", default="ffmpeg", normalise=non_empty, env="TUBES_FFMPEG"),
         Setting("history_url", default="", normalise=trimmed, env="TUBES_HISTORY_URL"),

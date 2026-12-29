@@ -4548,6 +4548,12 @@
       "title": "Prefetch Seconds",
       "type": "number"
      },
+     "prefetch_up_next": {
+      "maximum": 50.0,
+      "minimum": 0.0,
+      "title": "Prefetch Up Next",
+      "type": "integer"
+     },
      "protect_days": {
       "maximum": 36500.0,
       "minimum": 0.0,
@@ -4665,6 +4671,7 @@
      "protect_days",
      "prefetch_seconds",
      "prefetch_per_day",
+     "prefetch_up_next",
      "ytdlp",
      "ffmpeg",
      "history_url",

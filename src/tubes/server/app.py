@@ -482,7 +482,9 @@ def create_app(recover: bool = True) -> FastAPI:
         video_or_404(video_id)
         rows = upnext.suggested(count, current=video_id)
         gone = catalogue.recheck_past(rows)
-        return [v for v in rows if v["id"] not in gone]
+        shown = [v for v in rows if v["id"] not in gone]
+        ahead.offered(video_id, [v["id"] for v in shown])
+        return shown
 
     @app.post("/api/videos/{video_id}/play", responses=answer(A.Started))
     def post_play(video_id: str, b: FromIn | None = None):
@@ -491,6 +493,7 @@ def create_app(recover: bool = True) -> FastAPI:
         copy = fetcher.plex_copy(video_id, b.decodes)  # the video itself, but for a Plex file a browser plays as it is
         cached = cache.held(copy)  # before the fetch: was it here already
         fetcher.start(copy, v["title"], v["channel"])
+        ahead.play(video_id)  # after the fetch is registered, so no prefetch starts ahead of it
         started = viewing.start(
             video_id, cache.stamp(), source=b.source, detail=b.detail, rank=b.rank, cached=cached
         )  # before the status, so its count has this play
