@@ -1,9 +1,10 @@
 """Fetching the start of the videos the watching side offers, before anyone plays them, so a play starts at once.
 
 A play of a video with no copy waits for yt-dlp's probe and the first segment: about 4 s signed in, longer when YouTube makes the download
-wait (fetcher.py). Here, in a background thread of the server, the first `prefetch_seconds` (default 20) of each video at the top of the Recommended
-order (recommended.py: what Home lists first), taken turn about with Home's "Similar to last watched" list (upnext.py), are fetched one at a time, best first, and kept as partial copies (cache.py). Nothing else is prefetched:
-what a channel's page, a search or Up next offers is not asked for, as the Recommended order is the one idea of what is likely to be played. Played,
+wait (fetcher.py). Here, in a background thread of the server, the first `prefetch_seconds` (default 20) of each video is fetched: first the top
+`prefetch_up_next` of the Up next list beside the video last played, then those at the top of the Recommended
+order (recommended.py: what Home lists first), taken turn about with Home's "Similar to last watched" list (upnext.py), one at a time, best first, and kept as partial copies (cache.py). Nothing else is prefetched:
+what a channel's page or a search offers is not asked for, as the Recommended order is the one idea of what is likely to be played. Played,
 such a copy starts from its prefix while the whole video is fetched behind it: the download runs at 20-50 times playback speed, so it is
 level with the prefix within a few seconds.
 
@@ -16,7 +17,7 @@ again for RETRY_HOURS, and YouTube asking to slow down ("try again later", "not 
 episodes are prefetched too (their first segment comes 0.5-2.3 s after Play; their intro points come from iPlayer itself, segments.py);
 live and scheduled streams are not.
 
-Subtitles (subtitles.py) are fetched ahead too: with each prefetched start, and, once no start is due, for the other videos on those two
+Subtitles (subtitles.py) are fetched ahead too: with each prefetched start, and, once no start is due, for the other videos on those
 lists one at a time, Plex ones included (their video needs no prefetch, but taking a text track out of a large file takes about a
 minute). Asking YouTube this way counts towards the day's limit like a prefetch."""
 
@@ -25,7 +26,7 @@ import itertools
 import re
 import sys
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 
 from strata_python.tasks import Ticker
 
@@ -34,6 +35,7 @@ from tubes.db import Row
 from tubes.shape import arr, obj
 
 TOP = 40  # how many of the Recommended order's first videos are considered
+LISTS = 20  # Up next lists remembered, for the one beside what is played
 GAP_SECONDS = 5  # between two prefetches
 WAITS = dict(
     busy=5, none=300, off=300, paused=60, limit=900
@@ -76,19 +78,47 @@ class Prefetcher:
         self.day: datetime.date | None = None
         self.count, self.paused_until = 0, 0.0
         self.subtitled: dict[str, float] = {}  # video id -> when its subtitles were last asked for
+        self.lists: dict[str, list[str]] = {}  # video id -> the Up next list last shown beside it
+        self.playing = ""  # the video last played
         self.last: Row | None = None
 
+    def offered(self, video_id: str, ids: Sequence[str]) -> None:
+        """The Up next list shown beside `video_id`, in order; kept for the last LISTS pages, as a page gone back to
+        shows its list again without asking."""
+        self.lists.pop(video_id, None)
+        self.lists[video_id] = list(ids)
+        while len(self.lists) > LISTS:
+            del self.lists[next(iter(self.lists))]
+        if video_id == self.playing:
+            self.look()
+
+    def play(self, video_id: str) -> None:
+        """A play of `video_id` started: its Up next list is what goes first."""
+        self.playing = video_id
+        self.look()
+
+    def beside(self) -> list[str]:
+        """The first `prefetch_up_next` of the list beside what is playing."""
+        return self.lists.get(self.playing, [])[: settings.get_int("prefetch_up_next")]
+
+    def look(self) -> None:
+        """Look again now if a long wait is on; never cuts the GAP_SECONDS between two prefetches short."""
+        due = self.ticker.next_at
+        if due is not None and due - time.time() > GAP_SECONDS:
+            self.ticker.poke()
+
     def candidates(self) -> list[str]:
-        """Video ids to consider, in order: the top of the Recommended order and Home's "Similar to last watched" list, taken turn about so both
-        are ready."""
+        """Video ids to consider, in order: the top of the Up next list beside what is playing (`beside`); then the top of the Recommended order and
+        Home's "Similar to last watched" list, taken turn about so both are ready."""
+        beside = self.beside()
         try:
             top = [v["id"] for v in library.videos(limit=TOP, sort=library.RECOMMENDED, draw=False)["videos"]]
             near = [v["id"] for v in upnext.stored()]
         except Exception as e:
             print(f"tubes: prefetch could not read what to warm: {e}", file=sys.stderr, flush=True)
-            return []
+            return beside
         turns = [i for pair in itertools.zip_longest(near, top) for i in pair if i]
-        return list(dict.fromkeys(turns))
+        return list(dict.fromkeys([*beside, *turns]))
 
     def eligible(self, video_id: str, now: float) -> bool:
         if now - self.tried.get(video_id, -1e12) < RETRY_HOURS * 3600:
