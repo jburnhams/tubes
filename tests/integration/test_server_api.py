@@ -54,12 +54,12 @@ def test_add_sync_browse_and_settings(client, fake_ytdlp, fake_youtube):
     )
 
 
-@needs_ffmpeg
 def _held():
     with db.connect() as con:
         return [r[0] for r in con.execute("SELECT cached FROM plays ORDER BY id")]
 
 
+@needs_ffmpeg
 def test_play_streams_while_it_fetches_then_plays_from_the_cache(client, fake_ytdlp, fake_youtube):
     library(client, fake_youtube)
     fake_ytdlp.seconds(20)
