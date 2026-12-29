@@ -116,6 +116,7 @@ def test_play_streams_while_it_fetches_then_plays_from_the_cache(client, fake_yt
     assert client.get("/api/videos/continue").json()[0]["resume"] == 12
     third = client.post(f"/api/videos/{V}/play", json=dict(source="continue", rank=0)).json()
     assert third["resume"] == 12
+    assert _held() == ["none", "whole", "whole"]  # later plays found the copy
     assert (
         client.post(f"/api/plays/{third['play_id']}", json=dict(position=19, watched=19, length=20)).json()["outcome"]
         == "full"
