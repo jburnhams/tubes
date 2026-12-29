@@ -225,6 +225,7 @@ export const handlers = [
     const channel: Channel = { id: `plex-filter-${mock.plexListings.length}`, platform: 'plex', kind: 'filter', title: body.title ?? 'Films', handle: null, thumbnail: null, synced: null, videos: 0, latest: null, total_videos: null, follow: true, complete: false, hidden: 0, resumable: false, subscribers: null, added: '2026-11-14T12:00:00Z' }
     return HttpResponse.json({ kind: 'channel', channel, sync: mock.job })
   }),
+  http.post('/_events', () => new HttpResponse(null, { status: 204 })), // the client log's collector, at the site's root
   http.get(at(paths.health), () => HttpResponse.json({ ok: true, version: systemStatus.version })),
   http.get(at(paths.quota), () => HttpResponse.json(quotaUsage)),
   http.get(at(paths.tagStats), () => HttpResponse.json(tagStats)),
