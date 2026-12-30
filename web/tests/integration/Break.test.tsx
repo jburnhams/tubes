@@ -37,9 +37,11 @@ describe('Breaks', () => {
     try {
       expect(other).toHaveAttribute('inert')
       other.removeAttribute('inert')                                   // as React does when the cinema bars come back
+      await waitFor(() => expect(other).toHaveAttribute('inert'))
       around.append(document.createElement('button'))                  // as a player warning does
       await waitFor(() => expect(around.lastElementChild).toHaveAttribute('inert'))
-      expect(other).toHaveAttribute('inert')
+      cover.remove()                                                   // as the break ending does, seen before the undoing
+      await new Promise(done => setTimeout(done))
       undo()
       expect(other).not.toHaveAttribute('inert')
       expect(around.lastElementChild).not.toHaveAttribute('inert')

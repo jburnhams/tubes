@@ -141,6 +141,7 @@ export function useBreak(ref: RefObject<HTMLVideoElement | null>, b: Break | und
 export function inertAround(el: HTMLElement): () => void {
   const made = new Set<Element>()
   const mark = () => {
+    if (!el.isConnected) return                                      // the break ending: its removal is seen before the undoing
     for (let at: HTMLElement | null = el; at && at !== document.body; at = at.parentElement) {
       for (const other of at.parentElement!.children) {
         if (other !== at && !other.hasAttribute('inert')) { other.setAttribute('inert', ''); made.add(other) }
