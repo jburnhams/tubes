@@ -72,3 +72,50 @@ def test_the_vocabulary_is_kept_until_cleared() -> None:
     assert ids("bluye") == set()
     fuzzy.clear()
     assert ids("bluye") == {"bbbbbbbbbbb"}
+
+
+def test_a_four_letter_word_no_title_holds_may_differ_in_its_first_letter() -> None:
+    titled("Goat", "b", "c", "d")
+    assert ids("doat") == {"aaaaaaaaaaa"}
+
+
+def test_near_words_come_from_the_list_searched_and_follow_its_filters() -> None:
+    titled("Vamparina", "Vamparina two", "Vampirina", "d")  # the first two are Workshop's, the others night sky's
+    channel = "UCbbbbbbbbbbbbbbbbbbbbbb"
+    assert ids("vamparina", channel_id=channel) == {"ccccccccccc"}
+    assert library.videos(search="vampirina", channel_id="UCaaaaaaaaaaaaaaaaaaaaaa")["videos"]
+
+
+def test_titles_count_once(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(fuzzy, "FEW", 3)
+    titled("Snow Snowy", "Snow snowy", "Show", "d")
+    assert library.videos(search="snow")["also"] == ["show"]  # two titles, not four
+
+
+def test_a_rarer_nearer_word_hides_no_commoner_one(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(fuzzy, "FEW", 1)
+    monkeypatch.setattr(fuzzy, "COMMONER", 2)
+    titled("Fountains", "Mountains", "Mountain", "Mountain")
+    assert library.videos(search="fountains")["did_you_mean"] == "mountain"
+
+
+def test_a_near_word_is_named_once_and_never_over_nothing() -> None:
+    titled("Elephant", "Elephant school", "Vampirina school", "Parade")
+    assert library.videos(search="elefant elphant")["also"] == ["elephant"]
+    assert library.videos(search="vamparina parade")["also"] == []
+
+
+def test_a_new_near_word_is_in_the_recommended_list_once_the_words_are_read_again() -> None:
+    titled("Zebra", "b", "c", "d")
+    assert library.videos(search="vamparina", sort="recommended")["videos"] == []
+    with db.connect() as con:
+        con.execute("UPDATE videos SET title = 'Vampirina' WHERE id = 'bbbbbbbbbbb'")
+    fuzzy.clear()
+    assert ids("vamparina", sort="recommended") == {"bbbbbbbbbbb"}
+
+
+def test_only_a_few_vocabularies_are_kept(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(fuzzy, "KEPT", 1)
+    titled("Vampirina", "b", "c", "d")
+    assert ids("vamparina") == ids("vamparina", source="youtube") == {"aaaaaaaaaaa"}
+    assert len(fuzzy._KEPT) == 1  # pyright: ignore[reportPrivateUsage]

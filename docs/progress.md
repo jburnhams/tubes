@@ -4,7 +4,7 @@
 
 - Asked for: "vamparina" found nothing where "vampirina" was meant; match by sound or edit distance, and offer "did you mean" when the typed word has plenty of hits.
 - `fuzzy.py`: a word of 4 letters or more in fewer than 12 titles also matches the shown titles' words one edit away (two from 8 letters) or sounding the same; one with more hits is offered a near word in 5 times as many titles. No dictionary and no new dependency; the word counts are kept for 10 minutes, so a newly synced word can lag by that.
-- Not covered: words run together or split ("peppapig"). A real but rare word can bring in a near neighbour; its own matches still rank first in Recommended order, not under a strict order.
+- Not covered: words run together or split ("peppapig"). A real but rare word can bring in a near neighbour, which Recommended order may put above a literal match when it is much more appealing. A swap with a letter typed between the swapped pair counts as three edits. On SQLite (tests only) an accented capital in a title is not matched.
 
 ## 2026-12-30: the pointer is hidden only in a focused window
 

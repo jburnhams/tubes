@@ -6,6 +6,7 @@ import re
 import threading
 import time
 from collections import Counter
+from collections.abc import Callable, Hashable
 from typing import NamedTuple
 
 from tubes import db
@@ -15,7 +16,8 @@ MIN_LENGTH = 4  # a shorter word is one letter from too many others
 FEW = 12  # in fewer titles than this, the near words are searched too
 COMMONER = 5  # else a near word in this many times more titles is offered
 MOST = 3  # near words taken for one typed word
-TTL = 600.0  # the vocabulary is read again after this
+TTL = 600.0  # a list's vocabulary is read again after this
+KEPT = 8  # vocabularies held at once: the whole library's and the lately searched channels', tags' and filters'
 
 
 class Fuzzed(NamedTuple):
@@ -25,8 +27,14 @@ class Fuzzed(NamedTuple):
     ranked: str  # what titles are ranked against: a word no title holds is its nearest
 
 
+class Vocabulary(NamedTuple):
+    words: Counter[str]  # how many titles hold each word
+    sounds: dict[str, list[str]]  # the words by how they sound
+    titles: list[str]  # each title's words, once each, space-joined
+
+
 _LOCK = threading.Lock()
-_KEPT: dict[str, tuple[float, Counter[str], dict[str, list[str]]]] = {}  # by database: words, and words by sound
+_KEPT: dict[tuple[str, Hashable], tuple[float, Vocabulary]] = {}  # by database and list
 
 
 def clear() -> None:
@@ -63,30 +71,32 @@ def distance(a: str, b: str, most: int) -> int:
     return min(row[-1], most + 1)
 
 
-def _vocabulary(where: str, args: list[object]) -> tuple[Counter[str], dict[str, list[str]]]:
-    """How many titles hold each word, and the words by sound, of the videos `where` lets through."""
-    key = db.engine().url.render_as_string(hide_password=True)
+def _vocabulary(name: Hashable, read: Callable[[], list[str]]) -> Vocabulary:
+    """The words of the titles `read` gives, kept under the list's `name` for TTL."""
+    key = (db.engine().url.render_as_string(hide_password=True), name)
     with _LOCK:
         found = _KEPT.get(key)
     if found and time.monotonic() - found[0] < TTL:
-        return found[1], found[2]
-    sql = f"""SELECT v.title FROM videos v LEFT JOIN channels c ON c.id = v.channel_id LEFT JOIN copies k ON k.video_id = v.id
-              WHERE {where}"""  # noqa: S608
-    with db.connect() as con:
-        rows = db.rows(con.execute(sql, args))
-    words = Counter(w for r in rows for w in set(WORD.findall(str(r["title"] or "").lower())))
+        return found[1]
+    held = [set(WORD.findall(title.lower())) for title in read()]
+    words = Counter(w for title in held for w in title)
     sounds: dict[str, list[str]] = {}
     for w in words:
         if len(w) >= MIN_LENGTH and w.isalpha():
             sounds.setdefault(sound(w), []).append(w)
+    made = Vocabulary(words, sounds, [" ".join(title) for title in held])
     with _LOCK:
-        _KEPT[key] = (time.monotonic(), words, sounds)
-    return words, sounds
+        _KEPT.pop(key, None)
+        while len(_KEPT) >= KEPT:
+            del _KEPT[next(iter(_KEPT))]  # the oldest read
+        _KEPT[key] = (time.monotonic(), made)
+    return made
 
 
-def _near(word: str, words: Counter[str], sounds: dict[str, list[str]]) -> list[str]:
-    """The title words closest to `word`, commonest first: within one edit (two from eight letters), or sounding the same and not far
-    off. A word holding `word` is left out, the substring search finds it already."""
+def _near(word: str, held: int, words: Counter[str], sounds: dict[str, list[str]]) -> list[tuple[int, str]]:
+    """Every title word near `word`, as (edits, word), closest then commonest first: within one edit (two from eight letters), or
+    sounding the same and not far off. A word holding `word` is left out, the substring search finds it already. A four-letter word
+    some title holds keeps its first letter, or its neighbours would be every rhyme."""
     most = 2 if len(word) >= 8 else 1
     alike = set(sounds.get(sound(word), ()))
     found: list[tuple[int, int, str]] = []
@@ -94,7 +104,7 @@ def _near(word: str, words: Counter[str], sounds: dict[str, list[str]]) -> list[
     for other, count in words.items():
         if len(other) < MIN_LENGTH or not other.isalpha() or word in other:
             continue
-        if len(word) == MIN_LENGTH and other[0] != word[0]:
+        if held and len(word) == MIN_LENGTH and other[0] != word[0]:
             continue
         # most words are ruled out cheaply: by length, or by needing more letters changed than the edits allowed
         sounds_alike = other in alike
@@ -106,16 +116,18 @@ def _near(word: str, words: Counter[str], sounds: dict[str, list[str]]) -> list[
                 continue
             d = most
         found.append((d, -count, other))
-    found.sort()
-    return [w for d, _, w in found if d == found[0][0]][:MOST]
+    return [(d, w) for d, _, w in sorted(found)]
 
 
-def expand(search: str, where: str, args: list[object]) -> Fuzzed:
+def expand(search: str, name: Hashable, read: Callable[[], list[str]]) -> Fuzzed:
+    """What `search` may have meant among the titles of one list (`read`, kept under `name`), so that nothing is offered that the
+    list's filters would hide."""
     typed = search.split()
     out = Fuzzed([[w] for w in typed], [], None, search)
     if not any(len(w) >= MIN_LENGTH and w.isalpha() for w in typed):
         return out
-    words, sounds = _vocabulary(where, args)
+    vocabulary = _vocabulary(name, read)
+    words = vocabulary.words
     also: list[str] = []
     meant, ranked = list(typed), list(typed)
     searched: list[list[str]] = []
@@ -124,14 +136,17 @@ def expand(search: str, where: str, args: list[object]) -> Fuzzed:
         searched.append([raw])
         if len(word) < MIN_LENGTH or not word.isalpha():
             continue
-        held = sum(n for w, n in words.items() if word in w)
-        near = _near(word, words, sounds)
+        held = sum(word in title for title in vocabulary.titles)
+        near = _near(word, held, words, vocabulary.sounds)
         if held < FEW:
-            searched[i] += near
-            also += near
-            if near and not held:
-                ranked[i] = near[0]
-        elif commoner := [w for w in near if words[w] >= COMMONER * held]:
+            closest = [w for d, w in near if d == near[0][0]][:MOST]
+            searched[i] += closest
+            also += [w for w in closest if w not in also]
+            if closest and not held:
+                ranked[i] = closest[0]
+        elif commoner := [
+            w for _, w in near if words[w] >= COMMONER * held
+        ]:  # any distance: rarer near words hide none
             meant[i] = max(commoner, key=lambda w: words[w])
     did_you_mean = " ".join(meant) if meant != typed else None
     return Fuzzed(searched, also, did_you_mean, " ".join(ranked))

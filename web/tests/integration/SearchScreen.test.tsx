@@ -22,11 +22,11 @@ describe('Search', () => {
     expect(await screen.findByRole('link', { name: /Building a bird box/ })).toHaveTextContent('Workshop Notes')
   })
 
-  it('says which near words are listed too and offers the commoner spelling, keeping the filters', async () => {
-    server.use(videosMeant(['vampirina', 'vampire'], 'vampirina'))
-    openApp('/search?q=vamparina&sort=views')
-    expect(await screen.findByText('Also showing results for “vampirina”, “vampire”')).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'vampirina' })).toHaveAttribute('href', '/search?q=vampirina&sort=views')
+  it('says offers the commoner spelling on its own, keeping the filters', async () => {
+    server.use(videosMeant([], 'bird'))
+    openApp('/search?q=box&sort=views')
+    expect(await screen.findByRole('link', { name: 'bird' })).toHaveAttribute('href', '/search?q=bird&sort=views')
+    expect(screen.queryByText(/Also showing/)).toBeNull()
   })
 
   it('names the near words with nothing to offer in their place', async () => {
