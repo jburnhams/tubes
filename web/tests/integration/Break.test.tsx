@@ -29,16 +29,25 @@ describe('Breaks', () => {
   const done = (origin = location.origin, source: MessageEventSource | null | undefined = frame()!.contentWindow) =>
     act(() => { window.dispatchEvent(new MessageEvent('message', { data: { type: DONE }, origin, source })) })
 
-  it('leaves what was already inert as it was', () => {
+  it('keeps what is around inert, and leaves what was already inert as it was', async () => {
     document.body.insertAdjacentHTML('beforeend', '<div id="around"><p inert></p><p></p><span></span></div>')
     const around = document.getElementById('around')!
     const [was, other, cover] = around.children as unknown as HTMLElement[]
     const undo = inertAround(cover)
-    expect(other).toHaveAttribute('inert')
-    undo()
-    expect(other).not.toHaveAttribute('inert')
-    expect(was).toHaveAttribute('inert')
-    around.remove()
+    try {
+      expect(other).toHaveAttribute('inert')
+      other.removeAttribute('inert')                                   // as React does when the cinema bars come back
+      around.append(document.createElement('button'))                  // as a player warning does
+      await waitFor(() => expect(around.lastElementChild).toHaveAttribute('inert'))
+      expect(other).toHaveAttribute('inert')
+      undo()
+      expect(other).not.toHaveAttribute('inert')
+      expect(around.lastElementChild).not.toHaveAttribute('inert')
+      expect(was).toHaveAttribute('inert')
+    } finally {
+      undo()
+      around.remove()
+    }
   })
 
   it('offers only leaving full screen over a break in full screen, keeping the same page', async () => {

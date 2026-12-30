@@ -135,16 +135,22 @@ export function useBreak(ref: RefObject<HTMLVideoElement | null>, b: Break | und
   return { due, left: Math.max(0, seconds - played), start, end }
 }
 
-/** Makes everything on the page but `el` inert (the siblings of it and of each of its parents), so the keyboard cannot reach what a
- *  full-screen break covers. Returns the undoing. */
+/** Keeps everything on the page but `el` inert (the siblings of it and of each of its parents), so the keyboard cannot reach what a
+ *  full-screen break covers. Kept, not set once: the pause that starts a break brings the cinema bars back (React takes their `inert`
+ *  off), and the player can add a warning with buttons while the break is up. Returns the undoing. */
 export function inertAround(el: HTMLElement): () => void {
-  const made: Element[] = []
-  for (let at: HTMLElement | null = el; at && at !== document.body; at = at.parentElement) {
-    for (const other of at.parentElement!.children) {
-      if (other !== at && !other.hasAttribute('inert')) { other.setAttribute('inert', ''); made.push(other) }
+  const made = new Set<Element>()
+  const mark = () => {
+    for (let at: HTMLElement | null = el; at && at !== document.body; at = at.parentElement) {
+      for (const other of at.parentElement!.children) {
+        if (other !== at && !other.hasAttribute('inert')) { other.setAttribute('inert', ''); made.add(other) }
+      }
     }
   }
-  return () => made.forEach(m => m.removeAttribute('inert'))
+  mark()
+  const watch = new MutationObserver(mark)
+  watch.observe(document.body, { subtree: true, childList: true, attributeFilter: ['inert'] })
+  return () => { watch.disconnect(); made.forEach(m => m.removeAttribute('inert')) }
 }
 
 /** The break's page, filling the picture, until it says it is done or `limitMinutes` pass. */
