@@ -456,6 +456,10 @@ export const quotaIsSpent = http.get(at(paths.quota), () => HttpResponse.json(qu
 export const quotaNothingYet = http.get(at(paths.quota), () => HttpResponse.json(quotaUnused))
 export const quotaWithoutKey = http.get(at(paths.quota), () => HttpResponse.json(quotaNoKey))
 
+/** A break page to take with Break now: a plain page of its own with no text (a system font differs by machine), so a screenshot shows what surrounds it. */
+export const breakPage = http.get(at(paths.break), () =>
+  HttpResponse.json({ url: 'data:text/html,<body style="margin:0;height:100vh;display:grid;place-items:center;background:%23235"><div style="width:120px;height:120px;border-radius:60px;background:%23fc3"></div></body>', minutes: 20, limit_minutes: 10 }))
+
 /** Breaks on, with a schedule that lies in the past (so the sentence about today does not change with the date): 40 minutes a day from
  *  the start of 2025, easing to 15 by the end of that spring. */
 export const breaksScheduled = http.get(at(paths.settings), () =>

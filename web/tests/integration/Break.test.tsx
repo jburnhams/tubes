@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { render } from '@testing-library/react'
-import { BreakFrame, DONE, PLAYED_KEY } from '../../src/watch/break'
+import { BreakFrame, DONE, inertAround, PLAYED_KEY } from '../../src/watch/break'
 import { act, openApp, screen, waitFor, within } from '../utils/render'
 import { fireEvent } from '@testing-library/react'
 import { http, HttpResponse } from 'msw'
@@ -28,6 +28,50 @@ describe('Breaks', () => {
   const frame = () => screen.queryByTitle('Break') as HTMLIFrameElement | null
   const done = (origin = location.origin, source: MessageEventSource | null | undefined = frame()!.contentWindow) =>
     act(() => { window.dispatchEvent(new MessageEvent('message', { data: { type: DONE }, origin, source })) })
+
+  it('keeps what is around inert, and leaves what was already inert as it was', async () => {
+    document.body.insertAdjacentHTML('beforeend', '<div id="around"><p inert></p><p></p><span></span></div>')
+    const around = document.getElementById('around')!
+    const [was, other, cover] = around.children as unknown as HTMLElement[]
+    const undo = inertAround(cover)
+    try {
+      expect(other).toHaveAttribute('inert')
+      other.removeAttribute('inert')                                   // as React does when the cinema bars come back
+      await waitFor(() => expect(other).toHaveAttribute('inert'))
+      around.append(document.createElement('button'))                  // as a player warning does
+      await waitFor(() => expect(around.lastElementChild).toHaveAttribute('inert'))
+      cover.remove()                                                   // as the break ending does, seen before the undoing
+      await new Promise(done => setTimeout(done))
+      undo()
+      expect(other).not.toHaveAttribute('inert')
+      expect(around.lastElementChild).not.toHaveAttribute('inert')
+      expect(was).toHaveAttribute('inert')
+    } finally {
+      undo()
+      around.remove()
+    }
+  })
+
+  it('offers only leaving full screen over a break in full screen, keeping the same page', async () => {
+    let full: Element | null = document.documentElement
+    Object.defineProperty(document, 'fullscreenEnabled', { value: true, configurable: true })
+    Object.defineProperty(document, 'fullscreenElement', { get: () => full, configurable: true })
+    document.exitFullscreen = () => { full = null; document.dispatchEvent(new Event('fullscreenchange')); return Promise.resolve() }
+    try {
+      const { user } = openApp(`/watch/${id}`)
+      await ready()
+      playFor(0, 60)
+      const page = frame()!
+      expect(screen.getByRole('banner', { hidden: true })).toHaveAttribute('inert')       // nothing covered takes the keyboard
+      await user.click(within(page.parentElement!).getByRole('button', { name: 'Leave full screen' }))
+      expect(full).toBeNull()
+      expect(within(page.parentElement!).queryByRole('button')).toBeNull()
+      expect(frame()).toBe(page)
+      expect(screen.getByRole('banner')).not.toHaveAttribute('inert')
+    } finally {
+      for (const k of ['fullscreenEnabled', 'fullscreenElement', 'exitFullscreen'] as const) delete (document as unknown as Record<string, unknown>)[k]
+    }
+  })
 
   it('pauses after the minutes of playing and shows the page until it says it is done', async () => {
     openApp(`/watch/${id}`)

@@ -8,7 +8,9 @@
 //   is kept in this browser across videos and reloads (localStorage), so moving between short videos does
 //   not put a break off; each screen that watches gets its own. It starts again from 0 after each break.
 // - The break is drawn in the player's `overlay`, the picture's own box, so it is the size of the video and
-//   stays in full screen. While it is up the video is paused, and a play from the controls or the keys is
+//   stays in full screen. In full screen (fullScreen.ts) it takes the whole screen instead (tube.css, `.tube-break`): the player's
+//   controls and the bars round it are covered, and the one button left leaves full screen. The frame stays the same element either
+//   way, so leaving does not load its page again. While it is up the video is paused, and a play from the controls or the keys is
 //   paused again at once.
 // - The page ends it with `window.parent.postMessage({ type: 'tubes:done' }, '*')`. Only a message from the
 //   frame itself, from the origin of the configured link, counts. There is no close button, or a break would
@@ -17,8 +19,10 @@
 // - Break now (under the player while breaks are on) brings the next break forward: it starts at once, and
 //   ending it starts the clock again from 0 as any break does. It counts down the playing time left to the
 //   next break (`left`), which stands still while the video is paused, as the clock does.
+import { Minimize } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 import type { Break, BreakEvent } from '../api'
+import { setAppFull, useAppFull } from './fullScreen'
 import { MAX_STEP } from './progress'
 
 /** Where this browser keeps the seconds played since the last break. */
@@ -131,6 +135,25 @@ export function useBreak(ref: RefObject<HTMLVideoElement | null>, b: Break | und
   return { due, left: Math.max(0, seconds - played), start, end }
 }
 
+/** Keeps everything on the page but `el` inert (the siblings of it and of each of its parents), so the keyboard cannot reach what a
+ *  full-screen break covers. Kept, not set once: the pause that starts a break brings the cinema bars back (React takes their `inert`
+ *  off), and the player can add a warning with buttons while the break is up. Returns the undoing. */
+export function inertAround(el: HTMLElement): () => void {
+  const made = new Set<Element>()
+  const mark = () => {
+    if (!el.isConnected) return                                      // the break ending: its removal is seen before the undoing
+    for (let at: HTMLElement | null = el; at && at !== document.body; at = at.parentElement) {
+      for (const other of at.parentElement!.children) {
+        if (other !== at && !other.hasAttribute('inert')) { other.setAttribute('inert', ''); made.add(other) }
+      }
+    }
+  }
+  mark()
+  const watch = new MutationObserver(mark)
+  watch.observe(document.body, { subtree: true, childList: true, attributeFilter: ['inert'] })
+  return () => { watch.disconnect(); made.forEach(m => m.removeAttribute('inert')) }
+}
+
 /** The break's page, filling the picture, until it says it is done or `limitMinutes` pass. */
 export function BreakFrame({ url, limitMinutes, onDone }: { url: string; limitMinutes: number; onDone: (how: 'done' | 'limit') => void }) {
   const frame = useRef<HTMLIFrameElement>(null)
@@ -141,5 +164,17 @@ export function BreakFrame({ url, limitMinutes, onDone }: { url: string; limitMi
     window.addEventListener('message', onMessage)
     return () => { window.removeEventListener('message', onMessage); clearTimeout(timer) }
   }, [url, limitMinutes, onDone])
-  return <iframe ref={frame} src={url} title="Break" allow="autoplay; fullscreen" className="absolute inset-0 size-full border-0 bg-tube-screen" />
+  const full = useAppFull()
+  const cover = useRef<HTMLDivElement>(null)
+  useEffect(() => { if (full) return inertAround(cover.current!) }, [full])
+  return (
+    <div ref={cover} className="tube-break absolute inset-0">
+      <iframe ref={frame} src={url} title="Break" allow="autoplay; fullscreen" className="size-full border-0 bg-tube-screen" />
+      {full && (
+        <button type="button" onClick={() => setAppFull(false)} aria-label="Leave full screen" title="Leave full screen" className="absolute top-3 right-3 grid size-10 place-items-center rounded-full bg-tube-badge text-tube-on-screen">
+          <Minimize className="size-5" strokeWidth={1.75} />
+        </button>
+      )}
+    </div>
+  )
 }
