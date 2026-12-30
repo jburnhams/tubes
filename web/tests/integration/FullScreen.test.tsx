@@ -86,6 +86,27 @@ describe('Full screen', () => {
     expect(shell()).not.toHaveAttribute('data-away')
   })
 
+  it('hides the pointer with the bars only while the window has the focus', async () => {
+    openApp('/watch/wo000000000')
+    await screen.findByRole('group', { name: 'Building a bird box' })
+    const video = document.querySelector('video')!
+    const focus = vi.spyOn(document, 'hasFocus').mockReturnValue(false)
+    vi.useFakeTimers()
+    act(() => { void document.documentElement.requestFullscreen() })
+    Object.defineProperty(video, 'paused', { value: false, configurable: true })
+    fireEvent.play(video)
+    act(() => { vi.advanceTimersByTime(AWAY_MS) })
+    expect(shell()).toHaveAttribute('data-away')                           // the bars still go
+    expect(shell()).not.toHaveAttribute('data-hide-pointer')
+    focus.mockReturnValue(true)
+    fireEvent.focus(window)
+    expect(shell()).toHaveAttribute('data-hide-pointer')
+    focus.mockReturnValue(false)
+    fireEvent.blur(window)
+    expect(shell()).not.toHaveAttribute('data-hide-pointer')
+    focus.mockRestore()
+  })
+
   it('takes the bars away at once when the mouse leaves the window', async () => {
     openApp('/watch/wo000000000')
     await screen.findByRole('group', { name: 'Building a bird box' })

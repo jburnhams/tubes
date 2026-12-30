@@ -1,9 +1,8 @@
 # Progress log
 
-## 2026-12-30: The pointer stays hidden over a break
+## 2026-12-30: the pointer is hidden only in a focused window
 
-- Reported: in full screen, with the window not focused, the pointer could not be seen or used over a break until a click.
-- Likely cause, not reproduced (a headless browser draws no pointer): the page-wide `cursor: none` of the cinema, left showing when the break paused the video. It now covers the player only, and the break asks for the ordinary pointer.
+Full screen, with the window not focused and the mouse resting over it, the pointer could stay hidden into a break until a click. The likely cause (not reproduced: a headless browser draws no pointer) is that the browser does not redraw the pointer for an unfocused window after `cursor: none` is lifted. The bars still slide away there; the pointer is only hidden while `document.hasFocus()`. The break also asks for the ordinary pointer.
 
 ## 2026-12-30: A break takes the whole full screen
 

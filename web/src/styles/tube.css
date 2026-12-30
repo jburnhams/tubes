@@ -115,9 +115,11 @@
   .tube-details { left: var(--cine-left); right: var(--cine-right); bottom: 0; height: var(--cine-bottom); }
   .tube-side { top: var(--cine-top); right: 0; bottom: 0; width: var(--cine-right); }
 
+  /* Only in the focused window (fullScreen.ts, useWindowFocused). */
+  &[data-hide-pointer] { cursor: none; }
+
   &[data-away] {
-    /* Only over the player: hidden on the whole page, the pointer could stay hidden over a break that paused the video. */
-    .tube-stage { inset: 0; padding: 0; cursor: none; }
+    .tube-stage { inset: 0; padding: 0; }
     & > header { translate: 0 -100%; visibility: hidden; }
     & > nav { translate: -100% 0; visibility: hidden; }
     .tube-details { translate: 0 100%; visibility: hidden; }
