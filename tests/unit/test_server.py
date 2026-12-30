@@ -454,7 +454,9 @@ def test_a_page_emptied_by_the_recheck_reads_on(client, fake_youtube):
         del fake_youtube.videos[i]
     with db.connect() as con:
         con.execute("UPDATE videos SET checked = '2026-01-01T00:00:00'")
-    assert client.get("/api/videos", params=dict(limit=2)).json() == dict(videos=[], has_more=False)
+    assert client.get("/api/videos", params=dict(limit=2)).json() == dict(
+        videos=[], has_more=False, also=[], did_you_mean=None
+    )
 
 
 def test_suggestions(client, fake_youtube, monkeypatch):

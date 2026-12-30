@@ -146,6 +146,8 @@ class VideoDetail(Video):
 class VideoPage(Answer):
     videos: list[Video]
     has_more: bool
+    also: list[str] = Field([], description="Words near a searched one that titles were also matched on (fuzzy.py).")
+    did_you_mean: str | None = Field(None, description="The search respelt with far commoner words, to offer.")
 
 
 class LibraryStatus(Answer):

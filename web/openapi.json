@@ -5188,6 +5188,27 @@
    },
    "VideoPage": {
     "properties": {
+     "also": {
+      "default": [],
+      "description": "Words near a searched one that titles were also matched on (fuzzy.py).",
+      "items": {
+       "type": "string"
+      },
+      "title": "Also",
+      "type": "array"
+     },
+     "did_you_mean": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "The search respelt with far commoner words, to offer.",
+      "title": "Did You Mean"
+     },
      "has_more": {
       "title": "Has More",
       "type": "boolean"

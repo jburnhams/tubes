@@ -9,6 +9,7 @@ import type { Video, VideoFilter } from '../api'
 import { GridSkeleton, More, VideoGrid } from './cards'
 import { useVideoNarrow } from './Narrow'
 import { Nothing, trouble } from './Shown'
+import { Meant } from './Meant'
 import { useVideos } from './useVideos'
 
 export function VideoList({ scope, leave = [], label, showChannel = true, empty, draw }: {
@@ -30,6 +31,7 @@ export function VideoList({ scope, leave = [], label, showChannel = true, empty,
   return (
     <>
       {bar}
+      <Meant filter={{ ...narrow, ...scope }} />
       <DataView error={trouble} state={list} skeleton={<GridSkeleton cards={8} />} isEmpty={vs => vs.length === 0}
         empty={<Nothing title={narrow.q || Object.values(narrow).some(Boolean) ? 'No videos match' : empty.title}>{narrow.q || Object.values(narrow).some(Boolean) ? 'Try fewer words, or loosen the filters.' : empty.text}</Nothing>}>
         {vs => <>{draw ? draw(vs) : <VideoGrid videos={vs} label={label} showChannel={showChannel} />}<More list={list} skeleton={<GridSkeleton cards={4} />} /></>}

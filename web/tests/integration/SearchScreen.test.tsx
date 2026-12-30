@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { groupMembers, videos } from '../../src/mocks/fixtures'
-import { videosError, videosFrom } from '../../src/mocks/handlers'
+import { videosError, videosFrom, videosMeant } from '../../src/mocks/handlers'
 import { openApp, screen, waitFor, within } from '../utils/render'
 import { server } from '../utils/server'
 
@@ -20,6 +20,20 @@ describe('Search', () => {
     server.use(videosFrom([{ ...videos[0], channel: null }]))
     openApp('/search?q=bird')
     expect(await screen.findByRole('link', { name: /Building a bird box/ })).toHaveTextContent('Workshop Notes')
+  })
+
+  it('says which near words are listed too and offers the commoner spelling, keeping the filters', async () => {
+    server.use(videosMeant(['vampirina', 'vampire'], 'vampirina'))
+    openApp('/search?q=vamparina&sort=views')
+    expect(await screen.findByText('Also showing results for “vampirina”, “vampire”')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'vampirina' })).toHaveAttribute('href', '/search?q=vampirina&sort=views')
+  })
+
+  it('names the near words with nothing to offer in their place', async () => {
+    server.use(videosMeant(['vampirina'], null))
+    openApp('/search?q=vamparina')
+    expect(await screen.findByText('Also showing results for “vampirina”')).toBeInTheDocument()
+    expect(screen.queryByText(/Did you mean/)).toBeNull()
   })
 
   it('says when nothing matches', async () => {
