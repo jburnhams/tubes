@@ -90,6 +90,7 @@ describe('Full screen', () => {
     openApp('/watch/wo000000000')
     await screen.findByRole('group', { name: 'Building a bird box' })
     const video = document.querySelector('video')!
+    vi.useFakeTimers()
     const bar = screen.getByRole('region', { name: 'Up next' })
     act(() => { void document.documentElement.requestFullscreen() })
     Object.defineProperty(video, 'paused', { value: false, configurable: true })
@@ -102,7 +103,14 @@ describe('Full screen', () => {
     expect(shell()).toHaveAttribute('data-away')
     fireEvent.play(video)                                                  // the next video
     expect(shell()).toHaveAttribute('data-away')
-    fireEvent.keyDown(document.body, { key: 'k' })
+    fireEvent.keyDown(document.body, { key: 'm' })
+    expect(shell()).not.toHaveAttribute('data-away')
+    act(() => { vi.advanceTimersByTime(AWAY_MS) })
+    fireEvent.play(video)                                                  // resuming after a break
+    expect(shell()).toHaveAttribute('data-away')
+    fireEvent.pointerMove(video)                                           // the mouse is back
+    expect(shell()).not.toHaveAttribute('data-away')
+    fireEvent.play(video)
     expect(shell()).not.toHaveAttribute('data-away')
   })
 })

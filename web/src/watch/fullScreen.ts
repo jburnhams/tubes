@@ -34,36 +34,38 @@ export function useAway(on: boolean): boolean {
     let onBar = false
     let outside = false
     const playing = () => [...document.querySelectorAll('video')].some(v => !v.paused && !v.ended)
-    const wake = () => {
+    const wake = (hidden: boolean) => {
       clearTimeout(timer)
-      setAway(outside && playing())                                    // so the next video starting brings nothing back
+      setAway(hidden && playing())
       if (!onBar && playing()) timer = setTimeout(() => setAway(true), AWAY_MS)
     }
     const move = (e: Event) => {
       outside = false
       onBar = e.target instanceof Element && !!e.target.closest('[data-bar]')
-      wake()
+      wake(false)
     }
-    // A key is someone here, wherever the mouse is.
-    const key = () => { outside = false; wake() }
+    // While the mouse is elsewhere, the next video starting (or one resuming after a break) brings nothing back.
+    const media = () => wake(outside)
+    // A key is someone here, wherever the mouse is: the bars show for a while, and the mouse is still where it was.
+    const key = () => wake(false)
     // Only a mouse: a lifted finger also "leaves" with nothing under it. Leaving by way of a bar must not count as resting on it.
     const leave = (e: PointerEvent) => {
       if (e.pointerType !== 'mouse' || e.relatedTarget) return
       outside = true
       onBar = false
-      wake()
+      media()
     }
-    const moves = ['pointermove', 'pointerdown'], others = ['wheel', 'play', 'pause', 'ended', 'emptied']
+    const moves = ['pointermove', 'pointerdown', 'wheel'], others = ['play', 'pause', 'ended', 'emptied']
     moves.forEach(t => document.addEventListener(t, move, true))
-    others.forEach(t => document.addEventListener(t, wake, true))
+    others.forEach(t => document.addEventListener(t, media, true))
     document.addEventListener('keydown', key, true)
     document.addEventListener('pointerout', leave, true)
-    wake()
+    media()
     return () => {
       clearTimeout(timer)
       setAway(false)
       moves.forEach(t => document.removeEventListener(t, move, true))
-      others.forEach(t => document.removeEventListener(t, wake, true))
+      others.forEach(t => document.removeEventListener(t, media, true))
       document.removeEventListener('keydown', key, true)
       document.removeEventListener('pointerout', leave, true)
     }

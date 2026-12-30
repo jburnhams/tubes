@@ -4,7 +4,7 @@
 
 - Asked for: in full screen a break shows with nothing round it but a way to leave full screen.
 - `tube.css` `.tube-break` covers the player's controls and the bars; the frame is the same element, so leaving full screen does not load the page again.
-- Asked next: a mouse on another screen should leave the picture alone. The bars go at once when the mouse leaves the window and come back only when it is over it again (or a key is pressed).
+- Asked next: a mouse on another screen should leave the picture alone. While a video plays, the bars go at once when the mouse leaves the window and stay away until it is over it again (a key shows them for a few seconds); a paused or ended video shows them as before.
 
 ## 2026-12-29: Full screen for the whole app
 
