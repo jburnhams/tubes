@@ -116,8 +116,8 @@
   .tube-side { top: var(--cine-top); right: 0; bottom: 0; width: var(--cine-right); }
 
   &[data-away] {
-    cursor: none;
-    .tube-stage { inset: 0; padding: 0; }
+    /* Only over the player: hidden on the whole page, the pointer could stay hidden over a break that paused the video. */
+    .tube-stage { inset: 0; padding: 0; cursor: none; }
     & > header { translate: 0 -100%; visibility: hidden; }
     & > nav { translate: -100% 0; visibility: hidden; }
     .tube-details { translate: 0 100%; visibility: hidden; }
@@ -135,7 +135,7 @@
 
   /* A break takes the whole screen: its stage comes over the bars, and the frame over the player's controls. */
   .tube-stage:has(.tube-break) { inset: 0; padding: 0; z-index: 40; transition: none; }
-  .tube-break { position: fixed; inset: 0; z-index: 40; }
+  .tube-break { position: fixed; inset: 0; z-index: 40; cursor: default; }
 
   @media (prefers-reduced-motion: reduce) {
     & > header, & > nav, .tube-details, .tube-side, .tube-stage { transition: none; }

@@ -1,5 +1,10 @@
 # Progress log
 
+## 2026-12-30: The pointer stays hidden over a break
+
+- Reported: in full screen, with the window not focused, the pointer could not be seen or used over a break until a click.
+- Likely cause, not reproduced (a headless browser draws no pointer): the page-wide `cursor: none` of the cinema, left showing when the break paused the video. It now covers the player only, and the break asks for the ordinary pointer.
+
 ## 2026-12-30: A break takes the whole full screen
 
 - Asked for: in full screen a break shows with nothing round it but a way to leave full screen.
