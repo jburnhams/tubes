@@ -135,6 +135,18 @@ export function useBreak(ref: RefObject<HTMLVideoElement | null>, b: Break | und
   return { due, left: Math.max(0, seconds - played), start, end }
 }
 
+/** Makes everything on the page but `el` inert (the siblings of it and of each of its parents), so the keyboard cannot reach what a
+ *  full-screen break covers. Returns the undoing. */
+export function inertAround(el: HTMLElement): () => void {
+  const made: Element[] = []
+  for (let at: HTMLElement | null = el; at && at !== document.body; at = at.parentElement) {
+    for (const other of at.parentElement!.children) {
+      if (other !== at && !other.hasAttribute('inert')) { other.setAttribute('inert', ''); made.push(other) }
+    }
+  }
+  return () => made.forEach(m => m.removeAttribute('inert'))
+}
+
 /** The break's page, filling the picture, until it says it is done or `limitMinutes` pass. */
 export function BreakFrame({ url, limitMinutes, onDone }: { url: string; limitMinutes: number; onDone: (how: 'done' | 'limit') => void }) {
   const frame = useRef<HTMLIFrameElement>(null)
@@ -146,8 +158,10 @@ export function BreakFrame({ url, limitMinutes, onDone }: { url: string; limitMi
     return () => { window.removeEventListener('message', onMessage); clearTimeout(timer) }
   }, [url, limitMinutes, onDone])
   const full = useAppFull()
+  const cover = useRef<HTMLDivElement>(null)
+  useEffect(() => { if (full) return inertAround(cover.current!) }, [full])
   return (
-    <div className="tube-break absolute inset-0">
+    <div ref={cover} className="tube-break absolute inset-0">
       <iframe ref={frame} src={url} title="Break" allow="autoplay; fullscreen" className="size-full border-0 bg-tube-screen" />
       {full && (
         <button type="button" onClick={() => setAppFull(false)} aria-label="Leave full screen" title="Leave full screen" className="absolute top-3 right-3 grid size-10 place-items-center rounded-full bg-tube-badge text-tube-on-screen">

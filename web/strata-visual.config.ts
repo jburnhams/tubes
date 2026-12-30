@@ -106,7 +106,7 @@ export default defineVisualConfig({
           // The whole app full screen, held still: the bars round the player (watch/fullScreen.ts).
           'full-screen': { setup: async page => { await firstFrame(page); await page.getByRole('button', { name: 'Full screen app' }).click(); await page.getByRole('button', { name: 'Leave full screen app' }).waitFor(); await page.mouse.move(0, 0); await firstFrame(page) } },
           // A break in full screen covers everything but the button that leaves it.
-          'full-screen-break': { handlers: [breakPage], setup: async page => { await firstFrame(page); await page.getByRole('button', { name: 'Full screen app' }).click(); await page.getByRole('button', { name: /Break now/ }).click(); await page.frameLocator('iframe[title=Break]').locator('div').waitFor(); await page.mouse.move(0, 0) } },
+          'full-screen-break': { handlers: [breakPage], setup: async page => { await firstFrame(page); await page.getByRole('button', { name: 'Full screen app' }).click(); await page.getByRole('button', { name: 'Leave full screen app' }).waitFor(); await page.getByRole('button', { name: /Break now/ }).click(); await page.getByRole('button', { name: 'Leave full screen', exact: true }).last().waitFor(); await page.frameLocator('iframe[title=Break]').locator('div').waitFor(); await page.mouse.move(0, 0) } },
           // Still being fetched: the player says so with the copy's progress.
           // The two-second test card can run to its end (the player then says it waits for more) before it is held, and how far it got
           // depends on the machine: hold it, wait until the player stops waiting, and hold it again.

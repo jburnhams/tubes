@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { render } from '@testing-library/react'
-import { BreakFrame, DONE, PLAYED_KEY } from '../../src/watch/break'
+import { BreakFrame, DONE, inertAround, PLAYED_KEY } from '../../src/watch/break'
 import { act, openApp, screen, waitFor, within } from '../utils/render'
 import { fireEvent } from '@testing-library/react'
 import { http, HttpResponse } from 'msw'
@@ -29,6 +29,18 @@ describe('Breaks', () => {
   const done = (origin = location.origin, source: MessageEventSource | null | undefined = frame()!.contentWindow) =>
     act(() => { window.dispatchEvent(new MessageEvent('message', { data: { type: DONE }, origin, source })) })
 
+  it('leaves what was already inert as it was', () => {
+    document.body.insertAdjacentHTML('beforeend', '<div id="around"><p inert></p><p></p><span></span></div>')
+    const around = document.getElementById('around')!
+    const [was, other, cover] = around.children as unknown as HTMLElement[]
+    const undo = inertAround(cover)
+    expect(other).toHaveAttribute('inert')
+    undo()
+    expect(other).not.toHaveAttribute('inert')
+    expect(was).toHaveAttribute('inert')
+    around.remove()
+  })
+
   it('offers only leaving full screen over a break in full screen, keeping the same page', async () => {
     let full: Element | null = document.documentElement
     Object.defineProperty(document, 'fullscreenEnabled', { value: true, configurable: true })
@@ -39,10 +51,12 @@ describe('Breaks', () => {
       await ready()
       playFor(0, 60)
       const page = frame()!
+      expect(screen.getByRole('banner', { hidden: true })).toHaveAttribute('inert')       // nothing covered takes the keyboard
       await user.click(within(page.parentElement!).getByRole('button', { name: 'Leave full screen' }))
       expect(full).toBeNull()
       expect(within(page.parentElement!).queryByRole('button')).toBeNull()
       expect(frame()).toBe(page)
+      expect(screen.getByRole('banner')).not.toHaveAttribute('inert')
     } finally {
       for (const k of ['fullscreenEnabled', 'fullscreenElement', 'exitFullscreen'] as const) delete (document as unknown as Record<string, unknown>)[k]
     }
