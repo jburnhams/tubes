@@ -1,5 +1,9 @@
 # Progress log
 
+## 2026-12-30: the pointer is hidden only in a focused window
+
+Full screen, with the window not focused and the mouse resting over it, the pointer could stay hidden into a break until a click. The likely cause (not reproduced: a headless browser draws no pointer) is that the browser does not redraw the pointer for an unfocused window after `cursor: none` is lifted. The bars still slide away there; the pointer is only hidden while `document.hasFocus()`. The break also asks for the ordinary pointer.
+
 ## 2026-12-30: A break takes the whole full screen
 
 - Asked for: in full screen a break shows with nothing round it but a way to leave full screen.

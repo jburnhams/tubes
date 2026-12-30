@@ -21,6 +21,15 @@ export function setAppFull(on: boolean): void {
   void (on ? document.documentElement.requestFullscreen() : document.exitFullscreen()).catch(() => undefined)
 }
 
+// Whether this window has the focus (a frame inside it, such as a break's page, counts). A browser may not redraw the pointer for a
+// window without it, so one hidden there can stay hidden until a click, over whatever has since appeared under it.
+const focusChanges = (changed: () => void) => {
+  addEventListener('focus', changed)
+  addEventListener('blur', changed)
+  return () => { removeEventListener('focus', changed); removeEventListener('blur', changed) }
+}
+export const useWindowFocused = () => useSyncExternalStore(focusChanges, () => document.hasFocus())
+
 /** How long the person is still, with a video playing, before the bars go. */
 export const AWAY_MS = 3000
 
