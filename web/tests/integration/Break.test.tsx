@@ -29,6 +29,25 @@ describe('Breaks', () => {
   const done = (origin = location.origin, source: MessageEventSource | null | undefined = frame()!.contentWindow) =>
     act(() => { window.dispatchEvent(new MessageEvent('message', { data: { type: DONE }, origin, source })) })
 
+  it('offers only leaving full screen over a break in full screen, keeping the same page', async () => {
+    let full: Element | null = document.documentElement
+    Object.defineProperty(document, 'fullscreenEnabled', { value: true, configurable: true })
+    Object.defineProperty(document, 'fullscreenElement', { get: () => full, configurable: true })
+    document.exitFullscreen = () => { full = null; document.dispatchEvent(new Event('fullscreenchange')); return Promise.resolve() }
+    try {
+      const { user } = openApp(`/watch/${id}`)
+      await ready()
+      playFor(0, 60)
+      const page = frame()!
+      await user.click(within(page.parentElement!).getByRole('button', { name: 'Leave full screen' }))
+      expect(full).toBeNull()
+      expect(within(page.parentElement!).queryByRole('button')).toBeNull()
+      expect(frame()).toBe(page)
+    } finally {
+      for (const k of ['fullscreenEnabled', 'fullscreenElement', 'exitFullscreen'] as const) delete (document as unknown as Record<string, unknown>)[k]
+    }
+  })
+
   it('pauses after the minutes of playing and shows the page until it says it is done', async () => {
     openApp(`/watch/${id}`)
     await ready()

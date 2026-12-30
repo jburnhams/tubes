@@ -133,6 +133,10 @@
     &[data-away] .tube-side { translate: 0 100%; }
   }
 
+  /* A break takes the whole screen: its stage comes over the bars, and the frame over the player's controls. */
+  .tube-stage:has(.tube-break) { inset: 0; padding: 0; z-index: 40; transition: none; }
+  .tube-break { position: fixed; inset: 0; z-index: 40; }
+
   @media (prefers-reduced-motion: reduce) {
     & > header, & > nav, .tube-details, .tube-side, .tube-stage { transition: none; }
   }

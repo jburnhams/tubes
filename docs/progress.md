@@ -1,5 +1,10 @@
 # Progress log
 
+## 2026-12-30: A break takes the whole full screen
+
+- Asked for: in full screen a break shows with nothing round it but a way to leave full screen.
+- `tube.css` `.tube-break` covers the player's controls and the bars; the frame is the same element, so leaving full screen does not load the page again.
+
 ## 2026-12-29: Full screen for the whole app
 
 - Asked for: choosing Up next in the full-screen player left full screen, and a full-screen view for the whole app, with the bars sliding away while playing.

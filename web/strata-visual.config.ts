@@ -16,7 +16,7 @@ import { defineVisualConfig, releaseSpeech } from 'strata-react/visual'
 import { http, HttpResponse } from 'msw'
 import type { Segment } from './src/api'
 import { defaultSettings, episodes, kindsFor, programme } from './src/mocks/fixtures'
-import { channelsEmpty, channelsError, channelsLoading, handlers, playFails, playLoading, upNextError, streamIn, videoLoading, videosError, videosLaterPageError, videosLaterPageLoading, videosLoading, videosNone, withProgramme } from './src/mocks/handlers'
+import { channelsEmpty, channelsError, channelsLoading, handlers, playFails, playLoading, upNextError, streamIn, videoLoading, videosError, videosLaterPageError, videosLaterPageLoading, videosLoading, videosNone, withProgramme, breakPage } from './src/mocks/handlers'
 
 /** Waits for the player's first frame, then holds it there: paused at 0:00. The stats panel's figures measured while playing (frame
  *  rate, bitrate, buffer...: strata-react marks their rows `data-live`) differ on every run, so they are hidden; the rest of it is shot. */
@@ -105,6 +105,8 @@ export default defineVisualConfig({
           playing: { setup: firstFrame },
           // The whole app full screen, held still: the bars round the player (watch/fullScreen.ts).
           'full-screen': { setup: async page => { await firstFrame(page); await page.getByRole('button', { name: 'Full screen app' }).click(); await page.getByRole('button', { name: 'Leave full screen app' }).waitFor(); await page.mouse.move(0, 0); await firstFrame(page) } },
+          // A break in full screen covers everything but the button that leaves it.
+          'full-screen-break': { handlers: [breakPage], setup: async page => { await firstFrame(page); await page.getByRole('button', { name: 'Full screen app' }).click(); await page.getByRole('button', { name: /Break now/ }).click(); await page.frameLocator('iframe[title=Break]').locator('div').waitFor(); await page.mouse.move(0, 0) } },
           // Still being fetched: the player says so with the copy's progress.
           // The two-second test card can run to its end (the player then says it waits for more) before it is held, and how far it got
           // depends on the machine: hold it, wait until the player stops waiting, and hold it again.
