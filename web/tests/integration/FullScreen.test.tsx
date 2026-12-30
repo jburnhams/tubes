@@ -106,6 +106,7 @@ describe('Full screen', () => {
     fireEvent.keyDown(document.body, { key: 'm' })
     expect(shell()).not.toHaveAttribute('data-away')
     act(() => { vi.advanceTimersByTime(AWAY_MS) })
+    expect(shell()).toHaveAttribute('data-away')                           // and go again by themselves
     fireEvent.play(video)                                                  // resuming after a break
     expect(shell()).toHaveAttribute('data-away')
     fireEvent.pointerMove(video)                                           // the mouse is back
