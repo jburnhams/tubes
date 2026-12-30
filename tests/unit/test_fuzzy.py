@@ -79,7 +79,8 @@ def test_a_four_letter_word_no_title_holds_may_differ_in_its_first_letter() -> N
     assert ids("doat") == {"aaaaaaaaaaa"}
 
 
-def test_near_words_come_from_the_list_searched_and_follow_its_filters() -> None:
+def test_near_words_come_from_the_list_searched_and_follow_its_filters(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(fuzzy, "FEW", 1)  # across the library the typed word has a hit, in this channel none
     titled("Vamparina", "Vamparina two", "Vampirina", "d")  # the first two are Workshop's, the others night sky's
     channel = "UCbbbbbbbbbbbbbbbbbbbbbb"
     assert ids("vamparina", channel_id=channel) == {"ccccccccccc"}
@@ -119,3 +120,11 @@ def test_only_a_few_vocabularies_are_kept(monkeypatch: pytest.MonkeyPatch) -> No
     titled("Vampirina", "b", "c", "d")
     assert ids("vamparina") == ids("vamparina", source="youtube") == {"aaaaaaaaaaa"}
     assert len(fuzzy._KEPT) == 1  # pyright: ignore[reportPrivateUsage]
+
+
+def test_a_later_cutoff_searched_first_hides_no_word_from_an_earlier_one_that_day() -> None:
+    titled("Vampirina", "b", "c", "d")
+    with db.connect() as con:
+        con.execute("UPDATE videos SET published = '2026-03-01T16:00:00Z' WHERE id = 'aaaaaaaaaaa'")
+    assert ids("vamparina", since="2026-03-01T17:00:00Z") == set()
+    assert ids("vamparina", since="2026-03-01T12:00:00Z") == {"aaaaaaaaaaa"}

@@ -314,8 +314,10 @@ def videos(
         if high is not None:
             where.append("v.duration < ?")
             args.append(high)
+    since_at = None
     if since:
         where.append("v.published >= ?")
+        since_at = len(args)
         args.append(since)
     if kind in KINDS:
         where.append("v.kind = ?")
@@ -354,7 +356,8 @@ def videos(
     fuzzed = fuzzy.expand(
         search or "",
         (listed, json.dumps(filters(), sort_keys=True)) if search else None,
-        lambda: _titles(grouped, where, args),  # read, if at all, before the words are added to `where`
+        # read, if at all, before the words are added to `where`; from the start of the cutoff's day, as the words are kept by day
+        lambda: _titles(grouped, where, [a[:10] if i == since_at else a for i, a in enumerate(args)]),
     )
     for variants in fuzzed.words:
         where.append("(" + " OR ".join(["LOWER(v.title) LIKE LOWER(?) ESCAPE '\\'"] * len(variants)) + ")")

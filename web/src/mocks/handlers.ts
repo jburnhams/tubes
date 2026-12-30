@@ -501,9 +501,9 @@ export const videosError = http.get(at(paths.videos), down)
 export const videosFrom = (list: Video[]) => http.get(at(paths.videos), ({ request }) => HttpResponse.json(videoPage(request.url, list)))
 /** No videos at all: before the first sync. */
 export const videosNone = videosFrom([])
-/** A search for a misspelt word (`videosMeant(['bird'], null)`): the first near word's videos, with the near words named or a respelling offered. */
+/** A search for a misspelt word (`videosMeant(['bird'], null)`): with near words, the first one's videos; with only a respelling offered, the videos of the words typed. */
 export const videosMeant = (also: string[], did_you_mean: string | null) => http.get(at(paths.videos), ({ request }) =>
-  HttpResponse.json({ ...videoPage(request.url.replace(/([?&])q=[^&]*/, `$1q=${also[0] ?? did_you_mean ?? ''}`), videos), also, did_you_mean }))
+  HttpResponse.json({ ...videoPage(also.length ? request.url.replace(/([?&])q=[^&]*/, `$1q=${also[0]}`) : request.url, videos), also, did_you_mean }))
 /** A channel with 60 videos: three pages of 24. */
 export const videosLong = videosFrom(longChannel)
 /** The first page arrives; every page after it fails, so the list shows its Try again row. */
