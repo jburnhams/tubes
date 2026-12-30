@@ -85,4 +85,24 @@ describe('Full screen', () => {
     fireEvent.pause(video)
     expect(shell()).not.toHaveAttribute('data-away')
   })
+
+  it('takes the bars away at once when the mouse leaves the window', async () => {
+    openApp('/watch/wo000000000')
+    await screen.findByRole('group', { name: 'Building a bird box' })
+    const video = document.querySelector('video')!
+    const bar = screen.getByRole('region', { name: 'Up next' })
+    act(() => { void document.documentElement.requestFullscreen() })
+    Object.defineProperty(video, 'paused', { value: false, configurable: true })
+    fireEvent.play(video)
+    fireEvent.pointerOut(bar, { pointerType: 'touch' })                    // a lifted finger is not leaving
+    fireEvent.pointerOut(bar, { pointerType: 'mouse', relatedTarget: video })
+    expect(shell()).not.toHaveAttribute('data-away')
+    fireEvent.pointerMove(bar)
+    fireEvent.pointerOut(bar, { pointerType: 'mouse' })                    // off to another screen, by way of a bar
+    expect(shell()).toHaveAttribute('data-away')
+    fireEvent.play(video)                                                  // the next video
+    expect(shell()).toHaveAttribute('data-away')
+    fireEvent.keyDown(document.body, { key: 'k' })
+    expect(shell()).not.toHaveAttribute('data-away')
+  })
 })
