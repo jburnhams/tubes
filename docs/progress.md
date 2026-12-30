@@ -455,3 +455,7 @@ PAW Patrol: The Mighty Movie has its first sound packet at 14.7 s (picture at 0)
 ## 2026-12-23: subtitles
 
 English subtitles (`subtitles.py`): iPlayer's TTML, YouTube's captions, a Plex file's text tracks, as WebVTT the player loads as `<track>`s; fetched at first watch and ahead by prefetch. Of 1,002 Plex videos still on the server, 422 have English text, 124 only picture subtitles (PGS, VobSub), 450 none. Picture subtitles are not converted yet: Tesseract through strata-models read them well in a trial (about 45 lines checked by eye; capital I read as `|` is the common slip), 13 s for an episode and 80 s for a film, plus reading the file (8 s to 5 min).
+
+## 2026-12-30: the pointer is hidden only in a focused window
+
+Full screen, with the window not focused and the mouse resting over it, the pointer could stay hidden into a break until a click. The likely cause (not reproduced: a headless browser draws no pointer) is that the browser does not redraw the pointer for an unfocused window after `cursor: none` is lifted. The bars still slide away there; the pointer is only hidden while `document.hasFocus()`.
