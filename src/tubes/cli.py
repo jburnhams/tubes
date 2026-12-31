@@ -331,6 +331,7 @@ def cmd_sort(args: argparse.Namespace) -> int:
         f"  {e['rules']} by a rule, {e['model']} by the model, {e['llm']} by the language model, {e['left']} left"
         f" ({e['trusted']} of {e['channels']} channel(s) are the model's; ${e['spent']:.2f} this month)",
         f"  {g['placed']} of {g['new']} new video(s) placed in groups ({g['memberships']} places)",
+        f"  {r['episodes']['linked']} episode(s) with a video ({r['episodes']['videos']} link(s))",
     ]
     if e["problem"]:
         lines.append(f"  {e['problem']}")

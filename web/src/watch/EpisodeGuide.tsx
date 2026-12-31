@@ -11,8 +11,8 @@ type Source = VideoEpisode['sources'][number]
 
 function Fact({ f }: { f: Source['facts'][number] }) {
   let body: ReactNode
-  if (f.kind === 'link') body = <ul className="flex flex-wrap gap-x-3">{f.values.map(v => <li key={v.url}><a href={v.url!} target="_blank" rel="noreferrer" className="font-medium underline">{v.value}</a></li>)}</ul>
-  else if (f.kind === 'list') body = <ul className="flex flex-wrap gap-2">{f.values.map(v => <li key={v.value} className="rounded-full bg-tube-chip px-3 py-0.5">{v.value}</li>)}</ul>
+  if (f.kind === 'link') body = <ul className="flex flex-wrap gap-x-3">{f.values.map((v, i) => <li key={i}><a href={v.url!} target="_blank" rel="noreferrer" className="font-medium underline">{v.value}</a></li>)}</ul>
+  else if (f.kind === 'list') body = <ul className="flex flex-wrap gap-2">{f.values.map((v, i) => <li key={i} className="rounded-full bg-tube-chip px-3 py-0.5">{v.value}</li>)}</ul>
   else body = f.values.map((v, i) => <p key={i} className="whitespace-pre-line">{v.value}</p>)
   return (
     <div className="grid gap-1">

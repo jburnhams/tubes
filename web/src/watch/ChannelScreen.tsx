@@ -8,7 +8,7 @@
 import { DataView, HttpError, describeHttpError, useLoad } from 'strata-react'
 import { Link, useLocation, useParams, useSearchParams } from 'react-router'
 import { api, keys, type Channel, type Video } from '../api'
-import { Avatar, VideoGrid } from './cards'
+import { Avatar, GridSkeleton, VideoGrid } from './cards'
 import { Guide } from './EpisodeGuide'
 import { countFor } from './format'
 import { FromHere, useArrivedFrom } from './from'
@@ -56,7 +56,9 @@ function Tabs({ c }: { c: Channel }) {
   const guide = useLoad({ queryKey: keys.guide(c.id), queryFn: () => api.guide(c.id) })
   const has = guide.status === 'ready' && guide.data.episodes.length > 0
   const videos = c.platform === 'iplayer' ? 'Episodes' : 'Videos'
-  const onGuide = has && params.get('tab') !== 'videos'
+  const wanted = params.get('tab') !== 'videos'
+  const onGuide = has && wanted
+  const waiting = wanted && guide.status === 'loading'    // not the videos first, only to swap them for the guide
   const tab = (on: boolean) => `inline-block border-b-2 px-3 pb-3 text-tube-base font-medium ${on ? 'border-tube-ink' : 'border-transparent text-tube-quiet hover:text-tube-ink'}`
   return (
     <>
@@ -68,7 +70,7 @@ function Tabs({ c }: { c: Channel }) {
           </>
         ) : <span className={tab(true)}>{videos}</span>}
       </nav>
-      <FromHere source="channel" detail={c.id}>{onGuide ? <Guide guide={guide.data} /> : <Videos c={c} />}</FromHere>
+      <FromHere source="channel" detail={c.id}>{waiting ? <GridSkeleton /> : onGuide ? <Guide guide={guide.data} /> : <Videos c={c} />}</FromHere>
     </>
   )
 }

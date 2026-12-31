@@ -1,10 +1,12 @@
 import json
 
 import pytest
+from fastapi.testclient import TestClient
 from library import CHANNELS, seed, video
 
 from tubes import db, episodes
 from tubes.cli import main
+from tubes.server.app import create_app
 
 HOME, OTHER = CHANNELS
 
@@ -22,12 +24,12 @@ def filled():
     )
 
 
-def guide_file(source="guide", rank=0, **over):
+def guide_file(name="guide", rank=0, **over):
     return json.dumps(
         dict(
             channel=HOME["id"],
             also=[OTHER["id"]],
-            source=dict(key=source, name=source.title(), url="https://example.org/", rank=rank),
+            source=dict(key=name, name=name.title(), url="https://example.org/", rank=rank),
             fields=[
                 dict(field="teaches", label="Teaches", headline=True),
                 dict(field="who", label="Who", kind="list", filter=True),
@@ -115,6 +117,8 @@ def test_no_guide_is_an_empty_one(filled):
         (guide_file(episodes=[dict(season=1, title="x")]), "no `season`"),
         (guide_file(episodes=[dict(season=1, number=1, title="x", facts=dict(nope=1))]), "no field"),
         (guide_file(episodes=[]), "no episodes"),
+        (guide_file(source=dict(key="x", rank="first")), "whole number"),
+        (guide_file(episodes=[dict(season=True, number=1, title="x")]), "no `season`"),
         (guide_file(channel="UCnone"), "no channel"),
     ],
 )
@@ -139,3 +143,10 @@ def test_a_programme_with_no_video_takes_no_copy_on_a_title_alone(filled):
         con.execute("DELETE FROM videos WHERE channel_id = ?", (HOME["id"],))
     assert episodes.load(guide_file())["videos"] == 0
     assert episodes.for_video("ccccccccccc") == []
+
+
+def test_the_routes_answer_with_the_guide_and_a_videos_episodes(filled):
+    episodes.load(guide_file())
+    client = TestClient(create_app(recover=False))
+    assert len(client.get(f"/api/channels/{HOME['id']}/episodes").json()["episodes"]) == 3
+    assert client.get("/api/videos/aaaaaaaaaaa/episodes").json()[0]["title"] == "Red Kite"

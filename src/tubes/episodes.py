@@ -79,11 +79,14 @@ def read(text: str) -> Row:
             headline=bool(f.get("headline")),
             rank=n,
         )
+    rank = source.get("rank") or 0
+    if type(rank) is not int:
+        raise BadFile("`source.rank` is not a whole number.")
     episodes: dict[tuple[int, int], Row] = {}
     for n, item in enumerate(arr(data.get("episodes")), 1):
         e = obj(item)
         season, number, title = e.get("season"), e.get("number"), str(e.get("title") or "").strip()
-        if not isinstance(season, int) or not isinstance(number, int) or not title:
+        if type(season) is not int or type(number) is not int or not title:
             raise BadFile(f"Episode {n} has no `season`, `number` or `title`.")
         facts = obj(e.get("facts"))
         if unknown := sorted(set(facts) - set(fields)):
@@ -106,7 +109,7 @@ def read(text: str) -> Row:
             key=key,
             name=str(source.get("name") or key),
             url=url if url.startswith(("https://", "http://")) else None,
-            rank=int(source.get("rank") or 0),
+            rank=rank,
         ),
         fields=list(fields.values()),
         episodes=list(episodes.values()),
