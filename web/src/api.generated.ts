@@ -130,6 +130,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/channels/{channel_id}/episodes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Guide */
+        get: operations["get_guide_api_channels__channel_id__episodes_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/channels/{channel_id}/overview": {
         parameters: {
             query?: never;
@@ -927,6 +944,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/videos/{video_id}/episodes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Video Episodes */
+        get: operations["get_video_episodes_api_videos__video_id__episodes_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/videos/{video_id}/play": {
         parameters: {
             query?: never;
@@ -1410,6 +1444,54 @@ export interface components {
             /** Video Id */
             video_id: string;
         };
+        /** EpisodeFactOut */
+        EpisodeFactOut: {
+            /** Field */
+            field: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "text" | "list" | "link";
+            /** Label */
+            label: string;
+            /** Values */
+            values: components["schemas"]["EpisodeValue"][];
+        };
+        /** EpisodeFilter */
+        EpisodeFilter: {
+            /** Field */
+            field: string;
+            /** Label */
+            label: string;
+            /** Values */
+            values: string[];
+        };
+        /** EpisodeGuide */
+        EpisodeGuide: {
+            /** Episodes */
+            episodes: components["schemas"]["GuideEpisode"][];
+            /** Filters */
+            filters: components["schemas"]["EpisodeFilter"][];
+        };
+        /** EpisodeSourceOut */
+        EpisodeSourceOut: {
+            /** Facts */
+            facts: components["schemas"]["EpisodeFactOut"][];
+            /** Key */
+            key: string;
+            /** Name */
+            name: string;
+            /** Url */
+            url: string | null;
+        };
+        /** EpisodeValue */
+        EpisodeValue: {
+            /** Url */
+            url: string | null;
+            /** Value */
+            value: string;
+        };
         /** EvictIn */
         EvictIn: {
             /**
@@ -1467,6 +1549,24 @@ export interface components {
             rank?: number | null;
             /** Source */
             source?: string | null;
+        };
+        /** GuideEpisode */
+        GuideEpisode: {
+            /** Headline */
+            headline: string;
+            /** Id */
+            id: string;
+            /** Number */
+            number: number;
+            /** Season */
+            season: number;
+            /** Title */
+            title: string;
+            /** Values */
+            values: {
+                [key: string]: string[];
+            };
+            video: components["schemas"]["Video"] | null;
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -2851,6 +2951,21 @@ export interface components {
             /** Views */
             views: number | null;
         };
+        /** VideoEpisode */
+        VideoEpisode: {
+            /** Channel Id */
+            channel_id: string;
+            /** Id */
+            id: string;
+            /** Number */
+            number: number;
+            /** Season */
+            season: number;
+            /** Sources */
+            sources: components["schemas"]["EpisodeSourceOut"][];
+            /** Title */
+            title: string;
+        };
         /** VideoGroup */
         VideoGroup: {
             /** Id */
@@ -3139,6 +3254,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Removed"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_guide_api_channels__channel_id__episodes_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                channel_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EpisodeGuide"];
                 };
             };
             /** @description Validation Error */
@@ -4581,6 +4727,37 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_video_episodes_api_videos__video_id__episodes_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                video_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VideoEpisode"][];
+                };
             };
             /** @description Validation Error */
             422: {

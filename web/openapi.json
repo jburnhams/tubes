@@ -1061,6 +1061,155 @@
     "title": "Dropped",
     "type": "object"
    },
+   "EpisodeFactOut": {
+    "properties": {
+     "field": {
+      "title": "Field",
+      "type": "string"
+     },
+     "kind": {
+      "enum": [
+       "text",
+       "list",
+       "link"
+      ],
+      "title": "Kind",
+      "type": "string"
+     },
+     "label": {
+      "title": "Label",
+      "type": "string"
+     },
+     "values": {
+      "items": {
+       "$ref": "#/components/schemas/EpisodeValue"
+      },
+      "title": "Values",
+      "type": "array"
+     }
+    },
+    "required": [
+     "field",
+     "label",
+     "kind",
+     "values"
+    ],
+    "title": "EpisodeFactOut",
+    "type": "object"
+   },
+   "EpisodeFilter": {
+    "properties": {
+     "field": {
+      "title": "Field",
+      "type": "string"
+     },
+     "label": {
+      "title": "Label",
+      "type": "string"
+     },
+     "values": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Values",
+      "type": "array"
+     }
+    },
+    "required": [
+     "field",
+     "label",
+     "values"
+    ],
+    "title": "EpisodeFilter",
+    "type": "object"
+   },
+   "EpisodeGuide": {
+    "properties": {
+     "episodes": {
+      "items": {
+       "$ref": "#/components/schemas/GuideEpisode"
+      },
+      "title": "Episodes",
+      "type": "array"
+     },
+     "filters": {
+      "items": {
+       "$ref": "#/components/schemas/EpisodeFilter"
+      },
+      "title": "Filters",
+      "type": "array"
+     }
+    },
+    "required": [
+     "filters",
+     "episodes"
+    ],
+    "title": "EpisodeGuide",
+    "type": "object"
+   },
+   "EpisodeSourceOut": {
+    "properties": {
+     "facts": {
+      "items": {
+       "$ref": "#/components/schemas/EpisodeFactOut"
+      },
+      "title": "Facts",
+      "type": "array"
+     },
+     "key": {
+      "title": "Key",
+      "type": "string"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "url": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Url"
+     }
+    },
+    "required": [
+     "key",
+     "name",
+     "url",
+     "facts"
+    ],
+    "title": "EpisodeSourceOut",
+    "type": "object"
+   },
+   "EpisodeValue": {
+    "properties": {
+     "url": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Url"
+     },
+     "value": {
+      "title": "Value",
+      "type": "string"
+     }
+    },
+    "required": [
+     "value",
+     "url"
+    ],
+    "title": "EpisodeValue",
+    "type": "object"
+   },
    "EvictIn": {
     "properties": {
      "dry_run": {
@@ -1239,6 +1388,61 @@
      }
     },
     "title": "FromIn",
+    "type": "object"
+   },
+   "GuideEpisode": {
+    "properties": {
+     "headline": {
+      "title": "Headline",
+      "type": "string"
+     },
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "number": {
+      "title": "Number",
+      "type": "integer"
+     },
+     "season": {
+      "title": "Season",
+      "type": "integer"
+     },
+     "title": {
+      "title": "Title",
+      "type": "string"
+     },
+     "values": {
+      "additionalProperties": {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      "title": "Values",
+      "type": "object"
+     },
+     "video": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/Video"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "required": [
+     "id",
+     "season",
+     "number",
+     "title",
+     "video",
+     "headline",
+     "values"
+    ],
+    "title": "GuideEpisode",
     "type": "object"
    },
    "HTTPValidationError": {
@@ -5123,6 +5327,47 @@
     "title": "VideoDetail",
     "type": "object"
    },
+   "VideoEpisode": {
+    "properties": {
+     "channel_id": {
+      "title": "Channel Id",
+      "type": "string"
+     },
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "number": {
+      "title": "Number",
+      "type": "integer"
+     },
+     "season": {
+      "title": "Season",
+      "type": "integer"
+     },
+     "sources": {
+      "items": {
+       "$ref": "#/components/schemas/EpisodeSourceOut"
+      },
+      "title": "Sources",
+      "type": "array"
+     },
+     "title": {
+      "title": "Title",
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "channel_id",
+     "season",
+     "number",
+     "title",
+     "sources"
+    ],
+    "title": "VideoEpisode",
+    "type": "object"
+   },
    "VideoGroup": {
     "properties": {
      "id": {
@@ -5542,6 +5787,45 @@
      }
     },
     "summary": "Get Channel"
+   }
+  },
+  "/api/channels/{channel_id}/episodes": {
+   "get": {
+    "operationId": "get_guide_api_channels__channel_id__episodes_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "channel_id",
+      "required": true,
+      "schema": {
+       "title": "Channel Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/EpisodeGuide"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Get Guide"
    }
   },
   "/api/channels/{channel_id}/overview": {
@@ -7821,6 +8105,49 @@
      }
     },
     "summary": "Post Break Event"
+   }
+  },
+  "/api/videos/{video_id}/episodes": {
+   "get": {
+    "operationId": "get_video_episodes_api_videos__video_id__episodes_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "video_id",
+      "required": true,
+      "schema": {
+       "title": "Video Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/VideoEpisode"
+         },
+         "title": "Response 200 Get Video Episodes Api Videos  Video Id  Episodes Get",
+         "type": "array"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Get Video Episodes"
    }
   },
   "/api/videos/{video_id}/play": {

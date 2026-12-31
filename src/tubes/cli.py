@@ -16,6 +16,7 @@ from tubes import (
     __version__,
     cache,
     catalogue,
+    episodes,
     extents,
     fetcher,
     groups,
@@ -301,13 +302,36 @@ def cmd_extents(args: argparse.Namespace) -> int:
     return out(args, n, "\n".join(f"  {k.replace('_', ' '):18} {v:>7}" for k, v in n.items()))
 
 
+def cmd_episodes(args: argparse.Namespace) -> int:
+    if args.action == "load":
+        if not args.files:
+            print("  Name the files to load.", file=sys.stderr)
+            return 2
+        for name in args.files:
+            try:
+                with open(name, encoding="utf8") as f:
+                    r = episodes.load(f.read())
+            except (OSError, UnicodeDecodeError, episodes.BadFile) as e:
+                print(f"  {name}: {e}", file=sys.stderr)
+                return 1
+            out(
+                args,
+                r,
+                f"  {r['episodes']} episode(s) and {r['facts']} fact(s) loaded; {r['linked']} episode(s) have a video",
+            )
+        return 0
+    r = episodes.link()
+    return out(args, r, f"  {r['linked']} episode(s) with a video ({r['videos']} link(s))")
+
+
 def cmd_sort(args: argparse.Namespace) -> int:
-    r = dict(extents=sorter.work_out(), groups=groups.place())
+    r = dict(extents=sorter.work_out(), groups=groups.place(), episodes=episodes.link())
     e, g = r["extents"], r["groups"]
     lines = [
         f"  {e['rules']} by a rule, {e['model']} by the model, {e['llm']} by the language model, {e['left']} left"
         f" ({e['trusted']} of {e['channels']} channel(s) are the model's; ${e['spent']:.2f} this month)",
         f"  {g['placed']} of {g['new']} new video(s) placed in groups ({g['memberships']} places)",
+        f"  {r['episodes']['linked']} episode(s) with a video ({r['episodes']['videos']} link(s))",
     ]
     if e["problem"]:
         lines.append(f"  {e['problem']}")
@@ -561,6 +585,14 @@ def main(argv: list[str] | None = None) -> int:
     v.add_argument("file", nargs="?")
     v.add_argument("--json", action="store_true")
     v.set_defaults(fn=cmd_groups)
+    n = sub.add_parser(
+        "episodes",
+        help="load what a source says of a programme's episodes from files, or find the episodes' videos again",
+    )
+    n.add_argument("action", choices=("load", "link"))
+    n.add_argument("files", nargs="*")
+    n.add_argument("--json", action="store_true")
+    n.set_defaults(fn=cmd_episodes)
     x = sub.add_parser(
         "extents", help="count the videos known to be a full episode, a clip, a promo..., or load answers from a file"
     )

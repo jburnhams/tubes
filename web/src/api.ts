@@ -209,6 +209,12 @@ export function historyUrl(f: HistoryFilter): string {
   return s ? `${paths.history}?${s}` : paths.history
 }
 
+/** `GET /api/videos/{id}/episodes`: the episodes a video is, each with what every source says of it. */
+export type VideoEpisode = Schema<'VideoEpisode'>
+/** `GET /api/channels/{id}/episodes`: a programme's episodes in order; empty when it has no guide. */
+export type EpisodeGuide = Schema<'EpisodeGuide'>
+export type GuideEpisode = Schema<'GuideEpisode'>
+
 /** `GET /api/channels/{id}/overview`: everything known of a channel, whether or not the library has it. */
 export type ChannelOverview = Schema<'ChannelOverview'>
 
@@ -320,6 +326,8 @@ export const paths = {
   stream: (id: string) => `/api/videos/${encodeURIComponent(id)}/stream`,
   breakEvent: (id: string) => `/api/videos/${encodeURIComponent(id)}/break-event`,
   stall: (id: string) => `/api/videos/${encodeURIComponent(id)}/stall`,
+  videoEpisodes: (id: string) => `/api/videos/${encodeURIComponent(id)}/episodes`,
+  guide: (id: string) => `/api/channels/${encodeURIComponent(id)}/episodes`,
   segments: (id: string) => `/api/videos/${encodeURIComponent(id)}/segments`,
   subtitles: (id: string) => `/api/videos/${encodeURIComponent(id)}/subtitles`,
   subtitle: (id: string, file: string) => `/api/videos/${encodeURIComponent(id)}/subtitles/${file}`,
@@ -374,6 +382,8 @@ export const keys = {
   play: (id: string) => ['play', id],
   stream: (id: string) => ['stream', id],
   segments: (id: string) => ['segments', id],
+  videoEpisodes: (id: string) => ['episodes', 'video', id],
+  guide: (id: string) => ['episodes', 'channel', id],
   subtitles: (id: string) => ['subtitles', id],
   skipping: ['settings', 'skipping'],
   break: ['settings', 'break'],
@@ -465,6 +475,8 @@ export const api = {
   /** A break started or ended: tell the server for its log (a failed report is dropped). */
   breakEvent: async (id: string, r: BreakEvent) => { await fetch(withBase(paths.breakEvent(id)), { ...send('POST', r satisfies In<'BreakEventIn'>), keepalive: true }) },
   stall: async (id: string, r: StallReport) => { await fetch(withBase(paths.stall(id)), { ...send('POST', r satisfies In<'StallIn'>), keepalive: true }) },
+  videoEpisodes: (id: string) => fetchJson<VideoEpisode[]>(withBase(paths.videoEpisodes(id))),
+  guide: (id: string) => fetchJson<EpisodeGuide>(withBase(paths.guide(id))),
   segments: (id: string) => fetchJson<Segments>(withBase(paths.segments(id))),
   subtitles: (id: string) => fetchJson<Subtitles>(withBase(paths.subtitles(id))),
   skipping: () => fetchJson<SegmentKind[]>(withBase(paths.skipping)),

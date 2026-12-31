@@ -791,3 +791,55 @@ class PlexFilterKind(Answer):
 class PlexChoice(Answer):
     key: str
     title: str
+
+
+# --- Episode guides ---------------------------------------------------------------------------------------------------------------
+
+
+class EpisodeValue(Answer):
+    value: str
+    url: str | None
+
+
+class EpisodeFactOut(Answer):
+    field: str
+    label: str
+    kind: Literal["text", "list", "link"]
+    values: list[EpisodeValue]
+
+
+class EpisodeSourceOut(Answer):
+    key: str
+    name: str
+    url: str | None
+    facts: list[EpisodeFactOut]
+
+
+class VideoEpisode(Answer):
+    id: str
+    channel_id: str
+    season: int
+    number: int
+    title: str
+    sources: list[EpisodeSourceOut]
+
+
+class EpisodeFilter(Answer):
+    field: str
+    label: str
+    values: list[str]
+
+
+class GuideEpisode(Answer):
+    id: str
+    season: int
+    number: int
+    title: str
+    video: Video | None
+    headline: str
+    values: dict[str, list[str]]
+
+
+class EpisodeGuide(Answer):
+    filters: list[EpisodeFilter]
+    episodes: list[GuideEpisode]

@@ -47,6 +47,11 @@ carry them, so they sort and compare as text on both engines.
   members            that shares most videos with it. No foreign keys: a video that left the library is not counted or shown.
   video_extents      how much of a thing each video is (extents.py): a full episode, several joined, a clip, a promo, or complete on its own, and
                      what said so. No foreign key: a video that left the library is not counted.
+  episode_guides,    what is known of a programme's episodes beyond the videos themselves (episodes.py): the guide of a programme's channel
+  episodes, episode_ (and the other channels holding copies), its episodes by series and number, the videos that are each episode (many to
+  videos, episode_   many: one video may hold several), the sources loaded, the fields each gives and their values, one row per value, so that
+  sources, _fields,  two sources' answers sit side by side and each says where it came from. Loaded from files made outside (`tubes episodes
+  _facts             load`); no foreign keys.
   loudness           how loud each copy is (loudness.py): integrated loudness and sample peak, from how many seconds of it, and whether
                      that was the whole copy. Kept by video, not with the copy, so it outlives eviction: a copy fetched again plays at its
                      final level from the start, and a prefetched start has its first figures before anyone presses Play.
@@ -613,3 +618,63 @@ class ApiUsage(Base):
 # The shared recommender's decision log (strata_python.recommend): what Up next offered, with every candidate and its chance, and the
 # `offered` events that make "shown lately" (upnext.py). Its tables sit in Tubes' own database.
 RECOMMEND = recommend_tables(Base.metadata)
+
+
+class EpisodeGuide(Base):
+    __tablename__ = "episode_guides"
+    channel_id: Mapped[str] = mapped_column(String(64), primary_key=True)  # the programme whose episodes these are
+    also: Mapped[str] = mapped_column(
+        Text, server_default="[]", default="[]"
+    )  # JSON: other channels with copies of them
+
+
+class Episode(Base):
+    __tablename__ = "episodes"
+    __table_args__ = (Index("ix_episodes_channel", "channel_id", "season", "number"),)
+    id: Mapped[str] = mapped_column(String(96), primary_key=True)  # `<channel>:<season>:<number>`
+    channel_id: Mapped[str] = mapped_column(String(64))
+    season: Mapped[int]
+    number: Mapped[int]
+    title: Mapped[str] = mapped_column(Text)
+    aliases: Mapped[str] = mapped_column(Text, server_default="[]", default="[]")  # JSON: its other titles
+
+
+class EpisodeVideo(Base):
+    __tablename__ = "episode_videos"
+    __table_args__ = (Index("ix_episode_videos_video", "video_id"),)
+    episode_id: Mapped[str] = mapped_column(String(96), primary_key=True)
+    video_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+
+
+class EpisodeSource(Base):
+    __tablename__ = "episode_sources"
+    channel_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    key: Mapped[str] = mapped_column(String(32), primary_key=True)
+    name: Mapped[str] = mapped_column(Text)
+    url: Mapped[str | None] = mapped_column(Text, default=None)
+    rank: Mapped[int] = mapped_column(server_default="0", default=0)  # the lowest is shown first
+    loaded: Mapped[str | None] = mapped_column(String(40), default=None)
+
+
+class EpisodeField(Base):
+    __tablename__ = "episode_fields"
+    channel_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    source: Mapped[str] = mapped_column(String(32), primary_key=True)
+    field: Mapped[str] = mapped_column(String(32), primary_key=True)
+    label: Mapped[str] = mapped_column(Text)
+    kind: Mapped[str] = mapped_column(String(8), server_default="text", default="text")  # text, list or link
+    filter: Mapped[bool] = mapped_column(server_default=false(), default=False)  # the guide can be narrowed by it
+    headline: Mapped[bool] = mapped_column(
+        server_default=false(), default=False
+    )  # said under each episode in the guide
+    rank: Mapped[int] = mapped_column(server_default="0", default=0)
+
+
+class EpisodeFact(Base):
+    __tablename__ = "episode_facts"
+    episode_id: Mapped[str] = mapped_column(String(96), primary_key=True)
+    source: Mapped[str] = mapped_column(String(32), primary_key=True)
+    field: Mapped[str] = mapped_column(String(32), primary_key=True)
+    rank: Mapped[int] = mapped_column(primary_key=True, autoincrement=False)
+    value: Mapped[str] = mapped_column(Text)
+    url: Mapped[str | None] = mapped_column(Text, default=None)

@@ -55,6 +55,8 @@ API (JSON):
   GET  /api/history?start=&end=&source=    what was watched then: counts, watches per day or month, top channels and videos (`configured`: channels can be followed)
   POST /api/suggestions/paste {text}       links, @handles or names (YouTube or iPlayer), one a line, into the suggestions: {found, already, problems}
   POST /api/suggestions/import {source, text}   import a Takeout watch history (its file's text) under a name, then refresh
+  GET  /api/channels/{id}/episodes   a programme's episode guide (empty when it has none)
+  GET  /api/videos/{id}/episodes     the episodes a video is, with what each source says
   DELETE /api/suggestions/sources/{source}  forget an imported history
   PUT  /api/suggestions/groups/{id} {name}  name a group (empty: back to the made-up name)
   PUT  /api/suggestions/{channel} {dismissed}   dismiss a suggestion or bring it back
@@ -92,6 +94,7 @@ from tubes import (
     cache,
     catalogue,
     db,
+    episodes,
     extents,
     fetcher,
     groups,
@@ -354,6 +357,14 @@ def create_app(recover: bool = True) -> FastAPI:
         if c is None:
             raise HTTPException(404, f"There is no channel {channel_id} in the library.")
         return c
+
+    @app.get("/api/channels/{channel_id}/episodes", responses=answer(A.EpisodeGuide))
+    def get_guide(channel_id: str):
+        return episodes.guide(channel_id)
+
+    @app.get("/api/videos/{video_id}/episodes", responses=answer(list[A.VideoEpisode]))
+    def get_video_episodes(video_id: str):
+        return episodes.for_video(video_id)
 
     @app.get("/api/groups", responses=answer(list[A.VideoGroup]))
     def get_groups():
