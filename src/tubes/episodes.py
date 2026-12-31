@@ -25,7 +25,7 @@ from tubes.db import Row
 from tubes.shape import arr, obj
 
 KINDS = ("text", "list", "link")
-CLOSE = 0.2  # how far from the programme's usual length, as a part of it, a copy elsewhere may be
+CLOSE = 0.2  # how far from its series' usual length, as a part of it, a copy elsewhere may be
 ASIDE = re.compile(r"\([^)]*\)")  # "(aka ...)", which a title may add to the name
 HANDLE = re.compile(r"(?<!\S)@\w+")
 
@@ -206,8 +206,8 @@ def link(channel_id: str | None = None) -> Row:
                 overall = statistics.median(x for of in lengths.values() for x in of)
                 usual = {season: statistics.median(of) for season, of in lengths.items()}
                 for vid, title, duration in con.execute(
-                    f"SELECT id, title, duration FROM videos WHERE channel_id IN ({','.join('?' * len(others))}) AND duration > 0",
-                    others,
+                    f"SELECT id, title, duration FROM videos WHERE channel_id IN ({','.join('?' * len(others))}) AND duration >= ? AND duration <= ?",
+                    (*others, min(*usual.values(), overall) * (1 - CLOSE), max(*usual.values(), overall) * (1 + CLOSE)),
                 ):
                     head = HANDLE.sub(" ", ASIDE.sub(" ", title.split("|")[0]))
                     if eid := names.get(plain(head)):
