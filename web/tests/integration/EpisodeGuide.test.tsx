@@ -1,4 +1,4 @@
-import { http, HttpResponse } from 'msw'
+import { delay, http, HttpResponse } from 'msw'
 import { describe, expect, it } from 'vitest'
 import type { EpisodeGuide, VideoEpisode } from '../../src/api'
 import { videos } from '../../src/mocks/fixtures'
@@ -58,6 +58,14 @@ describe('A programme’s guide', () => {
     expect(screen.queryByRole('region', { name: 'Series 1' })).not.toBeInTheDocument()
     await user.click(screen.getByRole('link', { name: 'Guide' }))
     expect(await screen.findByRole('region', { name: 'Series 2' })).toBeInTheDocument()
+  })
+
+  it('leaves the videos within reach while the guide is still being asked for', async () => {
+    server.use(http.get('*/api/channels/:id/episodes', () => delay('infinite')))
+    const { user, router } = openApp(`/channels/${video.channel_id}`)
+    await user.click(await screen.findByRole('link', { name: 'Videos' }))
+    expect(router.state.location.search).toBe('?tab=videos')
+    expect(await screen.findByRole('list', { name: /^Videos from/ })).toBeInTheDocument()
   })
 
   it('narrows by words and by a choice', async () => {

@@ -118,6 +118,7 @@ def test_no_guide_is_an_empty_one(filled):
         (guide_file(episodes=[dict(season=1, number=1, title="x", facts=dict(nope=1))]), "no field"),
         (guide_file(episodes=[]), "no episodes"),
         (guide_file(source=dict(key="x", rank="first")), "whole number"),
+        (guide_file(source=dict(key="x", rank=False)), "whole number"),
         (guide_file(episodes=[dict(season=True, number=1, title="x")]), "no `season`"),
         (guide_file(channel="UCnone"), "no channel"),
     ],

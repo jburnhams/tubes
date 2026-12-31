@@ -79,7 +79,7 @@ def read(text: str) -> Row:
             headline=bool(f.get("headline")),
             rank=n,
         )
-    rank = source.get("rank") or 0
+    rank = source.get("rank", 0)
     if type(rank) is not int:
         raise BadFile("`source.rank` is not a whole number.")
     episodes: dict[tuple[int, int], Row] = {}

@@ -63,7 +63,7 @@ function Tabs({ c }: { c: Channel }) {
   return (
     <>
       <nav aria-label="Sections" className="mb-6 border-b border-tube-line">
-        {has ? (
+        {waiting ? <Link to="?tab=videos" replace className={tab(false)}>{videos}</Link> : has ? (
           <>
             <Link to="?" replace aria-current={onGuide ? 'page' : undefined} className={tab(onGuide)}>Guide</Link>
             <Link to="?tab=videos" replace aria-current={onGuide ? undefined : 'page'} className={tab(!onGuide)}>{videos}</Link>
