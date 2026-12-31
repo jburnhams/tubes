@@ -2,12 +2,14 @@
 // many videos) over a Videos tab and a grid of its videos, newest first, a page at a time. A channel
 // the library no longer has (an old link) says so. An iPlayer programme reads the same, with its
 // episodes under a heading for each series as the list reaches it (newest first, so the latest series leads).
+// A programme with an episode guide opens on it (EpisodeGuide.tsx), its videos a tab away (`?tab=videos`).
 // Each visit is recorded with where it came from (viewing.py): a query keyed on the visit (the location's key)
 // with gcTime 0, as the watch page's play is, so React's double mount does not count it twice and coming back counts again.
 import { DataView, HttpError, describeHttpError, useLoad } from 'strata-react'
-import { useLocation, useParams } from 'react-router'
+import { Link, useLocation, useParams, useSearchParams } from 'react-router'
 import { api, keys, type Channel, type Video } from '../api'
 import { Avatar, VideoGrid } from './cards'
+import { Guide } from './EpisodeGuide'
 import { countFor } from './format'
 import { FromHere, useArrivedFrom } from './from'
 import { trouble } from './Shown'
@@ -48,6 +50,29 @@ function Videos({ c }: { c: Channel }) {
   )
 }
 
+/** The page's tabs: the videos alone, or the episode guide first when the programme has one. */
+function Tabs({ c }: { c: Channel }) {
+  const [params] = useSearchParams()
+  const guide = useLoad({ queryKey: keys.guide(c.id), queryFn: () => api.guide(c.id) })
+  const has = guide.status === 'ready' && guide.data.episodes.length > 0
+  const videos = c.platform === 'iplayer' ? 'Episodes' : 'Videos'
+  const onGuide = has && params.get('tab') !== 'videos'
+  const tab = (on: boolean) => `inline-block border-b-2 px-3 pb-3 text-tube-base font-medium ${on ? 'border-tube-ink' : 'border-transparent text-tube-quiet hover:text-tube-ink'}`
+  return (
+    <>
+      <nav aria-label="Sections" className="mb-6 border-b border-tube-line">
+        {has ? (
+          <>
+            <Link to="?" replace aria-current={onGuide ? 'page' : undefined} className={tab(onGuide)}>Guide</Link>
+            <Link to="?tab=videos" replace aria-current={onGuide ? undefined : 'page'} className={tab(!onGuide)}>{videos}</Link>
+          </>
+        ) : <span className={tab(true)}>{videos}</span>}
+      </nav>
+      <FromHere source="channel" detail={c.id}>{onGuide ? <Guide guide={guide.data} /> : <Videos c={c} />}</FromHere>
+    </>
+  )
+}
+
 /** Records the visit; draws nothing (a visit that could not be recorded is not the person's problem). */
 function Visit({ id }: { id: string }) {
   const from = useArrivedFrom()
@@ -74,11 +99,8 @@ export function ChannelScreen() {
                 <p className="text-tube-sm text-tube-quiet">{[c.handle, c.platform === 'iplayer' ? 'BBC iPlayer' : null, countFor(c)].filter(Boolean).join(' · ')}</p>
               </div>
             </header>
-            <div className="mb-6 border-b border-tube-line">
-              <span className="inline-block border-b-2 border-tube-ink px-3 pb-3 text-tube-base font-medium">{c.platform === 'iplayer' ? 'Episodes' : 'Videos'}</span>
-            </div>
             <Visit id={c.id} />
-            <FromHere source="channel" detail={c.id}><Videos c={c} /></FromHere>
+            <Tabs c={c} />
           </>
         )}
       </DataView>

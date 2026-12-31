@@ -30,6 +30,7 @@ import { Button, DataView, TagLozenge, describeHttpError, format, HttpError, typ
 import { api, describeError, keys, paths, withBase, type BreakEvent, type Channel, type Segment, type SegmentKind, type Segments, type Stream, type TagOut, type Video, type VideoDetail } from '../api'
 import { attachStream, startingAt } from '../player'
 import { useCaptions } from './captions'
+import { AboutEpisode } from './EpisodeGuide'
 import { decodes } from '../decodes'
 import { Avatar, RowsSkeleton, VideoRow, useChannelsById } from './cards'
 import { countFor, iplayerText, runningTime, viewsAndAge } from './format'
@@ -274,6 +275,7 @@ function Stage({ v }: { v: VideoDetail }) {
         </span>
       </Link>
       <Tags tags={v.tags} />
+      <AboutEpisode id={v.id} />
       <dl className="grid gap-1 rounded-tube bg-tube-chip p-3 text-tube-sm">
         <div className="font-medium"><dt className="sr-only">Views and age</dt><dd>{viewsAndAge(v)}</dd></div>
         <div className="flex gap-2"><dt className="text-tube-quiet">Length</dt><dd className="tabular-nums">{runningTime(v.duration)}</dd></div>
