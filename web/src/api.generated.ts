@@ -2880,6 +2880,17 @@ export interface components {
         };
         /** VideoPage */
         VideoPage: {
+            /**
+             * Also
+             * @description Words near a searched one that titles were also matched on (fuzzy.py).
+             * @default []
+             */
+            also: string[];
+            /**
+             * Did You Mean
+             * @description The search respelt with far commoner words, to offer.
+             */
+            did_you_mean?: string | null;
             /** Has More */
             has_more: boolean;
             /** Videos */

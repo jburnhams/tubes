@@ -259,8 +259,8 @@ describe('the mock server', () => {
   it('pages videos newest first after a cursor, and matches every word', () => {
     const url = (q: string) => `http://x/api/videos?${q}`
     const first = videoPage(url('limit=2'), longChannel)
-    expect(first).toEqual({ videos: longChannel.slice(0, 2), has_more: true })
-    expect(videoPage(url(`after=${encodeURIComponent(cursorOf(longChannel[57]))}&limit=24`), longChannel)).toEqual({ videos: longChannel.slice(58), has_more: false })
+    expect(first).toEqual({ videos: longChannel.slice(0, 2), has_more: true, also: [] })
+    expect(videoPage(url(`after=${encodeURIComponent(cursorOf(longChannel[57]))}&limit=24`), longChannel)).toEqual({ videos: longChannel.slice(58), has_more: false, also: [] })
     expect(videoPage(url('q=BIRD%20box'), videos).videos.map(v => v.title)).toEqual(['Building a bird box'])
     expect(videoPage(url(`channel=${channels[0].id}`), videos).videos.every(v => v.channel_id === channels[0].id)).toBe(true)
     expect(videoPage(url(''), videos).videos).toHaveLength(24)

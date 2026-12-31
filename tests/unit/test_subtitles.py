@@ -1,5 +1,6 @@
 import json
 import subprocess
+import threading
 import time
 
 import pytest
@@ -282,3 +283,28 @@ def test_a_tick_with_no_start_due_fetches_subtitles(monkeypatch):
     monkeypatch.setattr(ahead, "step", lambda: "none")
     monkeypatch.setattr(ahead, "subtitles_step", lambda now: "aaaaaaaaaaa")
     assert ahead.tick() == prefetch.GAP_SECONDS
+
+
+@pytest.mark.parametrize("start", [False, True])
+def test_a_fetch_that_ends_as_the_status_is_asked_is_not_read_as_having_none(monkeypatch, start):
+    monkeypatch.setattr(subtitles.fetcher, "platform", lambda v: "iplayer")
+    monkeypatch.setattr(iplayer, "captions", lambda pid: TTML)
+    lock = threading.Lock()
+
+    class EndsFirst:
+        """The lock, with a fetch finishing just before it is first taken."""
+
+        done = False
+
+        def __enter__(self):
+            if not self.done:
+                self.done = True
+                subtitles.fetch("m0000004")
+            lock.acquire()
+
+        def __exit__(self, *exc):
+            lock.release()
+
+    monkeypatch.setattr(subtitles, "_lock", EndsFirst())
+    got = subtitles.status("m0000004", start=start)
+    assert got["state"] == "ready" and [t["file"] for t in got["tracks"]] == ["en.vtt"]

@@ -177,7 +177,9 @@ def test_every_video_of_a_group_comes_once_however_it_is_paged_even_when_scores_
 def test_a_cursor_whose_video_has_left_the_group_ends_the_list():
     seed()
     load(("Mixed", None, [[A, 1], [C, 2]]))
-    assert library.videos(group_id=1, after="2026-01-01T00:00:00Z|gone0000000") == dict(videos=[], has_more=False)
+    assert library.videos(group_id=1, after="2026-01-01T00:00:00Z|gone0000000") == dict(
+        videos=[], has_more=False, also=[], did_you_mean=None
+    )
 
 
 def test_the_videos_that_may_picture_a_group_come_first_on_its_page():

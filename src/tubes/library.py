@@ -30,7 +30,7 @@ from typing import Any
 from strata_python import keyset
 from strata_python.keyset import Way
 
-from tubes import db, metadata, recommended, youtube
+from tubes import db, fuzzy, metadata, recommended, youtube
 from tubes.db import Row
 from tubes.shape import obj
 
@@ -282,7 +282,8 @@ def videos(
     tag: tuple[str, str] | None = None,
     draw: bool = True,
 ) -> Row:
-    """One page of videos, newest first: `{videos, has_more}`. `search` matches words in the title, in any order; `after` is a cursor (the
+    """One page of videos, newest first: `{videos, has_more, also, did_you_mean}`. `search` matches words in the title, in any order (a word
+    few titles hold also matches the title words near it, named in `also`; fuzzy.py); `after` is a cursor (the
     last video's `published|id`, whatever the sort: a sort other than new reads the key from the video). A channel's videos (`channel_id`) are
     all of them, clips and promos too (whole_channel). `group_id` keeps to a group's videos (groups.py), those that represent it best first
     (unless a `sort` is chosen), so the ones that may picture it are at the top; a cursor then says which video to read on from (its place is
@@ -313,8 +314,10 @@ def videos(
         if high is not None:
             where.append("v.duration < ?")
             args.append(high)
+    since_at = None
     if since:
         where.append("v.published >= ?")
+        since_at = len(args)
         args.append(since)
     if kind in KINDS:
         where.append("v.kind = ?")
@@ -335,10 +338,30 @@ def videos(
     if tag:
         where.append(TAGGED)
         args += [*tag, *tag]
-    for word in (search or "").split():
-        where.append("LOWER(v.title) LIKE LOWER(?) ESCAPE '\\'")
-        args.append("%" + word.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%")
     grouped = "JOIN video_group_members m ON m.video_id = v.id" if group_id is not None else ""
+    listed = (
+        channel_id,
+        group_id,
+        source,
+        length,
+        since and since[:10],
+        kind,
+        language,
+        captions,
+        hd,
+        watched,
+        saved,
+        tag,
+    )
+    fuzzed = fuzzy.expand(
+        search or "",
+        (listed, json.dumps(filters(), sort_keys=True)) if search else None,
+        # read, if at all, before the words are added to `where`; from the start of the cutoff's day, as the words are kept by day
+        lambda: _titles(grouped, where, [a[:10] if i == since_at else a for i, a in enumerate(args)]),
+    )
+    for variants in fuzzed.words:
+        where.append("(" + " OR ".join(["LOWER(v.title) LIKE LOWER(?) ESCAPE '\\'"] * len(variants)) + ")")
+        args += ["%" + w.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%" for w in variants]
     if sort == RECOMMENDED:
         names = (
             channel_id,
@@ -354,6 +377,7 @@ def videos(
             watched,
             saved,
             tag,
+            tuple(map(tuple, fuzzed.words)),  # a new near word is a different list
             now,
             json.dumps(filters(), sort_keys=True),  # what Admin shows: a changed filter is a different list
         )
@@ -371,7 +395,7 @@ def videos(
             table = recommended.kept(
                 table_key, lambda: recommended.scores_of(_candidates("", [scoring], scoring_args), now)
             )
-            return recommended.ranking(_candidates(grouped, where, args), search, now, table)
+            return recommended.ranking(_candidates(grouped, where, args), search and fuzzed.ranked, now, table)
 
         plain = recommended.kept(names, make)  # kept plain: a visit draws from it
         rank = plain.ids
@@ -383,7 +407,8 @@ def videos(
             )  # the pages after the first read on in the order the first was shown in
             if shown_order and after.rpartition("|")[2] in shown_order:
                 rank = shown_order
-        return _page(rank, after, limit, now)
+        page = _page(rank, after, limit, now)
+        return {**page, **_meant(fuzzed, page["videos"], after)}
     key, way = SORTS.get(sort or "", SORTS["new"]) if sort else ("", "ASC")
     if after:
         published, _, vid = after.rpartition("|")
@@ -406,7 +431,20 @@ def videos(
               WHERE {" AND ".join(where)} ORDER BY {order} LIMIT ?"""
     with db.connect() as con:
         rows = [api_row(r) for r in db.rows(con.execute(sql, [*args, limit + 1]))]
-    return dict(videos=rows[:limit], has_more=len(rows) > limit)
+    return dict(videos=rows[:limit], has_more=len(rows) > limit, **_meant(fuzzed, rows, after))
+
+
+def _titles(grouped: str, where: list[str], args: list[Any]) -> list[str]:
+    """The titles a list holds, for the words a search of it may have meant (fuzzy.py)."""
+    sql = f"""SELECT v.title FROM videos v {grouped} LEFT JOIN channels c ON c.id = v.channel_id LEFT JOIN copies k ON k.video_id = v.id
+              WHERE {" AND ".join(where)}"""
+    with db.connect() as con:
+        return [str(r["title"] or "") for r in db.rows(con.execute(sql, args))]
+
+
+def _meant(fuzzed: fuzzy.Fuzzed, found: list[Row], after: str | None) -> Row:
+    """What a page says of a search's near words; none are named over a search that found nothing."""
+    return dict(also=fuzzed.also if found or after else [], did_you_mean=fuzzed.did_you_mean)
 
 
 def _candidates(grouped: str, where: list[str], args: list[Any]) -> list[Row]:

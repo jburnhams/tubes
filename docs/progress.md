@@ -1,5 +1,15 @@
 # Progress log
 
+## 2026-12-31: a subtitle fetch ending mid-question read as none found
+
+`subtitles.status` read the index before taking the lock, so a fetch finishing between the two answered `ready` with no tracks (seen as a macOS test failure). Both are now read under the lock.
+
+## 2026-12-30: search finds misspelt words
+
+- Asked for: "vamparina" found nothing where "vampirina" was meant; match by sound or edit distance, and offer "did you mean" when the typed word has plenty of hits.
+- `fuzzy.py`: a word of 4 letters or more in fewer than 12 titles also matches the shown titles' words one edit away (two from 8 letters) or sounding the same; one with more hits is offered a near word in 5 times as many titles. No dictionary and no new dependency. The words come from the list being searched, under its filters; they are kept for 10 minutes, so a newly synced word, or one whose videos have just left the list, can lag by that.
+- Not covered: words run together or split ("peppapig"). A real but rare word can bring in a near neighbour, which Recommended order may put above a literal match when it is much more appealing. A swap with a letter typed between the swapped pair counts as three edits. On SQLite (tests only) an accented capital in a title is not matched.
+
 ## 2026-12-30: the pointer is hidden only in a focused window
 
 Full screen, with the window not focused and the mouse resting over it, the pointer could stay hidden into a break until a click. The likely cause (not reproduced: a headless browser draws no pointer) is that the browser does not redraw the pointer for an unfocused window after `cursor: none` is lifted. The bars still slide away there; the pointer is only hidden while `document.hasFocus()`. The break also asks for the ordinary pointer.

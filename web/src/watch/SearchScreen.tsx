@@ -8,6 +8,7 @@ import { api, keys, type VideoFilter, type When } from '../api'
 import { More, RowsSkeleton, VideoRow, useChannelsById } from './cards'
 import { FromHere } from './from'
 import { Nothing, trouble } from './Shown'
+import { Meant } from './Meant'
 import { useVideos } from './useVideos'
 
 export const FILTER_PARAMS = ['channel', 'group', 'sort', 'source', 'length', 'when', 'kind', 'language', 'watched', 'captions', 'hd', 'saved']
@@ -57,6 +58,8 @@ function Results({ q, narrow }: { q: string; narrow: VideoFilter }) {
   const list = useVideos({ q, ...narrow })
   const byId = useChannelsById()
   return (
+    <>
+    <Meant filter={{ q, ...narrow }} />
     <DataView error={trouble} state={list} skeleton={<RowsSkeleton />} isEmpty={vs => vs.length === 0} empty={<Nothing title="No titles match">Try fewer words, a different spelling, or loosen the filters. Words can be in any order.</Nothing>}>
       {vs => (
         <>
@@ -65,6 +68,7 @@ function Results({ q, narrow }: { q: string; narrow: VideoFilter }) {
         </>
       )}
     </DataView>
+    </>
   )
 }
 
