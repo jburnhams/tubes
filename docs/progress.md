@@ -1,5 +1,9 @@
 # Progress log
 
+## 2026-12-31: a subtitle fetch ending mid-question read as none found
+
+`subtitles.status` read the index before taking the lock, so a fetch finishing between the two answered `ready` with no tracks (seen as a macOS test failure). Both are now read under the lock.
+
 ## 2026-12-30: search finds misspelt words
 
 - Asked for: "vamparina" found nothing where "vampirina" was meant; match by sound or edit distance, and offer "did you mean" when the typed word has plenty of hits.

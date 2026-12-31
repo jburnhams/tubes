@@ -72,13 +72,22 @@ def _index(video_id: str) -> Row | None:
         return None
 
 
+def _known(video_id: str) -> Row | None:
+    """What was last found, if it still stands (tracks, or none within the last day). Read under `_lock` when `_running` decides what a
+    miss means: a fetch writes this before it leaves `_running`, so one ending meanwhile is never read as having found nothing."""
+    found = _index(video_id)
+    if found and (found.get("tracks") or cache.utcnow() - datetime.fromisoformat(found["checked"]) < RECHECK):
+        return found
+    return None
+
+
 def status(video_id: str, start: bool = True) -> Row:
     """{state, tracks}: `ready` with what there is (possibly nothing), `fetching` while it is being asked for (ask again), or `failed`. With
     `start`, a video not yet asked about (or with none, a day ago) is fetched in the background."""
-    found = _index(video_id)
-    if found and (found.get("tracks") or cache.utcnow() - datetime.fromisoformat(found["checked"]) < RECHECK):
-        return dict(state="ready", tracks=found.get("tracks") or [])
     with _lock:
+        found = _known(video_id)
+        if found:
+            return dict(state="ready", tracks=found.get("tracks") or [])
         if video_id in _running:
             return dict(state="fetching", tracks=[])
         if time.monotonic() - _failed.get(video_id, -RETRY_SECONDS) < RETRY_SECONDS:
@@ -92,11 +101,10 @@ def status(video_id: str, start: bool = True) -> Row:
 
 def wanted(video_id: str) -> bool:
     """Whether asking now would fetch something: not yet asked about (or with none, a day ago), not being fetched and not just failed."""
-    found = _index(video_id)
-    if found and (found.get("tracks") or cache.utcnow() - datetime.fromisoformat(found["checked"]) < RECHECK):
-        return False
     with _lock:
-        return video_id not in _running and time.monotonic() - _failed.get(video_id, -RETRY_SECONDS) >= RETRY_SECONDS
+        if _known(video_id) or video_id in _running:
+            return False
+        return time.monotonic() - _failed.get(video_id, -RETRY_SECONDS) >= RETRY_SECONDS
 
 
 def warm(video_id: str, again: bool = False) -> str | None:
