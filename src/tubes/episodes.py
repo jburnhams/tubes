@@ -13,8 +13,8 @@ Guides are made outside (from whatever sites know the programme) and loaded one 
 before and leaves the other sources' alone; an episode is the same episode to every source by its series and number.
 
 `link` finds each episode's videos by title, at a load and after a sync (`tubes sort`): in the programme's own channel, the video named as
-the episode is; in the `also` channels, one whose title starts with that name and is about as long as the programme's episodes (so that a
-clip, or several episodes joined, is not taken for it)."""
+the episode is; in the `also` channels, one whose title starts with that name and is about as long as that series' episodes (the
+programme's, for a series it has none of), so that a clip, or several episodes joined, is not taken for it."""
 
 import json
 import re
@@ -25,7 +25,7 @@ from tubes.db import Row
 from tubes.shape import arr, obj
 
 KINDS = ("text", "list", "link")
-CLOSE = 0.2  # how far from the programme's usual length, as a part of it, a copy elsewhere may be
+CLOSE = 0.2  # how far from its series' usual length, as a part of it, a copy elsewhere may be
 ASIDE = re.compile(r"\([^)]*\)")  # "(aka ...)", which a title may add to the name
 HANDLE = re.compile(r"(?<!\S)@\w+")
 
@@ -185,12 +185,14 @@ def link(channel_id: str | None = None) -> Row:
         only, args = (" WHERE channel_id = ?", (channel_id,)) if channel_id else ("", ())
         for programme, also in con.execute(f"SELECT channel_id, also FROM episode_guides{only}", args).fetchall():
             names: dict[str, str] = {}
-            for eid, title, aliases in con.execute(
-                "SELECT id, title, aliases FROM episodes WHERE channel_id = ?", (programme,)
+            seasons: dict[str, int] = {}
+            for eid, title, aliases, season in con.execute(
+                "SELECT id, title, aliases, season FROM episodes WHERE channel_id = ?", (programme,)
             ):
+                seasons[eid] = season
                 names.update({plain(n): eid for n in (title, *json.loads(aliases))})
             found: set[tuple[str, str]] = set()
-            lengths: list[float] = []
+            lengths: dict[int, list[float]] = {}
             for vid, title, duration in con.execute(
                 "SELECT id, title, duration FROM videos WHERE channel_id = ?", (programme,)
             ):
@@ -198,17 +200,20 @@ def link(channel_id: str | None = None) -> Row:
                 if eid:
                     found.add((eid, vid))
                     if duration:
-                        lengths.append(duration)
+                        lengths.setdefault(seasons[eid], []).append(duration)
             others = [str(c) for c in json.loads(also)]
             if others and lengths:  # with no length to go by, a title alone would take clips for episodes
-                usual = statistics.median(lengths)
-                for vid, title in con.execute(
-                    f"SELECT id, title FROM videos WHERE channel_id IN ({','.join('?' * len(others))}) AND duration >= ? AND duration <= ?",
-                    (*others, usual * (1 - CLOSE), usual * (1 + CLOSE)),
+                overall = statistics.median(x for of in lengths.values() for x in of)
+                usual = {season: statistics.median(of) for season, of in lengths.items()}
+                for vid, title, duration in con.execute(
+                    f"SELECT id, title, duration FROM videos WHERE channel_id IN ({','.join('?' * len(others))}) AND duration >= ? AND duration <= ?",
+                    (*others, min(*usual.values(), overall) * (1 - CLOSE), max(*usual.values(), overall) * (1 + CLOSE)),
                 ):
                     head = HANDLE.sub(" ", ASIDE.sub(" ", title.split("|")[0]))
                     if eid := names.get(plain(head)):
-                        found.add((eid, vid))
+                        near = usual.get(seasons[eid], overall)
+                        if near * (1 - CLOSE) <= duration <= near * (1 + CLOSE):
+                            found.add((eid, vid))
             con.execute(
                 "DELETE FROM episode_videos WHERE episode_id IN (SELECT id FROM episodes WHERE channel_id = ?)",
                 (programme,),

@@ -151,3 +151,28 @@ def test_the_routes_answer_with_the_guide_and_a_videos_episodes(filled):
     client = TestClient(create_app(recover=False))
     assert len(client.get(f"/api/channels/{HOME['id']}/episodes").json()["episodes"]) == 3
     assert client.get("/api/videos/aaaaaaaaaaa/episodes").json()[0]["title"] == "Red Kite"
+
+
+def test_a_copy_is_judged_by_its_own_series_length(filled):
+    seed(
+        channels=[],
+        videos=[
+            video("fffffffffff", 0, title="Short One", duration=180),
+            video("ggggggggggg", 1, title="Short One | Full Episode", duration=181),
+            video("hhhhhhhhhhh", 1, title="Short One | Again", duration=305),  # the other series' length, not its own
+            video("iiiiiiiiiii", 1, title="Unmade | Full Episode", duration=240),  # near the programme's usual length
+        ],
+        synced=None,
+    )
+    episodes.load(
+        guide_file(
+            episodes=[
+                dict(season=1, number=1, title="Red Kite"),
+                dict(season=0, number=1, title="Short One"),
+                dict(season=2, number=1, title="Unmade"),  # none of its series is in the programme's own channel
+            ]
+        )
+    )
+    assert [e["title"] for e in episodes.for_video("ggggggggggg")] == ["Short One"]
+    assert episodes.for_video("hhhhhhhhhhh") == []
+    assert [e["title"] for e in episodes.for_video("iiiiiiiiiii")] == ["Unmade"]
