@@ -338,5 +338,8 @@ def guide(channel_id: str, now: str | None = None) -> Row:
 
 
 def _in_order(values: list[str]) -> list[str]:
-    """Numbers by size; words as the episodes first say them, so that a guide's levels keep their course."""
-    return sorted(values, key=int) if all(v.isdigit() for v in values) else values
+    """Numbered values ("3", "Level 3") by their number; other words as the episodes first say them, so that a guide's levels keep their course."""
+    found = [re.fullmatch(r"(\D*)(\d+)", v) for v in values]
+    if all(found) and len({m[1] for m in found if m}) == 1:
+        return sorted(values, key=lambda v: int(re.sub(r"\D", "", v)))
+    return values
