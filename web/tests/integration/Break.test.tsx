@@ -281,6 +281,16 @@ describe('The focus in a break', () => {
     expect(screen.getByRole('button', { name: 'Play' })).toHaveFocus()
   })
 
+  it('is left where someone has since put it', () => {
+    const { rerender } = render(<><button>Play</button><input aria-label="Search" /></>)
+    screen.getByRole('button', { name: 'Play' }).focus()
+    rerender(<><button>Play</button><input aria-label="Search" />{page}</>)
+    fireEvent.load(screen.getByTitle('Break'))
+    screen.getByRole('textbox', { name: 'Search' }).focus()
+    rerender(<><button>Play</button><input aria-label="Search" /></>)
+    expect(screen.getByRole('textbox', { name: 'Search' })).toHaveFocus()
+  })
+
   it('stays with someone typing', () => {
     render(<><input aria-label="Search" />{page}</>)
     screen.getByRole('textbox', { name: 'Search' }).focus()
