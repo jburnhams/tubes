@@ -176,3 +176,18 @@ def test_a_copy_is_judged_by_its_own_series_length(filled):
     assert [e["title"] for e in episodes.for_video("ggggggggggg")] == ["Short One"]
     assert episodes.for_video("hhhhhhhhhhh") == []
     assert [e["title"] for e in episodes.for_video("iiiiiiiiiii")] == ["Unmade"]
+
+
+@pytest.mark.parametrize(
+    ("values", "ordered"),
+    [
+        (["10", "2"], ["2", "10"]),
+        (["Level 10", "Level 2"], ["Level 2", "Level 10"]),
+        (["-2", "-10"], ["-2", "-10"]),
+        (["Red", "Blue"], ["Red", "Blue"]),
+        (["Part 2", "Level 1"], ["Part 2", "Level 1"]),
+    ],
+)
+def test_numbered_values_are_offered_by_number(filled, values, ordered):
+    episodes.load(guide_file(episodes=[dict(season=1, number=1, title="Red Kite", facts=dict(who=values))]))
+    assert episodes.guide(HOME["id"])["filters"][0]["values"] == ordered
