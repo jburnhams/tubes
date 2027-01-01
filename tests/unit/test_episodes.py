@@ -182,7 +182,8 @@ def test_a_copy_is_judged_by_its_own_series_length(filled):
     ("values", "ordered"),
     [
         (["10", "2"], ["2", "10"]),
-        (["Level 5", "Level 1"], ["Level 1", "Level 5"]),
+        (["Level 10", "Level 2"], ["Level 2", "Level 10"]),
+        (["-2", "-10"], ["-2", "-10"]),
         (["Red", "Blue"], ["Red", "Blue"]),
         (["Part 2", "Level 1"], ["Part 2", "Level 1"]),
     ],
