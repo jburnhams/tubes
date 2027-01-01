@@ -1,5 +1,12 @@
 # Progress log
 
+## 2027-01-01: the pointer is back before a break, not with it
+
+- Reported again: when a break's page first shows, the pointer is not seen until a click. The change below was not enough.
+- The pointer is now never hidden in the last 10 seconds of playing before a break, nor during one (`useKeepPointer` in `watch/fullScreen.ts`, used by `useBreak`), so the page does not depend on the browser drawing it again at that moment. The bars still stay away. Break now has no notice to give: it shows the pointer as it starts.
+- The break's page takes the focus once it has loaded, which is what the click did, and the focus goes back where it was after. Someone typing in the page beside it keeps theirs.
+- The cause is still inferred (a headless browser draws no pointer), so this needs trying on the computer where it was seen. If it is not enough, the pointer should not be hidden at all.
+
 ## 2026-12-30: the pointer is hidden only in a focused window
 
 Full screen, with the window not focused and the mouse resting over it, the pointer could stay hidden into a break until a click. The likely cause (not reproduced: a headless browser draws no pointer) is that the browser does not redraw the pointer for an unfocused window after `cursor: none` is lifted. The bars still slide away there; the pointer is only hidden while `document.hasFocus()`. The break also asks for the ordinary pointer.

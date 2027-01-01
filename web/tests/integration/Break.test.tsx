@@ -241,6 +241,27 @@ describe('Breaks', () => {
   })
 })
 
+describe('The focus in a break', () => {
+  const page = <BreakFrame url="/games/play" limitMinutes={2} onDone={() => undefined} />
+  it('goes to the page once it has loaded, and back where it was after', () => {
+    const { rerender } = render(<><button>Play</button></>)
+    const before = screen.getByRole('button', { name: 'Play' })
+    before.focus()
+    rerender(<><button>Play</button>{page}</>)
+    fireEvent.load(screen.getByTitle('Break'))
+    expect(screen.getByTitle('Break')).toHaveFocus()
+    rerender(<><button>Play</button></>)
+    expect(before).toHaveFocus()
+  })
+
+  it('stays with someone typing', () => {
+    render(<><input aria-label="Search" />{page}</>)
+    screen.getByRole('textbox', { name: 'Search' }).focus()
+    fireEvent.load(screen.getByTitle('Break'))
+    expect(screen.getByRole('textbox', { name: 'Search' })).toHaveFocus()
+  })
+})
+
 describe('A break page that never says it is done', () => {
   afterEach(() => { vi.useRealTimers() })
   it('ends at the time limit', () => {
