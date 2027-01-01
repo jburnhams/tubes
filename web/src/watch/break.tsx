@@ -176,8 +176,14 @@ export function BreakFrame({ url, limitMinutes, onDone }: { url: string; limitMi
   // The focus goes back where it was, so the player's keys work after the break. After the effect above, whose undoing must come first:
   // nothing inert can be focused.
   const [before] = useState(() => document.activeElement)
-  useEffect(() => () => {
-    if (before instanceof HTMLElement && before.isConnected && [document.body, null].includes(document.activeElement as HTMLElement | null)) before.focus({ preventScroll: true })
+  useEffect(() => {
+    const player = cover.current!.closest('[role="group"]')
+    return () => {
+      if (document.activeElement && document.activeElement !== document.body) return
+      // Break now goes as the break starts, so there is no going back to it: the player's first control, then.
+      const to = before?.isConnected && before !== document.body ? before : player?.querySelector('button:not(:disabled)')
+      if (to instanceof HTMLElement) to.focus({ preventScroll: true })
+    }
   }, [before])
   // Not from under someone typing (a search, in a window): the page beside the break can still be used there.
   const takeFocus = () => { if (!document.activeElement?.matches('input, textarea')) frame.current!.focus({ preventScroll: true }) }

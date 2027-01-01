@@ -254,6 +254,33 @@ describe('The focus in a break', () => {
     expect(before).toHaveFocus()
   })
 
+  it('goes back in full screen too, where what is around is inert until the break ends', () => {
+    Object.defineProperty(document, 'fullscreenElement', { get: () => document.documentElement, configurable: true })
+    try {
+      const { rerender } = render(<><button>Play</button></>)
+      const before = screen.getByRole('button', { name: 'Play' })
+      before.focus()
+      const wasInert: boolean[] = []
+      before.addEventListener('focus', () => wasInert.push(before.hasAttribute('inert')))      // jsdom focuses what is inert; a browser does not
+      rerender(<><button>Play</button>{page}</>)
+      expect(before).toHaveAttribute('inert')
+      fireEvent.load(screen.getByTitle('Break'))
+      rerender(<><button>Play</button></>)
+      expect(before).toHaveFocus()
+      expect(wasInert).toEqual([false])
+    } finally { delete (document as unknown as Record<string, unknown>).fullscreenElement }
+  })
+
+  it('goes to the player when what had it is gone, as Break now is', () => {
+    const player = (broken: boolean) => <div role="group" aria-label="Player"><button>Play</button>{broken ? page : <button>Break now</button>}</div>
+    const { rerender } = render(player(false))
+    screen.getByRole('button', { name: 'Break now' }).focus()
+    rerender(player(true))
+    fireEvent.load(screen.getByTitle('Break'))
+    rerender(player(false))
+    expect(screen.getByRole('button', { name: 'Play' })).toHaveFocus()
+  })
+
   it('stays with someone typing', () => {
     render(<><input aria-label="Search" />{page}</>)
     screen.getByRole('textbox', { name: 'Search' }).focus()
