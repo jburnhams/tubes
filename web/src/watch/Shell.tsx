@@ -6,7 +6,7 @@ import { useState, type FormEvent, type ReactNode } from 'react'
 import { Link, NavLink, Outlet, useLocation, useNavigate, useSearchParams } from 'react-router'
 import { useLoad } from 'strata-react'
 import { api, keys } from '../api'
-import { canAppFull, setAppFull, useAppFull, useAway, useWindowFocused } from './fullScreen'
+import { canAppFull, setAppFull, useAppFull, useAway, usePointerKept, useWindowFocused } from './fullScreen'
 import { useReconcile } from './missing'
 import { FILTER_PARAMS } from './SearchScreen'
 import { tagPath } from './TagsScreen'
@@ -117,8 +117,9 @@ export function Shell() {
   const cinema = full && pathname.startsWith('/watch/')
   const away = useAway(cinema)
   const focused = useWindowFocused()
+  const kept = usePointerKept()
   return (
-    <div className="tube min-h-screen bg-tube-page font-tube text-tube-ink" data-cinema={cinema ? (wide ? 'wide' : 'folded') : undefined} data-away={away || undefined} data-hide-pointer={(away && focused) || undefined}>
+    <div className="tube min-h-screen bg-tube-page font-tube text-tube-ink" data-cinema={cinema ? (wide ? 'wide' : 'folded') : undefined} data-away={away || undefined} data-hide-pointer={(away && focused && !kept) || undefined}>
       <header data-bar="top" inert={away} className="fixed inset-x-0 top-0 z-10 flex h-14 items-center gap-4 bg-tube-page px-4">
         <div className="flex shrink-0 items-center gap-2">
           <button type="button" onClick={() => setWide(w => !w)} aria-label={wide ? 'Fold the menu' : 'Open the menu'} aria-expanded={wide} className="grid size-10 place-items-center rounded-full hover:bg-tube-chip">

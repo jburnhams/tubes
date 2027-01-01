@@ -30,6 +30,23 @@ const focusChanges = (changed: () => void) => {
 }
 export const useWindowFocused = () => useSyncExternalStore(focusChanges, () => document.hasFocus())
 
+// What needs the pointer on screen though nothing has moved: a break about to come, or one that is up. Hiding stops before the break
+// rather than with it, so that its page never depends on the browser drawing the pointer again at that moment.
+let pointerKept = 0
+const keptChanges = new Set<() => void>()
+const keep = (by: 1 | -1) => { pointerKept += by; keptChanges.forEach(changed => changed()) }
+const onKept = (changed: () => void) => { keptChanges.add(changed); return () => { keptChanges.delete(changed) } }
+
+/** Keeps the pointer from being hidden while `on`. */
+export function useKeepPointer(on: boolean): void {
+  useEffect(() => {
+    if (!on) return
+    keep(1)
+    return () => keep(-1)
+  }, [on])
+}
+export const usePointerKept = () => useSyncExternalStore(onKept, () => pointerKept > 0)
+
 /** How long the person is still, with a video playing, before the bars go. */
 export const AWAY_MS = 3000
 

@@ -19,14 +19,18 @@
 // - Break now (under the player while breaks are on) brings the next break forward: it starts at once, and
 //   ending it starts the clock again from 0 as any break does. It counts down the playing time left to the
 //   next break (`left`), which stands still while the video is paused, as the clock does.
+// - The pointer, which a full screen hides while a video plays, is shown from NOTICE seconds before a break until it ends, and the
+//   break's page takes the focus once it has loaded: without both, the pointer stayed unseen over the page until a click.
 import { Minimize } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 import type { Break, BreakEvent } from '../api'
-import { setAppFull, useAppFull } from './fullScreen'
+import { setAppFull, useAppFull, useKeepPointer } from './fullScreen'
 import { MAX_STEP } from './progress'
 
 /** Where this browser keeps the seconds played since the last break. */
 export const PLAYED_KEY = 'tubes.break.played'
+/** The seconds of playing before a break from which the pointer stays on screen. */
+export const NOTICE = 10
 /** The message a break's page sends its parent when it is done. */
 export const DONE = 'tubes:done'
 
@@ -132,7 +136,9 @@ export function useBreak(ref: RefObject<HTMLVideoElement | null>, b: Break | und
     if (wasPlaying.current && how === 'done') void video.play().then(() => ended(true), () => ended(false))
     else ended(false)
   }, [ref])
-  return { due, left: Math.max(0, seconds - played), start, end }
+  const left = Math.max(0, seconds - played)
+  useKeepPointer(due || (!!url && left <= NOTICE))
+  return { due, left, start, end }
 }
 
 /** Keeps everything on the page but `el` inert (the siblings of it and of each of its parents), so the keyboard cannot reach what a
@@ -167,9 +173,23 @@ export function BreakFrame({ url, limitMinutes, onDone }: { url: string; limitMi
   const full = useAppFull()
   const cover = useRef<HTMLDivElement>(null)
   useEffect(() => { if (full) return inertAround(cover.current!) }, [full])
+  // The focus goes back where it was, so the player's keys work after the break. After the effect above, whose undoing must come first:
+  // nothing inert can be focused.
+  const [before] = useState(() => document.activeElement)
+  useEffect(() => {
+    const player = cover.current!.closest('[role="group"]')
+    return () => {
+      if (document.activeElement && document.activeElement !== document.body) return
+      // Break now goes as the break starts, so there is no going back to it: the player's first control, then.
+      const to = before?.isConnected && before !== document.body ? before : player?.querySelector('button:not(:disabled)')
+      if (to instanceof HTMLElement) to.focus({ preventScroll: true })
+    }
+  }, [before])
+  // Not from under someone typing (a search, in a window): the page beside the break can still be used there.
+  const takeFocus = () => { if (!document.activeElement?.matches('input, textarea')) frame.current!.focus({ preventScroll: true }) }
   return (
     <div ref={cover} className="tube-break absolute inset-0">
-      <iframe ref={frame} src={url} title="Break" allow="autoplay; fullscreen" className="size-full border-0 bg-tube-screen" />
+      <iframe ref={frame} src={url} title="Break" onLoad={takeFocus} allow="autoplay; fullscreen" className="size-full border-0 bg-tube-screen" />
       {full && (
         <button type="button" onClick={() => setAppFull(false)} aria-label="Leave full screen" title="Leave full screen" className="absolute top-3 right-3 grid size-10 place-items-center rounded-full bg-tube-badge text-tube-on-screen">
           <Minimize className="size-5" strokeWidth={1.75} />

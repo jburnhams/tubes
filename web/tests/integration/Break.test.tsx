@@ -241,6 +241,64 @@ describe('Breaks', () => {
   })
 })
 
+describe('The focus in a break', () => {
+  const page = <BreakFrame url="/games/play" limitMinutes={2} onDone={() => undefined} />
+  it('goes to the page once it has loaded, and back where it was after', () => {
+    const { rerender } = render(<><button>Play</button></>)
+    const before = screen.getByRole('button', { name: 'Play' })
+    before.focus()
+    rerender(<><button>Play</button>{page}</>)
+    fireEvent.load(screen.getByTitle('Break'))
+    expect(screen.getByTitle('Break')).toHaveFocus()
+    rerender(<><button>Play</button></>)
+    expect(before).toHaveFocus()
+  })
+
+  it('goes back in full screen too, where what is around is inert until the break ends', () => {
+    Object.defineProperty(document, 'fullscreenElement', { get: () => document.documentElement, configurable: true })
+    try {
+      const { rerender } = render(<><button>Play</button></>)
+      const before = screen.getByRole('button', { name: 'Play' })
+      before.focus()
+      const wasInert: boolean[] = []
+      before.addEventListener('focus', () => wasInert.push(before.hasAttribute('inert')))      // jsdom focuses what is inert; a browser does not
+      rerender(<><button>Play</button>{page}</>)
+      expect(before).toHaveAttribute('inert')
+      fireEvent.load(screen.getByTitle('Break'))
+      rerender(<><button>Play</button></>)
+      expect(before).toHaveFocus()
+      expect(wasInert).toEqual([false])
+    } finally { delete (document as unknown as Record<string, unknown>).fullscreenElement }
+  })
+
+  it('goes to the player when what had it is gone, as Break now is', () => {
+    const player = (broken: boolean) => <div role="group" aria-label="Player"><button>Play</button>{broken ? page : <button>Break now</button>}</div>
+    const { rerender } = render(player(false))
+    screen.getByRole('button', { name: 'Break now' }).focus()
+    rerender(player(true))
+    fireEvent.load(screen.getByTitle('Break'))
+    rerender(player(false))
+    expect(screen.getByRole('button', { name: 'Play' })).toHaveFocus()
+  })
+
+  it('is left where someone has since put it', () => {
+    const { rerender } = render(<><button>Play</button><input aria-label="Search" /></>)
+    screen.getByRole('button', { name: 'Play' }).focus()
+    rerender(<><button>Play</button><input aria-label="Search" />{page}</>)
+    fireEvent.load(screen.getByTitle('Break'))
+    screen.getByRole('textbox', { name: 'Search' }).focus()
+    rerender(<><button>Play</button><input aria-label="Search" /></>)
+    expect(screen.getByRole('textbox', { name: 'Search' })).toHaveFocus()
+  })
+
+  it('stays with someone typing', () => {
+    render(<><input aria-label="Search" />{page}</>)
+    screen.getByRole('textbox', { name: 'Search' }).focus()
+    fireEvent.load(screen.getByTitle('Break'))
+    expect(screen.getByRole('textbox', { name: 'Search' })).toHaveFocus()
+  })
+})
+
 describe('A break page that never says it is done', () => {
   afterEach(() => { vi.useRealTimers() })
   it('ends at the time limit', () => {
