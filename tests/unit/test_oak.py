@@ -6,7 +6,7 @@ import pytest
 from fastapi.testclient import TestClient
 from strata_python.http import Reply
 
-from tubes import cache, catalogue, episodes, fetcher, library, oak, subtitles
+from tubes import cache, catalogue, db, episodes, fetcher, library, oak, subtitles
 from tubes.server import app
 
 CHANNEL = "oak-maths-primary-year-1"
@@ -135,3 +135,49 @@ def test_a_sync_oak_stops_keeps_what_it_has(fake_oak, monkeypatch):
     assert episodes.for_video("oak-counting-to-ten")
     monkeypatch.setattr(oak, "lesson", real)
     assert catalogue.sync_channel(CHANNEL)["added"] == 1
+
+
+def test_a_fetch_that_cannot_start_or_is_not_a_lesson_says_so(fake_oak, monkeypatch):
+    follow()
+
+    def broken(*a, **k):
+        raise OSError("no ffmpeg")
+
+    monkeypatch.setattr(fetcher, "direct_pipeline", broken)
+    fetcher.start("oak-counting-to-ten", background=False)
+    assert "Could not start" in cache.status("oak-counting-to-ten")["error"]
+    with db.connect() as con:
+        con.execute("UPDATE videos SET source = NULL WHERE id = 'oak-one-more'")
+    with pytest.raises(fetcher.FetchError, match="not an Oak lesson"):
+        fetcher.start("oak-one-more", background=False)
+    monkeypatch.setattr(oak, "held", lambda vid: None)
+    assert subtitles.fetch("oak-counting-to-ten") == []
+
+
+def test_shared_lessons_and_titles_are_told_apart(fake_oak, monkeypatch):
+    fake_oak.lessons = {"counting-to-ten": "Counting", "one-more": "Counting"}
+    real = oak.programme
+
+    def twice(name):
+        about = real(name)
+        about["units"] = [about["units"][0], dict(about["units"][0], order=3)]
+        return about
+
+    monkeypatch.setattr(oak, "programme", twice)
+    assert follow()["added"] == 2
+    v = library.video("oak-one-more")
+    assert v and v["title"] == "Counting (Numbers to 10)"
+
+
+def test_a_channel_removed_during_a_sync_takes_no_videos(fake_oak, monkeypatch):
+    catalogue.add("oak:maths-primary-year-1")
+    real = oak.lesson
+
+    def removed(slug):
+        catalogue.remove(CHANNEL)
+        return real(slug)
+
+    monkeypatch.setattr(oak, "lesson", removed)
+    with pytest.raises(catalogue.NotFound):
+        catalogue.sync_channel(CHANNEL)
+    assert library.video("oak-counting-to-ten") is None
