@@ -148,6 +148,19 @@ def held(vid: str) -> Row | None:
     return None if none and cache.utcnow() - datetime.fromisoformat(str(none)) >= RECHECK else found
 
 
+def video_url(vid: str, slug: str) -> str:
+    """A lesson's video address: the one kept, else asked once and kept."""
+    found = held(vid) or {}
+    if url := found.get("video"):
+        return str(url)
+    url = location(slug)
+    if url is None:
+        raise OakError("Oak no longer gives this lesson's video.")
+    if found:
+        write_json_atomic(os.path.join(folder(vid), "lesson.json"), dict(found, video=url))
+    return url
+
+
 def programme(name: str) -> Row:
     """`{subject, year, units: [{slug, title, order, lessons: [{slug, title, order}]}]}` of a programme."""
     if not PROGRAMME.match(name):
@@ -265,6 +278,7 @@ def lesson(slug: str) -> Row | None:
     duration, picture = look(url, vid)
     found = dict(
         slug=slug,
+        video=url,  # a public address that does not expire, so a play asks the API nothing
         url=summary.get("canonicalUrl"),
         outcome=summary.get("pupilLessonOutcome"),
         points=[p.get("keyLearningPoint") for p in objs(summary.get("keyLearningPoints"))],

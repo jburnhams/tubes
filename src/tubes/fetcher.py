@@ -654,9 +654,7 @@ def _run_oak(job: Job, slug: str) -> None:
     try:
         with db.connect() as con:
             r = con.execute("SELECT duration FROM videos WHERE id = ?", (job.video_id,)).fetchone()
-        url = oak.location(slug)
-        if url is None:
-            raise oak.OakError("Oak no longer gives this lesson's video.")
+        url = oak.video_url(job.video_id, slug)
         cache.set_formats(job.video_id, "H.264 + AAC (Oak MP4)")
         if not job.cancelled:
             error = attempts(job, lambda: direct_pipeline(job, url, r[0] if r else None))
