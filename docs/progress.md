@@ -466,3 +466,7 @@ PAW Patrol: The Mighty Movie has its first sound packet at 14.7 s (picture at 0)
 ## 2026-12-23: subtitles
 
 English subtitles (`subtitles.py`): iPlayer's TTML, YouTube's captions, a Plex file's text tracks, as WebVTT the player loads as `<track>`s; fetched at first watch and ahead by prefetch. Of 1,002 Plex videos still on the server, 422 have English text, 124 only picture subtitles (PGS, VobSub), 450 none. Picture subtitles are not converted yet: Tesseract through strata-models read them well in a trial (about 45 lines checked by eye; capital I read as `|` is the common slip), 13 s for an episode and 80 s for a film, plus reading the file (8 s to 5 min).
+
+## 2027-01-02: Oak National Academy lessons
+
+`platform` 'oak' (`src/tubes/oak.py`). Checked against the real API: two Year 1 maths lessons imported with quizzes, resources and subtitles, and a 21 minute lesson fetched (81 MB, H.264 + AAC). A lesson takes about seven requests, so a whole year (well over a hundred lessons) can pass the limit of 1,000 an hour; the sync keeps what it has and carries on at the next run. Worksheets and slides are about 5 to 8 MB a lesson.

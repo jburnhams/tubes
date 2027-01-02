@@ -67,7 +67,7 @@ def answer(model: Any, description: str = "OK") -> dict[int | str, dict[str, Any
 
 class Channel(Answer):
     id: str
-    platform: Literal["youtube", "iplayer", "plex"] = Field(
+    platform: Literal["youtube", "iplayer", "plex", "oak"] = Field(
         description="Where it comes from: 'youtube', 'iplayer' for a BBC iPlayer programme, 'plex'."
     )
     kind: str | None = Field(
@@ -94,7 +94,7 @@ class Channel(Answer):
 
 class Video(Answer):
     id: str
-    platform: Literal["youtube", "iplayer", "plex"]
+    platform: Literal["youtube", "iplayer", "plex", "oak"]
     channel_id: str
     channel: str | None
     title: str

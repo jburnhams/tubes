@@ -47,7 +47,7 @@ def _values(kind: str, given: object) -> list[tuple[str, str | None]]:
         if kind == "link":
             link = obj(item)
             url = str(link.get("url") or "")
-            if url.startswith(("https://", "http://")):
+            if url.startswith(("https://", "http://", "api/")):  # `api/`: a file Tubes serves
                 out.append((str(link.get("text") or url), url))
         elif item is not None and str(item).strip():
             out.append((str(item).strip(), None))

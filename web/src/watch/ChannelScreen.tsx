@@ -70,7 +70,7 @@ function Tabs({ c }: { c: Channel }) {
           </>
         ) : <span className={tab(true)}>{videos}</span>}
       </nav>
-      <FromHere source="channel" detail={c.id}>{waiting ? <GridSkeleton /> : onGuide ? <Guide guide={guide.data} /> : <Videos c={c} />}</FromHere>
+      <FromHere source="channel" detail={c.id}>{waiting ? <GridSkeleton /> : onGuide ? <Guide guide={guide.data} series={c.platform === 'oak' ? 'Unit' : undefined} /> : <Videos c={c} />}</FromHere>
     </>
   )
 }

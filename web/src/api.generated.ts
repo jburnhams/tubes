@@ -343,6 +343,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/oak/file/{video_id}/{name}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Oak File
+         * @description A lesson's picture, worksheet or slides, as kept by its sync (oak.py).
+         */
+        get: operations["get_oak_file_api_oak_file__video_id___name__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/plays": {
         parameters: {
             query?: never;
@@ -1284,7 +1304,7 @@ export interface components {
              * @description Where it comes from: 'youtube', 'iplayer' for a BBC iPlayer programme, 'plex'.
              * @enum {string}
              */
-            platform: "youtube" | "iplayer" | "plex";
+            platform: "youtube" | "iplayer" | "plex" | "oak";
             /**
              * Resumable
              * @description A first sync stopped part way and resumes from where it got to.
@@ -1401,7 +1421,7 @@ export interface components {
              * Platform
              * @enum {string}
              */
-            platform: "youtube" | "iplayer" | "plex";
+            platform: "youtube" | "iplayer" | "plex" | "oak";
             /**
              * Progress
              * @description How far through the video that is (0-1, null when its length is not known).
@@ -2877,7 +2897,7 @@ export interface components {
              * Platform
              * @enum {string}
              */
-            platform: "youtube" | "iplayer" | "plex";
+            platform: "youtube" | "iplayer" | "plex" | "oak";
             /** Published */
             published: string;
             /** Series */
@@ -2926,7 +2946,7 @@ export interface components {
              * Platform
              * @enum {string}
              */
-            platform: "youtube" | "iplayer" | "plex";
+            platform: "youtube" | "iplayer" | "plex" | "oak";
             /** Plays */
             plays: number;
             /** Published */
@@ -3664,6 +3684,38 @@ export interface operations {
         };
     };
     get_media_api_media__video_id___name__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                video_id: string;
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_oak_file_api_oak_file__video_id___name__get: {
         parameters: {
             query?: never;
             header?: never;
@@ -4541,7 +4593,7 @@ export interface operations {
                 after?: string | null;
                 limit?: number;
                 group?: number | null;
-                source?: ("youtube" | "iplayer" | "plex") | null;
+                source?: ("youtube" | "iplayer" | "plex" | "oak") | null;
                 length?: ("short" | "medium" | "long") | null;
                 since?: string | null;
                 sort?: ("recommended" | "new" | "old" | "views" | "longest" | "shortest") | null;

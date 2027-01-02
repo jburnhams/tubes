@@ -498,7 +498,8 @@
       "enum": [
        "youtube",
        "iplayer",
-       "plex"
+       "plex",
+       "oak"
       ],
       "title": "Platform",
       "type": "string"
@@ -914,7 +915,8 @@
       "enum": [
        "youtube",
        "iplayer",
-       "plex"
+       "plex",
+       "oak"
       ],
       "title": "Platform",
       "type": "string"
@@ -5042,7 +5044,8 @@
       "enum": [
        "youtube",
        "iplayer",
-       "plex"
+       "plex",
+       "oak"
       ],
       "title": "Platform",
       "type": "string"
@@ -5231,7 +5234,8 @@
       "enum": [
        "youtube",
        "iplayer",
-       "plex"
+       "plex",
+       "oak"
       ],
       "title": "Platform",
       "type": "string"
@@ -6358,6 +6362,53 @@
      }
     },
     "summary": "Get Media"
+   }
+  },
+  "/api/oak/file/{video_id}/{name}": {
+   "get": {
+    "description": "A lesson's picture, worksheet or slides, as kept by its sync (oak.py).",
+    "operationId": "get_oak_file_api_oak_file__video_id___name__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "video_id",
+      "required": true,
+      "schema": {
+       "title": "Video Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "title": "Name",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Get Oak File"
    }
   },
   "/api/plays": {
@@ -7686,7 +7737,8 @@
          "enum": [
           "youtube",
           "iplayer",
-          "plex"
+          "plex",
+          "oak"
          ],
          "type": "string"
         },
