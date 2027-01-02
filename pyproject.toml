@@ -12,7 +12,7 @@ dependencies = [
     # strata-python brings FastAPI, uvicorn and pydantic, and with [db] SQLAlchemy, Alembic and psycopg (strata_python.db, the shared database);
     # a major release may break, so the cap is the next major (read its CHANGELOG before raising it). uv.lock pins the release.
     "strata-python[db]>=1.2.4,<2",
-    "numpy>=2",                          # similar videos: nearest neighbours over the stored text embeddings (similar.py)
+    "numpy>=2.6.0",                          # similar videos: nearest neighbours over the stored text embeddings (similar.py)
     "networkx",                          # suggestions: groups channels watched in the same sittings (Louvain communities, history.py)
     "tzdata; sys_platform == 'win32'",   # IANA timezone database, needed on Windows for zoneinfo
     "av>=18.1.1",
@@ -25,8 +25,8 @@ tubes = "tubes.cli:main"
 [dependency-groups]
 dev = [
     "strata-python[dev]",   # ruff, pyright, ty, httpx and the pytest plugins (cov, randomly, timeout, xdist) at the versions strata-check expects
-    "hypothesis>=6.177.1",
-    "diff-cover>=12.0.0",
+    "hypothesis>=6.179.0",
+    "diff-cover>=12.1.0",
 ]
 
 [tool.hatch.build.targets.wheel]
