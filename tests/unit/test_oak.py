@@ -6,7 +6,7 @@ import pytest
 from fastapi.testclient import TestClient
 from strata_python.http import Reply
 
-from tubes import cache, catalogue, db, episodes, fetcher, library, oak, subtitles
+from tubes import cache, catalogue, cli, db, episodes, fetcher, library, oak, subtitles
 from tubes.server import app
 
 CHANNEL = "oak-maths-primary-year-1"
@@ -192,3 +192,18 @@ def test_a_lesson_with_no_video_is_not_asked_again_for_a_week(fake_oak, monkeypa
     monkeypatch.setattr(cache, "utcnow", lambda: later)
     catalogue.sync_channel(CHANNEL)
     assert [c for c in fake_oak.calls if c.startswith("lessons/no-video/")]
+
+
+def test_every_lesson_can_be_fetched_ahead_and_pinned(fake_oak, monkeypatch, capsys):
+    follow()
+
+    def start(vid, title=None, channel=None, background=True, until=None):
+        if vid == "oak-one-more":
+            raise fetcher.FetchError("no room")
+        cache.begin(vid, cache.stamp(), title, channel)
+        return dict(state="ready" if vid == "oak-counting-to-ten" else "failed", error=None)
+
+    monkeypatch.setattr(fetcher, "start", start)
+    assert cli.main(["fetch", "oak"]) == 1
+    assert "1 of 2" in capsys.readouterr().out
+    assert [e["pinned"] for e in cache.entries(cache.utcnow()) if e["video_id"] == "oak-counting-to-ten"] == [True]

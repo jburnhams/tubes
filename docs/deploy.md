@@ -102,4 +102,4 @@ A Takeout from a second account (a brand account included) is made after switchi
 
 ## Oak National Academy
 
-Put `OAK_API_KEY=...` (a free key, requested from https://open-api.thenational.academy/docs) in the server's environment, such as an `EnvironmentFile` of its systemd unit, then follow a subject in a year: `tubes add oak:maths-primary-year-1`.
+Put `OAK_API_KEY=...` (a free key, requested from https://open-api.thenational.academy/docs) in the server's environment, such as an `EnvironmentFile` of its systemd unit, then follow a subject in a year: `tubes add oak:maths-primary-year-1`. `tubes fetch oak` then fetches and pins every lesson not here yet.

@@ -466,7 +466,42 @@ def cmd_related(args: argparse.Namespace) -> int:
     return 1 if r["asked"] and r["failed"] == r["asked"] else 0
 
 
+def keep_oak(args: argparse.Namespace) -> int:
+    """Fetch every Oak lesson that has no whole copy yet, and pin it: they are small, and kept ready rather than left to eviction."""
+    with db.connect() as con:
+        ids = [
+            r[0]
+            for r in con.execute(
+                "SELECT id FROM videos WHERE platform = 'oak' AND gone IS NULL ORDER BY channel_id, season, episode"
+            )
+        ]
+    failed: dict[str, str] = {}
+    for n, vid in enumerate(ids, 1):
+        v = library.video(vid)
+        if v is None:
+            continue
+        try:
+            st = fetcher.start(vid, v["title"], v["channel"], background=False)
+        except fetcher.FetchError as e:
+            failed[vid] = str(e)
+            continue
+        if st["state"] == "ready":
+            cache.pin(vid, True)
+        else:
+            failed[vid] = st["error"] or st["state"]
+        if not args.json:
+            print(f"  {n}/{len(ids)} {vid}: {failed.get(vid, 'ready')}", flush=True)
+    out(
+        args,
+        dict(videos=len(ids), failed=failed),
+        f"{len(ids) - len(failed)} of {len(ids)} Oak lesson(s) here and pinned",
+    )
+    return 1 if failed else 0
+
+
 def cmd_fetch(args: argparse.Namespace) -> int:
+    if args.video == "oak":
+        return keep_oak(args)
     v = library.video(args.video)
     if v is None:
         sys.exit(f"{args.video} is not in the library (./tubes add {args.video} first?)")
@@ -637,7 +672,9 @@ def main(argv: list[str] | None = None) -> int:
     q.add_argument("-v", "--verbose", action="store_true", help="a line per channel as it is asked")
     q.add_argument("--json", action="store_true")
     q.set_defaults(fn=cmd_related)
-    f = sub.add_parser("fetch", help="fetch one video into the cache now (waits until it is done)")
+    f = sub.add_parser(
+        "fetch", help="fetch one video, or `oak` for every Oak lesson (pinned), into the cache now (waits until done)"
+    )
     f.add_argument("video")
     f.add_argument("--json", action="store_true")
     f.set_defaults(fn=cmd_fetch)
