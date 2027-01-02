@@ -667,6 +667,8 @@ def _run_oak(job: Job, slug: str) -> None:
             error = "The fetch was stopped."
         if error:
             keep_log(job.video_id, error)
+            if not job.cancelled:
+                oak.forget_url(job.video_id)
         cache.finish(job.video_id, cache.stamp(), error)
         with _lock:
             _running.pop(job.video_id, None)

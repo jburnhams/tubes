@@ -108,6 +108,7 @@ def test_what_oak_refuses_is_said(fake_oak, monkeypatch):
 
 def test_a_play_oak_cannot_serve_fails_with_why(fake_oak, monkeypatch):
     follow()
+    oak.forget_url("oak-counting-to-ten")
     monkeypatch.setattr(oak, "location", lambda slug, kind="video": None)
     fetcher.start("oak-counting-to-ten", background=False)
     assert "no longer gives" in cache.status("oak-counting-to-ten")["error"]
@@ -234,6 +235,6 @@ def test_a_play_asks_the_api_nothing_once_the_address_is_kept(fake_oak, monkeypa
     assert found
     del found["video"]
     write_json_atomic(os.path.join(oak.folder("oak-one-more"), "lesson.json"), found)
-    for _ in range(2):
-        oak.video_url("oak-one-more", "one-more")
+    got = {oak.video_url("oak-one-more", "one-more") for _ in range(2)}
+    assert got == {"https://files.example.org/one-more/video.pdf?signed=1"}
     assert len(fake_oak.calls) == 1

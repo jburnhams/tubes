@@ -161,6 +161,12 @@ def video_url(vid: str, slug: str) -> str:
     return url
 
 
+def forget_url(vid: str) -> None:
+    """A fetch from the kept address failed: ask for it again next time, in case Oak moved the video."""
+    if (found := held(vid)) and found.pop("video", None):
+        write_json_atomic(os.path.join(folder(vid), "lesson.json"), found)
+
+
 def programme(name: str) -> Row:
     """`{subject, year, units: [{slug, title, order, lessons: [{slug, title, order}]}]}` of a programme."""
     if not PROGRAMME.match(name):
