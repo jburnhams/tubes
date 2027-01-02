@@ -654,9 +654,7 @@ def _run_oak(job: Job, slug: str) -> None:
     try:
         with db.connect() as con:
             r = con.execute("SELECT duration FROM videos WHERE id = ?", (job.video_id,)).fetchone()
-        url = oak.location(slug)
-        if url is None:
-            raise oak.OakError("Oak no longer gives this lesson's video.")
+        url = oak.video_url(job.video_id, slug)
         cache.set_formats(job.video_id, "H.264 + AAC (Oak MP4)")
         if not job.cancelled:
             error = attempts(job, lambda: direct_pipeline(job, url, r[0] if r else None))
@@ -669,6 +667,8 @@ def _run_oak(job: Job, slug: str) -> None:
             error = "The fetch was stopped."
         if error:
             keep_log(job.video_id, error)
+            if not job.cancelled:
+                oak.forget_url(job.video_id)
         cache.finish(job.video_id, cache.stamp(), error)
         with _lock:
             _running.pop(job.video_id, None)

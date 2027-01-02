@@ -1,9 +1,11 @@
 """oak.py: a programme followed as a channel, its lessons' metadata and resources, and a play."""
 
+import os
 import subprocess
 
 import pytest
 from fastapi.testclient import TestClient
+from strata_python.files import write_json_atomic
 from strata_python.http import Reply
 
 from tubes import cache, catalogue, cli, db, episodes, fetcher, library, oak, subtitles
@@ -106,6 +108,7 @@ def test_what_oak_refuses_is_said(fake_oak, monkeypatch):
 
 def test_a_play_oak_cannot_serve_fails_with_why(fake_oak, monkeypatch):
     follow()
+    oak.forget_url("oak-counting-to-ten")
     monkeypatch.setattr(oak, "location", lambda slug, kind="video": None)
     fetcher.start("oak-counting-to-ten", background=False)
     assert "no longer gives" in cache.status("oak-counting-to-ten")["error"]
@@ -219,3 +222,20 @@ def test_only_so_many_new_lessons_are_taken_in_a_day(fake_oak, monkeypatch):
     assert (
         catalogue.sync_channel(CHANNEL, now=(cache.utcnow() + oak.RECHECK).isoformat(timespec="seconds"))["added"] == 1
     )
+
+
+def test_a_play_asks_the_api_nothing_once_the_address_is_kept(fake_oak, monkeypatch):
+    follow()
+    monkeypatch.setattr(fetcher, "direct_pipeline", lambda *a, **k: "stopped here")
+    fake_oak.calls.clear()
+    fetcher.start("oak-counting-to-ten", background=False)
+    assert not fake_oak.calls
+    assert "video" not in (oak.held("oak-counting-to-ten") or {})  # it failed, so the address is asked again
+    # a lesson kept before addresses were: asked once, then kept
+    found = oak.held("oak-one-more")
+    assert found
+    del found["video"]
+    write_json_atomic(os.path.join(oak.folder("oak-one-more"), "lesson.json"), found)
+    got = {oak.video_url("oak-one-more", "one-more") for _ in range(2)}
+    assert got == {"https://files.example.org/one-more/video.pdf?signed=1"}
+    assert len(fake_oak.calls) == 1
