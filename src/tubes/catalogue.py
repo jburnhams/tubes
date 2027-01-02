@@ -409,6 +409,7 @@ def sync_oak(channel_id: str, now: str | None = None, progress: Progress | None 
     guide: list[tuple[Row, Row, str, Row]] = []
     seen: set[str] = set()
     added = 0
+    waiting = 0  # lessons left for a later day
     refused: oak.OakError | None = None  # such as the hourly limit: ask no more, keep what is here, then say so
     for unit in about["units"]:
         for item in unit["lessons"]:
@@ -416,6 +417,8 @@ def sync_oak(channel_id: str, now: str | None = None, progress: Progress | None 
             if vid in seen:
                 continue
             found = oak.held(vid)
+            if found is None and vid not in known and allowed <= added:
+                waiting += 1
             if found is None and refused is None and (vid in known or allowed > added):
                 try:
                     found = oak.lesson(item["slug"])
@@ -451,7 +454,7 @@ def sync_oak(channel_id: str, now: str | None = None, progress: Progress | None 
         )
         con.execute(
             "UPDATE channels SET thumbnail = ?, complete = ?, synced = ?, total_videos = ? WHERE id = ?",
-            (picture, True, now, len(seen), channel_id),
+            (picture, not waiting, now, len(seen) + waiting, channel_id),
         )
     if guide:
         episodes.load(oak.guide(channel_id, guide))
@@ -460,7 +463,7 @@ def sync_oak(channel_id: str, now: str | None = None, progress: Progress | None 
         title=f"Oak {about['subject']}, Year {about['year']}",
         added=added,
         pages=1,
-        complete=True,
+        complete=not waiting,
     )
 
 

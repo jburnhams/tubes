@@ -10,7 +10,8 @@ import { mock, server } from '../utils/server'
 const id = 'wo000000000'
 
 // jsdom's <video> neither loads nor plays: it is played to a time as Chrome would report it, and its play() and pause() are watched.
-describe('Breaks', () => {
+// each walks minutes of playing on fake timers: over 5 s on a busy CI runner
+describe('Breaks', { timeout: 20_000 }, () => {
   let pause: ReturnType<typeof vi.spyOn>, play: ReturnType<typeof vi.spyOn>
   beforeEach(() => {
     localStorage.clear()

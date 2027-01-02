@@ -469,4 +469,4 @@ English subtitles (`subtitles.py`): iPlayer's TTML, YouTube's captions, a Plex f
 
 ## 2027-01-02: Oak National Academy lessons
 
-`platform` 'oak' (`src/tubes/oak.py`). Checked against the real API: two Year 1 maths lessons imported with quizzes, resources and subtitles, and a 21 minute lesson fetched (81 MB, H.264 + AAC). A new lesson takes up to eight requests, and at most 100 are taken a day (`oak.PER_DAY`), so a whole year (well over a hundred lessons) can pass the limit of 1,000 an hour; the sync keeps what it has and carries on at the next run. Worksheets and slides are about 5 to 8 MB a lesson.
+`platform` 'oak' (`src/tubes/oak.py`). Checked against the real API: two Year 1 maths lessons imported with quizzes, resources and subtitles, and a 21 minute lesson fetched (81 MB, H.264 + AAC). A new lesson takes up to eight requests, and at most 100 are taken a day (`oak.PER_DAY`), which keeps within the limit of 1,000 an hour; a whole year is spread over days, its channel marked incomplete until then. Worksheets and slides are about 5 to 8 MB a lesson.

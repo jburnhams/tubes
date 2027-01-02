@@ -211,7 +211,10 @@ def test_every_lesson_can_be_fetched_ahead_and_pinned(fake_oak, monkeypatch, cap
 
 def test_only_so_many_new_lessons_are_taken_in_a_day(fake_oak, monkeypatch):
     monkeypatch.setattr(oak, "PER_DAY", 1)
-    assert follow()["added"] == 1
+    r = follow()
+    assert (r["added"], r["complete"]) == (1, False)
+    ch = library.channel(CHANNEL)
+    assert ch and not ch["complete"]
     assert catalogue.sync_channel(CHANNEL)["added"] == 0
     assert (
         catalogue.sync_channel(CHANNEL, now=(cache.utcnow() + oak.RECHECK).isoformat(timespec="seconds"))["added"] == 1
