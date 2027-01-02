@@ -1,7 +1,7 @@
 import { delay, http, HttpResponse } from 'msw'
 import { describe, expect, it } from 'vitest'
 import type { EpisodeGuide, VideoEpisode } from '../../src/api'
-import { videos } from '../../src/mocks/fixtures'
+import { channels, videos } from '../../src/mocks/fixtures'
 import { openApp, screen, within } from '../utils/render'
 import { server } from '../utils/server'
 
@@ -80,5 +80,26 @@ describe('A programme’s guide', () => {
     expect(screen.queryByText('Bird Box')).not.toBeInTheDocument()
     await user.type(screen.getByRole('searchbox', { name: 'Search the episodes' }), 'nothing')
     expect(screen.getByRole('status')).toHaveTextContent('No episode matches.')
+  })
+})
+
+describe('An Oak lesson', () => {
+  const resources = { field: 'resources', label: 'Resources', kind: 'link' as const, values: [{ value: 'Worksheet', url: 'api/oak/file/oak-a/worksheet.pdf' }] }
+
+  it('counts units and lessons, and links to the files Tubes keeps', async () => {
+    server.use(http.get('*/api/videos/:id/episodes', () => HttpResponse.json([{ ...about[0], sources: [{ key: 'oak', name: 'Oak National Academy', url: null, facts: [resources] }] }])))
+    openApp(`/watch/${video.id}`)
+    const section = await screen.findByRole('region', { name: 'About unit 1, lesson 2' })
+    expect(within(section).getByRole('link', { name: 'Worksheet' }).getAttribute('href')).toContain('api/oak/file/oak-a/worksheet.pdf')
+  })
+
+  it('heads its guide by unit', async () => {
+    server.use(
+      http.get('*/api/channels/:id/episodes', () => HttpResponse.json(guide)),
+      http.get('*/api/channels', () => HttpResponse.json(channels.map(c => (c.id === video.channel_id ? { ...c, platform: 'oak' } : c)))),
+      http.get('*/api/channels/:id', () => HttpResponse.json({ ...channels.find(c => c.id === video.channel_id)!, platform: 'oak' })),
+    )
+    openApp(`/channels/${video.channel_id}`)
+    expect(await screen.findByRole('region', { name: 'Unit 1' })).toBeInTheDocument()
   })
 })

@@ -9,7 +9,7 @@ What Tubes keeps:
 Everything asked of a lesson is kept under `data_dir/oak/<video>`: `lesson.json`, a frame of the video as its picture, and its worksheets
 and slides, so a sync asks only about lessons it does not have. A video is a plain MP4 the API redirects to, copied by ffmpeg when first
 played (fetcher.py); its subtitles are the API's WebVTT (subtitles.py). Lessons are under the Open Government Licence, so each one's
-description carries the credit the terms ask for. The API allows 1,000 requests an hour; a new lesson takes five or so."""
+description carries the credit the terms ask for. The API allows 1,000 requests an hour; a new lesson takes up to eight."""
 
 import hashlib
 import json
@@ -17,6 +17,7 @@ import os
 import re
 import subprocess
 import urllib.request
+from datetime import datetime, timedelta
 from typing import Any
 
 from strata_python.files import atomic_path, write_json_atomic
@@ -41,6 +42,7 @@ RESOURCES = dict(
 )
 PICTURE = "picture.jpg"
 PICTURE_AT = 60  # seconds in: past the title card
+RECHECK = timedelta(days=7)  # a lesson with no video is asked about again
 
 
 class OakError(RuntimeError):
@@ -138,9 +140,11 @@ def held(vid: str) -> Row | None:
     """What was kept of a lesson, or None."""
     try:
         with open(os.path.join(folder(vid), "lesson.json"), encoding="utf8") as f:
-            return obj(json.load(f))
+            found = obj(json.load(f))
     except (OSError, ValueError):
         return None
+    none = found.get("none")
+    return None if none and cache.utcnow() - datetime.fromisoformat(str(none)) >= RECHECK else found
 
 
 def programme(name: str) -> Row:
@@ -241,10 +245,12 @@ def look(url: str, vid: str) -> tuple[float | None, bool]:
 
 
 def lesson(slug: str) -> Row | None:
-    """Ask all that is kept of a lesson and keep it; None when it has no video to give."""
+    """Ask all that is kept of a lesson and keep it; None when it has no video to give (noted, and asked again after a week)."""
     vid = video_id(slug)
     url = location(slug)
     if url is None:
+        os.makedirs(folder(vid), exist_ok=True)
+        write_json_atomic(os.path.join(folder(vid), "lesson.json"), dict(none=cache.utcnow().isoformat()))
         return None
     summary = obj(call(f"lessons/{slug}/summary"))
     quizzes = obj(call(f"lessons/{slug}/quiz", missing=True))

@@ -418,7 +418,7 @@ def sync_oak(channel_id: str, now: str | None = None, progress: Progress | None 
                     found = oak.lesson(item["slug"])
                 except oak.OakError as e:
                     refused = e
-            if found is None:
+            if found is None or found.get("none"):
                 continue  # no video to give, or not asked yet
             seen.add(vid)
             # the guide finds a lesson's video by title, so one two units share says which it is

@@ -181,3 +181,14 @@ def test_a_channel_removed_during_a_sync_takes_no_videos(fake_oak, monkeypatch):
     with pytest.raises(catalogue.NotFound):
         catalogue.sync_channel(CHANNEL)
     assert library.video("oak-counting-to-ten") is None
+
+
+def test_a_lesson_with_no_video_is_not_asked_again_for_a_week(fake_oak, monkeypatch):
+    follow()
+    fake_oak.calls.clear()
+    catalogue.sync_channel(CHANNEL)
+    assert not [c for c in fake_oak.calls if c.startswith("lessons/no-video/")]
+    later = cache.utcnow() + oak.RECHECK
+    monkeypatch.setattr(cache, "utcnow", lambda: later)
+    catalogue.sync_channel(CHANNEL)
+    assert [c for c in fake_oak.calls if c.startswith("lessons/no-video/")]
