@@ -258,7 +258,7 @@ TAGGED = (
     "(v.id IN (SELECT owner_id FROM item_tags WHERE owner = 'video' AND type = ? AND key = ?) "
     "OR v.channel_id IN (SELECT owner_id FROM item_tags WHERE owner = 'channel' AND type = ? AND key = ?))"
 )  # the videos a tag holds, tagged themselves or through their channel (tagging.py)
-SOURCES = ("youtube", "iplayer", "plex")
+SOURCES = ("youtube", "iplayer", "plex", "oak")
 KINDS = ("video", "episode", "film")
 
 

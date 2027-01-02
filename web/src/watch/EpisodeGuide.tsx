@@ -4,14 +4,14 @@
 import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { useLoad } from 'strata-react'
-import { api, keys, type EpisodeGuide, type GuideEpisode, type VideoEpisode } from '../api'
+import { api, keys, withBase, type EpisodeGuide, type GuideEpisode, type VideoEpisode } from '../api'
 import { fromState, useHere } from './from'
 
 type Source = VideoEpisode['sources'][number]
 
 function Fact({ f }: { f: Source['facts'][number] }) {
   let body: ReactNode
-  if (f.kind === 'link') body = <ul className="flex flex-wrap gap-x-3">{f.values.map((v, i) => <li key={i}><a href={v.url!} target="_blank" rel="noreferrer" className="font-medium underline">{v.value}</a></li>)}</ul>
+  if (f.kind === 'link') body = <ul className="flex flex-wrap gap-x-3">{f.values.map((v, i) => <li key={i}><a href={v.url!.startsWith('api/') ? withBase(v.url!) : v.url!} target="_blank" rel="noreferrer" className="font-medium underline">{v.value}</a></li>)}</ul>
   else if (f.kind === 'list') body = <ul className="flex flex-wrap gap-2">{f.values.map((v, i) => <li key={i} className="rounded-full bg-tube-chip px-3 py-0.5">{v.value}</li>)}</ul>
   else body = f.values.map((v, i) => <p key={i} className="whitespace-pre-line">{v.value}</p>)
   return (
@@ -36,12 +36,12 @@ function From({ source, open }: { source: Source; open: boolean }) {
 export function AboutEpisode({ id }: { id: string }) {
   const load = useLoad({ queryKey: keys.videoEpisodes(id), queryFn: () => api.videoEpisodes(id) })
   if (load.status !== 'ready') return null
-  return load.data.map(e => (
-    <section key={e.id} aria-label={`About series ${e.season}, episode ${e.number}`} className="grid gap-2 text-tube-sm">
-      <h2 className="text-tube-base font-medium">Series {e.season}, episode {e.number}: {e.title}</h2>
+  return load.data.map(e => { const [series, episode] = e.sources.some(s => s.key === 'oak') ? ['Unit', 'lesson'] : ['Series', 'episode']; return (
+    <section key={e.id} aria-label={`About ${series.toLowerCase()} ${e.season}, ${episode} ${e.number}`} className="grid gap-2 text-tube-sm">
+      <h2 className="text-tube-base font-medium">{series} {e.season}, {episode} {e.number}: {e.title}</h2>
       {e.sources.map((s, i) => <From key={s.key} source={s} open={i === 0} />)}
     </section>
-  ))
+  ) })
 }
 
 /** The episodes that have every word (in the title, the headline or a narrowing value) and each value chosen. */
@@ -77,7 +77,7 @@ function Row({ e, rank }: { e: GuideEpisode; rank: number }) {
 
 const field = 'h-10 rounded-full border border-tube-field-line bg-tube-field px-4 text-tube-sm text-tube-ink focus:border-tube-focus focus:outline-none'
 
-export function Guide({ guide }: { guide: EpisodeGuide }) {
+export function Guide({ guide, series: word = 'Series' }: { guide: EpisodeGuide; series?: string }) {
   const [words, setWords] = useState('')
   const [chosen, setChosen] = useState<Record<string, string>>({})
   const found = narrowEpisodes(guide.episodes, words, chosen)
@@ -95,8 +95,8 @@ export function Guide({ guide }: { guide: EpisodeGuide }) {
       </div>
       {series.length === 0 && <p role="status" className="text-tube-base text-tube-quiet">No episode matches.</p>}
       {series.map(n => (
-        <section key={n} aria-label={`Series ${n}`} className="grid gap-4">
-          <h2 className="text-tube-lg font-bold">Series {n}</h2>
+        <section key={n} aria-label={`${word} ${n}`} className="grid gap-4">
+          <h2 className="text-tube-lg font-bold">{word} {n}</h2>
           <ul className="grid gap-4">{found.filter(e => e.season === n).map((e, i) => <Row key={e.id} e={e} rank={i} />)}</ul>
         </section>
       ))}

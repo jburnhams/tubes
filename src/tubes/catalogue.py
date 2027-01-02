@@ -45,7 +45,7 @@ import time
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from typing import Any, cast
 
-from tubes import cache, db, iplayer, library, metadata, plex, quota, youtube
+from tubes import cache, db, episodes, iplayer, library, metadata, oak, plex, quota, youtube
 from tubes.db import Row
 from tubes.shape import Json, obj
 
@@ -113,7 +113,7 @@ VIDEO_FIELDS = (
     "source",
 )
 # the shared metadata's fields (metadata.py): a source that does not say one leaves it None
-ERRORS = (youtube.YoutubeError, iplayer.IplayerError, plex.PlexError)
+ERRORS = (youtube.YoutubeError, iplayer.IplayerError, plex.PlexError, oak.OakError)
 RETRY_DELAY = 30  # seconds before the channels that failed are tried once more (a 503 from YouTube passes); TUBES_SYNC_RETRY overrides (the tests set 0)                          # what a sync notes against a channel and goes on from
 
 
@@ -171,6 +171,8 @@ def add(text: str, now: str | None = None) -> Row:
     """Add what a person pasted: a channel (followed, and synced by the caller) or one video. Returns `{kind, channel}` or `{kind, video}`;
     adding something already there refreshes it (and follows a channel that was only there for one of its videos)."""
     now = now or cache.stamp()
+    if name := oak.parse(text):
+        return add_oak(name, now)
     key = plex.parse(text)
     if key:
         return add_plex(key, now=now)
@@ -382,6 +384,89 @@ def sync_plex(channel_id: str, now: str | None = None, progress: Progress | None
     )
 
 
+def add_oak(name: str, now: str | None = None) -> Row:
+    """Follow an Oak programme (a subject in a year) as a channel; its lessons come with its sync (oak.py's notes)."""
+    now = now or cache.stamp()
+    about = oak.programme(name)
+    with db.connect() as con:
+        save_channel(con, oak.channel_row(name, about, now), follow=True)
+    return dict(kind="channel", channel=library.channel(oak.channel_id(name)))
+
+
+def sync_oak(channel_id: str, now: str | None = None, progress: Progress | None = None) -> Row:
+    """Bring an Oak programme up to date: lessons not kept yet are asked in full, ones no longer published are `gone`, and the
+    channel's guide is loaded again."""
+    now = now or cache.stamp()
+    with db.connect() as con:
+        row = obj(db.row(con.execute("SELECT source FROM channels WHERE id = ?", (channel_id,))))
+        known = {r[0] for r in con.execute("SELECT id FROM videos WHERE channel_id = ?", (channel_id,))}
+        day = (datetime.datetime.fromisoformat(now) - datetime.timedelta(days=1)).isoformat(timespec="seconds")
+        taken = con.execute("SELECT COUNT(*) FROM videos WHERE platform = 'oak' AND added > ?", (day,)).fetchone()
+    allowed = oak.PER_DAY - int(taken[0] if taken else 0)  # new lessons still to be taken today, over every programme
+    name = str(row.get("source") or "")
+    about = oak.programme(name)
+    titles = [x["title"] for u in about["units"] for x in u["lessons"]]
+    guide: list[tuple[Row, Row, str, Row]] = []
+    seen: set[str] = set()
+    added = 0
+    waiting = 0  # lessons left for a later day
+    refused: oak.OakError | None = None  # such as the hourly limit: ask no more, keep what is here, then say so
+    for unit in about["units"]:
+        for item in unit["lessons"]:
+            vid = oak.video_id(item["slug"])
+            if vid in seen:
+                continue
+            found = oak.held(vid)
+            if found is None and vid not in known and allowed <= added:
+                waiting += 1
+            if found is None and refused is None and (vid in known or allowed > added):
+                try:
+                    found = oak.lesson(item["slug"])
+                except oak.OakError as e:
+                    refused = e
+            if found is None or found.get("none"):
+                continue  # no video to give, or not asked yet
+            seen.add(vid)
+            # the guide finds a lesson's video by title, so one two units share says which it is
+            title = f"{item['title']} ({unit['title']})" if titles.count(item["title"]) > 1 else item["title"]
+            guide.append((unit, item, title, found))
+            video = oak.video_row(found, about, unit, item, channel_id, title, now)
+            with db.connect() as con:  # one at a time, so a sync the hourly limit stops keeps what it has
+                if not con.execute("UPDATE channels SET id = id WHERE id = ?", (channel_id,)).rowcount:
+                    raise _gone(channel_id)
+                save_videos(con, [video])
+                con.execute("UPDATE videos SET gone = NULL WHERE id = ?", (vid,))
+            if vid not in known:
+                added += 1
+                if progress:
+                    progress(added)
+    if refused:
+        if guide:
+            episodes.load(oak.guide(channel_id, guide))
+        raise refused
+    with db.connect() as con:
+        con.executemany(
+            "UPDATE videos SET gone = :now WHERE id = :id AND gone IS NULL",
+            [dict(id=i, now=now) for i in known - seen],
+        )
+        picture = next(
+            (f"api/oak/file/{oak.video_id(i['slug'])}/{oak.PICTURE}" for _, i, _, f in guide if f["picture"]), None
+        )
+        con.execute(
+            "UPDATE channels SET thumbnail = ?, complete = ?, synced = ?, total_videos = ? WHERE id = ?",
+            (picture, not waiting, now, len(seen) + waiting, channel_id),
+        )
+    if guide:
+        episodes.load(oak.guide(channel_id, guide))
+    return dict(
+        channel=channel_id,
+        title=f"Oak {about['subject']}, Year {about['year']}",
+        added=added,
+        pages=1,
+        complete=not waiting,
+    )
+
+
 def add_iplayer(kind: str, pid: str, now: str | None = None) -> Row:
     """Add an iPlayer programme or category (followed) or one episode (its programme comes in unfollowed, or for a one-off its category's
     channel or its network), as `add`."""
@@ -523,6 +608,8 @@ def sync_channel(channel_id: str, now: str | None = None, progress: Progress | N
         raise NotFound(f"There is no channel {channel_id} in the library.")
     if c["platform"] == "iplayer":
         return sync_programme(channel_id, now, progress)
+    if c["platform"] == "oak":
+        return sync_oak(channel_id, now, progress)
     if c["platform"] == "plex":
         return sync_plex(channel_id, now, progress)
     row = youtube.channel_row(_channel("channel", channel_id), now)  # fresh counts and the uploads playlist, one unit

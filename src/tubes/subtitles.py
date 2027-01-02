@@ -26,7 +26,7 @@ from datetime import datetime, timedelta
 from strata_python.clients import models as service
 from strata_python.files import write_json_atomic
 
-from tubes import cache, fetcher, iplayer, plex, settings, subtitle_ocr, ytdlp
+from tubes import cache, fetcher, iplayer, oak, plex, settings, subtitle_ocr, ytdlp
 from tubes.db import Row
 from tubes.shape import Json, arr, obj, objs
 
@@ -131,6 +131,8 @@ def fetch(video_id: str, priority: service.Priority = "low") -> list[Row]:
     where = fetcher.platform(video_id)
     if where == "iplayer":
         found = _iplayer(video_id)
+    elif where == "oak":
+        found = _oak(video_id)
     elif where == "plex":
         found = _plex(video_id, priority)
     else:
@@ -193,6 +195,17 @@ def escape(text: str) -> str:
 def _lines(text: str) -> str:
     """Cue text with its blank lines gone (one would end the cue) and its spaces tidied."""
     return "\n".join(t for t in (" ".join(line.split()) for line in text.split("\n")) if t)
+
+
+# Oak
+
+
+def _oak(video_id: str) -> Found:
+    slug = str((oak.held(video_id) or {}).get("slug") or "")
+    if not slug:
+        return []
+    got = oak.call(f"lessons/{slug}/transcript", missing=True)
+    return _numbered([("English", str(got["vtt"]))]) if got and got.get("vtt") else []
 
 
 # iPlayer

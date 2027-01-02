@@ -165,3 +165,18 @@ def fake_plex(monkeypatch):
     monkeypatch.setenv("PLEX_TOKEN", TOKEN)
     yield f
     f.close()
+
+
+@pytest.fixture
+def fake_oak(monkeypatch):
+    """Oak's API (tests/utils/fake_oak.py), and no ffmpeg looking at its videos."""
+    from tests.utils.fake_oak import FakeOak
+    from tubes import oak
+
+    fake = FakeOak()
+    monkeypatch.setenv("OAK_API_KEY", "test-key")
+    monkeypatch.setattr(oak.HTTP, "request", fake.request)
+    monkeypatch.setattr(oak.REDIRECTS, "request", fake.redirect)
+    monkeypatch.setattr(oak.FILES, "request", fake.download)
+    monkeypatch.setattr(oak, "look", lambda url, vid: (600.0, False))
+    return fake

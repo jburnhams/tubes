@@ -18,7 +18,7 @@ from tubes.db import Row
 
 MIN_ITEMS = 1  # the least items a value may have
 MAX_VALUES = 300  # a type keeps about this many values at most: its minimum rises until it fits
-SOURCES = ("plex", "iplayer", "group")
+SOURCES = ("plex", "iplayer", "oak", "group")
 TYPES = ("Genre", "Topic", "Studio", "Network", "Director", "Cast", "Country", "Decade", "Rating")
 GROUP_TYPES = {
     "show or franchise": "Franchise",
@@ -64,10 +64,10 @@ def _items(con: db.Connection) -> list[Row]:
     out = db.rows(
         con.execute(
             """SELECT 'video' AS owner, id, platform, year, network, content_rating FROM videos
-               WHERE (platform = 'plex' AND kind = 'film') OR platform = 'iplayer'
+               WHERE (platform = 'plex' AND kind = 'film') OR platform IN ('iplayer', 'oak')
                UNION ALL
                SELECT 'channel', id, platform, CAST(SUBSTR(published, 1, 4) AS INTEGER), network, content_rating FROM channels
-               WHERE (platform = 'plex' AND kind = 'show') OR (platform = 'iplayer' AND kind = 'programme')"""
+               WHERE (platform = 'plex' AND kind = 'show') OR (platform IN ('iplayer', 'oak') AND kind = 'programme')"""
         )
     )
     for r in out:

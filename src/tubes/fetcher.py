@@ -50,7 +50,7 @@ from typing import Any
 from strata_python import oslib, streaming
 from strata_python.files import write_json_atomic
 
-from tubes import cache, catalogue, db, iplayer, loudness, plex, settings, ytdlp
+from tubes import cache, catalogue, db, iplayer, loudness, oak, plex, settings, ytdlp
 from tubes.db import Row
 from tubes.shape import Json, arr
 
@@ -371,6 +371,12 @@ def source_url(video_id: str) -> tuple[str, str]:
             return where, plex.file_url(r[0] if r else None)
         except plex.PlexError as e:
             raise FetchError(str(e)) from None
+    if where == "oak":  # the address is asked when the fetch runs (`_run_oak`): a copy already here needs no Oak
+        with db.connect() as con:
+            r = con.execute("SELECT source FROM videos WHERE id = ?", (video_id,)).fetchone()
+        if not r or not oak.SLUG.match(r[0] or ""):
+            raise FetchError(f"{video_id!r} is not an Oak lesson.")
+        return where, r[0]
     if where == "iplayer":
         if not iplayer.PID.match(video_id or ""):
             raise FetchError(f"{video_id!r} is not an iPlayer episode id.")
@@ -451,7 +457,7 @@ def start(
             cache.resume(video_id, cache.stamp())
         else:
             cache.begin(video_id, cache.stamp(), title, channel)
-    run = _run_iplayer if where == "iplayer" else _run_plex if where == "plex" else _run
+    run = dict(iplayer=_run_iplayer, plex=_run_plex, oak=_run_oak).get(where, _run)
     if not background:
         run(job, url)
         return cache.status(video_id)
@@ -631,6 +637,36 @@ def _run_plex(job: Job, url: str) -> None:
         if job.cancelled and not error:
             error = "The fetch was stopped."
         error = plex.redact(error)  # the token is sent as a header, but an error is shown to browsers: never with it
+        if error:
+            keep_log(job.video_id, error)
+        cache.finish(job.video_id, cache.stamp(), error)
+        with _lock:
+            _running.pop(job.video_id, None)
+        job.ended.set()
+    if not error:
+        loudness.ensure(job.video_id)
+        cache.evict(cache.utcnow())
+
+
+def _run_oak(job: Job, slug: str) -> None:
+    """As `_run`, for an Oak lesson: ffmpeg alone, copying the MP4 the API points to."""
+    error = None
+    try:
+        with db.connect() as con:
+            r = con.execute("SELECT duration FROM videos WHERE id = ?", (job.video_id,)).fetchone()
+        url = oak.location(slug)
+        if url is None:
+            raise oak.OakError("Oak no longer gives this lesson's video.")
+        cache.set_formats(job.video_id, "H.264 + AAC (Oak MP4)")
+        if not job.cancelled:
+            error = attempts(job, lambda: direct_pipeline(job, url, r[0] if r else None))
+    except oak.OakError as e:
+        error = str(e)
+    except OSError as e:
+        error = f"Could not start the fetch: {e}"
+    finally:
+        if job.cancelled and not error:
+            error = "The fetch was stopped."
         if error:
             keep_log(job.video_id, error)
         cache.finish(job.video_id, cache.stamp(), error)

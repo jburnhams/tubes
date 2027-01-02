@@ -41,7 +41,7 @@ export type ShownFilters = Schema<'ShownFilters'>
 export type LanguageCount = Schema<'LanguageCount'>
 
 /** Where a channel or video comes from. A BBC iPlayer programme is kept as a channel and its episodes as videos. Absent from older servers (YouTube). */
-export type Platform = 'youtube' | 'iplayer' | 'plex'
+export type Platform = 'youtube' | 'iplayer' | 'plex' | 'oak'
 
 export type Channel = Schema<'Channel'>
 

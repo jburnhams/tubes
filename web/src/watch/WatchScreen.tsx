@@ -64,7 +64,7 @@ export function soundText(l: Stream['loudness']): string {
   return `${db > 0 ? 'Raised' : 'Lowered'} ${Math.abs(db).toFixed(1)}\u00a0dB to the usual level${so}`
 }
 
-const PLATFORMS: Record<VideoDetail['platform'], string> = { youtube: 'YouTube', iplayer: 'iPlayer', plex: 'Plex' }
+const PLATFORMS: Record<VideoDetail['platform'], string> = { youtube: 'YouTube', iplayer: 'iPlayer', plex: 'Plex', oak: 'Oak National Academy' }
 
 /** A figure with a minus sign, not a hyphen, and one decimal. */
 const signed = (n: number) => `${n < 0 ? '\u2212' : ''}${format.decimal(Math.abs(n))}`
@@ -279,7 +279,7 @@ function Stage({ v }: { v: VideoDetail }) {
       <dl className="grid gap-1 rounded-tube bg-tube-chip p-3 text-tube-sm">
         <div className="font-medium"><dt className="sr-only">Views and age</dt><dd>{viewsAndAge(v)}</dd></div>
         <div className="flex gap-2"><dt className="text-tube-quiet">Length</dt><dd className="tabular-nums">{runningTime(v.duration)}</dd></div>
-        {gone && v.platform !== 'iplayer' && <div className="flex gap-2"><dt className="text-tube-quiet">On YouTube</dt><dd>No longer there (removed or made private)</dd></div>}
+        {gone && v.platform === 'youtube' && <div className="flex gap-2"><dt className="text-tube-quiet">On YouTube</dt><dd>No longer there (removed or made private)</dd></div>}
         {v.platform === 'iplayer' && <div className="flex gap-2"><dt className="text-tube-quiet">On iPlayer</dt><dd>{iplayerText(v)}</dd></div>}
         {s && (
           <>

@@ -99,3 +99,7 @@ A Takeout from a second account (a brand account included) is made after switchi
 ## Logs
 
 `journalctl --user -u tubes.service` has a line for each failed fetch (`tubes: fetching <id> failed: <reason>`); the yt-dlp and ffmpeg output of the last failed fetch of each video is in `failed-fetches/<id>.log` in the data folder (the copy itself is deleted).
+
+## Oak National Academy
+
+Put `OAK_API_KEY=...` (a free key, requested from https://open-api.thenational.academy/docs) in the server's environment, such as an `EnvironmentFile` of its systemd unit, then follow a subject in a year: `tubes add oak:maths-primary-year-1`. A sync takes at most 100 new lessons a day; `tubes fetch oak` fetches and pins every lesson not here yet, so run it after the sync (on the reference server, the last step of the sync unit).

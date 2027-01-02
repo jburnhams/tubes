@@ -102,6 +102,7 @@ from tubes import (
     iplayer,
     library,
     loudness,
+    oak,
     paste,
     plex,
     prefetch,
@@ -136,6 +137,7 @@ ERRORS: web.ErrorMap = {
     history.ImportProblem: lambda e: 502 if "could not be read" in str(e) else 400,
     youtube.YoutubeError: lambda e: 502 if youtube.configured() else 503,
     plex.PlexError: lambda e: 502 if plex.configured() else 503,
+    oak.OakError: lambda e: 502 if oak.configured() else 503,
 }
 
 STATIC = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
@@ -416,7 +418,7 @@ def create_app(recover: bool = True) -> FastAPI:
         after: str | None = None,
         limit: int = Query(24, ge=1, le=200),
         group: int | None = None,
-        source: Literal["youtube", "iplayer", "plex"] | None = None,
+        source: Literal["youtube", "iplayer", "plex", "oak"] | None = None,
         length: Literal["short", "medium", "long"] | None = None,
         since: str | None = Query(None, max_length=40),
         sort: Literal["recommended", "new", "old", "views", "longest", "shortest"] | None = None,
@@ -572,6 +574,14 @@ def create_app(recover: bool = True) -> FastAPI:
         if r["kind"] == "channel":
             r["sync"] = job.follow_up([cid])
         return r
+
+    @app.get("/api/oak/file/{video_id}/{name}")
+    def get_oak_file(video_id: str, name: str):
+        """A lesson's picture, worksheet or slides, as kept by its sync (oak.py)."""
+        f = oak.file(video_id, name)
+        if f is None:
+            raise HTTPException(404, "There is no such file of that lesson.")
+        return FileResponse(f, filename=None if name == oak.PICTURE else f"{video_id}-{name}")
 
     @app.get("/api/plex/image")
     def get_plex_image(path: str = Query(..., max_length=300), w: int = Query(640, ge=16, le=4000)):
