@@ -42,6 +42,7 @@ RESOURCES = dict(
 )
 PICTURE = "picture.jpg"
 PICTURE_AT = 60  # seconds in: past the title card
+PER_DAY = 100  # new lessons taken in a day: the library fills gradually, within the hourly limit
 RECHECK = timedelta(days=7)  # a lesson with no video is asked about again
 
 

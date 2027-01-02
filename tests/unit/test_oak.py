@@ -207,3 +207,12 @@ def test_every_lesson_can_be_fetched_ahead_and_pinned(fake_oak, monkeypatch, cap
     assert cli.main(["fetch", "oak"]) == 1
     assert "1 of 2" in capsys.readouterr().out
     assert [e["pinned"] for e in cache.entries(cache.utcnow()) if e["video_id"] == "oak-counting-to-ten"] == [True]
+
+
+def test_only_so_many_new_lessons_are_taken_in_a_day(fake_oak, monkeypatch):
+    monkeypatch.setattr(oak, "PER_DAY", 1)
+    assert follow()["added"] == 1
+    assert catalogue.sync_channel(CHANNEL)["added"] == 0
+    assert (
+        catalogue.sync_channel(CHANNEL, now=(cache.utcnow() + oak.RECHECK).isoformat(timespec="seconds"))["added"] == 1
+    )

@@ -16,6 +16,7 @@ from tubes import (
     __version__,
     cache,
     catalogue,
+    db,
     episodes,
     extents,
     fetcher,
