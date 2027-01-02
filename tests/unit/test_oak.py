@@ -230,6 +230,7 @@ def test_a_play_asks_the_api_nothing_once_the_address_is_kept(fake_oak, monkeypa
     fake_oak.calls.clear()
     fetcher.start("oak-counting-to-ten", background=False)
     assert not fake_oak.calls
+    assert "video" not in (oak.held("oak-counting-to-ten") or {})  # it failed, so the address is asked again
     # a lesson kept before addresses were: asked once, then kept
     found = oak.held("oak-one-more")
     assert found
