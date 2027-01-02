@@ -26,6 +26,7 @@ from tubes import (
     iplayer_suggest,
     library,
     loudness,
+    oak,
     plex,
     plex_channels,
     quota,
@@ -468,7 +469,23 @@ def cmd_related(args: argparse.Namespace) -> int:
 
 
 def keep_oak(args: argparse.Namespace) -> int:
-    """Fetch every Oak lesson that has no whole copy yet, and pin it: they are small, and kept ready rather than left to eviction."""
+    """Carry on any Oak programme not yet all here, then fetch every lesson that has no whole copy and pin it: they are small, and
+    kept ready rather than left to eviction. Run hourly: what the hourly limit leaves waits for the next run."""
+    with db.connect() as con:
+        behind = [
+            r[0]
+            for r in con.execute(
+                "SELECT id FROM channels WHERE platform = 'oak' AND complete = ? ORDER BY id", (False,)
+            )
+        ]
+    unsynced: dict[str, str] = {}
+    for channel_id in behind:
+        try:
+            catalogue.sync_channel(channel_id)
+        except oak.Later:
+            break
+        except (catalogue.NotFound, oak.OakError) as e:
+            unsynced[channel_id] = str(e)
     with db.connect() as con:
         ids = [
             r[0]
@@ -494,10 +511,10 @@ def keep_oak(args: argparse.Namespace) -> int:
             print(f"  {n}/{len(ids)} {vid}: {failed.get(vid, 'ready')}", flush=True)
     out(
         args,
-        dict(videos=len(ids), failed=failed),
+        dict(videos=len(ids), failed=failed, unsynced=unsynced),
         f"{len(ids) - len(failed)} of {len(ids)} Oak lesson(s) here and pinned",
     )
-    return 1 if failed else 0
+    return 1 if failed or unsynced else 0
 
 
 def cmd_fetch(args: argparse.Namespace) -> int:

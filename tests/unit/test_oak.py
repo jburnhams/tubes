@@ -2,6 +2,8 @@
 
 import os
 import subprocess
+from datetime import timedelta
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
@@ -212,18 +214,6 @@ def test_every_lesson_can_be_fetched_ahead_and_pinned(fake_oak, monkeypatch, cap
     assert [e["pinned"] for e in cache.entries(cache.utcnow()) if e["video_id"] == "oak-counting-to-ten"] == [True]
 
 
-def test_only_so_many_new_lessons_are_taken_in_a_day(fake_oak, monkeypatch):
-    monkeypatch.setattr(oak, "PER_DAY", 1)
-    r = follow()
-    assert (r["added"], r["complete"]) == (1, False)
-    ch = library.channel(CHANNEL)
-    assert ch and not ch["complete"]
-    assert catalogue.sync_channel(CHANNEL)["added"] == 0
-    assert (
-        catalogue.sync_channel(CHANNEL, now=(cache.utcnow() + oak.RECHECK).isoformat(timespec="seconds"))["added"] == 1
-    )
-
-
 def test_a_play_asks_the_api_nothing_once_the_address_is_kept(fake_oak, monkeypatch):
     follow()
     monkeypatch.setattr(fetcher, "direct_pipeline", lambda *a, **k: "stopped here")
@@ -239,3 +229,25 @@ def test_a_play_asks_the_api_nothing_once_the_address_is_kept(fake_oak, monkeypa
     got = {oak.video_url("oak-one-more", "one-more") for _ in range(2)}
     assert got == {"https://files.example.org/one-more/video.pdf?signed=1"}
     assert len(fake_oak.calls) == 1
+
+
+def test_our_hourly_limit_leaves_the_rest_for_a_later_run(fake_oak, monkeypatch, capsys):
+    catalogue.add("oak:maths-primary-year-1")
+    (Path(oak.settings.data_dir()) / "oak" / "requests.json").unlink()
+    # the programme (3) and one lesson (video, summary, quiz, assets, worksheet): the second lesson waits
+    monkeypatch.setattr(oak, "PER_HOUR", 8)
+    r = catalogue.sync_channel(CHANNEL)
+    assert (r["added"], r["complete"]) == (1, False)
+    assert episodes.for_video("oak-counting-to-ten")
+    with pytest.raises(oak.Later):
+        oak.call("rate-limit")
+    monkeypatch.setattr(fetcher, "start", lambda *a, **k: dict(state="ready", error=None))
+    assert cli.main(["fetch", "oak"]) == 0  # still within the hour: nothing more is asked
+    later = cache.utcnow() + timedelta(hours=2)
+    monkeypatch.setattr(cache, "utcnow", lambda: later)
+    monkeypatch.setattr(oak, "PER_HOUR", 750)
+    capsys.readouterr()
+    assert cli.main(["fetch", "oak"]) == 0
+    assert "2 of 2" in capsys.readouterr().out
+    ch = library.channel(CHANNEL)
+    assert ch and ch["complete"]

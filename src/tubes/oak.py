@@ -9,7 +9,7 @@ What Tubes keeps:
 Everything asked of a lesson is kept under `data_dir/oak/<video>`: `lesson.json`, a frame of the video as its picture, and its worksheets
 and slides, so a sync asks only about lessons it does not have. A video is a plain MP4 the API redirects to, copied by ffmpeg when first
 played (fetcher.py); its subtitles are the API's WebVTT (subtitles.py). Lessons are under the Open Government Licence, so each one's
-description carries the credit the terms ask for. The API allows 1,000 requests an hour; a new lesson takes up to eight."""
+description carries the credit the terms ask for. The API allows 1,000 requests an hour and Tubes makes at most PER_HOUR; a new lesson takes up to eight."""
 
 import hashlib
 import json
@@ -20,6 +20,7 @@ import urllib.request
 from datetime import datetime, timedelta
 from typing import Any
 
+from strata_python import oslib
 from strata_python.files import atomic_path, write_json_atomic
 from strata_python.http import Http
 
@@ -42,12 +43,32 @@ RESOURCES = dict(
 )
 PICTURE = "picture.jpg"
 PICTURE_AT = 60  # seconds in: past the title card
-PER_DAY = 100  # new lessons taken in a day: the library fills gradually, within the hourly limit
+PER_HOUR = 750  # requests of the API in any hour: ours, under its 1,000
 RECHECK = timedelta(days=7)  # a lesson with no video is asked about again
 
 
 class OakError(RuntimeError):
     pass
+
+
+class Later(OakError):
+    """Our own hourly limit is used up: what is left waits for a later run, which is no fault."""
+
+
+def _take() -> None:
+    """Count a request against PER_HOUR, over every process (the server and the CLI), or raise Later."""
+    path = os.path.join(settings.data_dir(), SOURCE, "requests.json")
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path + ".lock", "a", encoding="utf8") as lock, oslib.file_lock(lock):
+        now = cache.utcnow().timestamp()
+        try:
+            with open(path, encoding="utf8") as f:
+                times = [t for t in arr(json.load(f)) if isinstance(t, float) and t > now - 3600]
+        except (OSError, ValueError):
+            times = []
+        if len(times) >= PER_HOUR:
+            raise Later(f"{PER_HOUR} requests were made of Oak in the last hour; the rest waits.")
+        write_json_atomic(path, [*times, now])
 
 
 class _Stay(urllib.request.HTTPRedirectHandler):
@@ -86,8 +107,10 @@ def _headers() -> dict[str, str]:
 
 def call(path: str, body: object = None, missing: bool = False) -> Any:
     """The API's JSON answer; None for a 404 when `missing` allows it."""
+    headers = _headers()
+    _take()
     r = HTTP.request(
-        "GET" if body is None else "POST", f"{_base()}/{path}", json_body=body, headers=_headers(), idempotent=True
+        "GET" if body is None else "POST", f"{_base()}/{path}", json_body=body, headers=headers, idempotent=True
     )
     if missing and r.status == 404:
         return None
@@ -98,7 +121,9 @@ def call(path: str, body: object = None, missing: bool = False) -> Any:
 
 def location(slug: str, kind: str = "video") -> str | None:
     """Where an asset is downloaded from (a signed address that soon expires, but for a video); None when the lesson has none to give."""
-    r = REDIRECTS.request("GET", f"{_base()}/lessons/{slug}/assets/{kind}", headers=_headers())
+    headers = _headers()
+    _take()
+    r = REDIRECTS.request("GET", f"{_base()}/lessons/{slug}/assets/{kind}", headers=headers)
     if r.status in (400, 404):  # blocked for copyright, or no such asset
         return None
     to = r.headers.get("location", "")
