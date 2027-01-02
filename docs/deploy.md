@@ -102,4 +102,4 @@ A Takeout from a second account (a brand account included) is made after switchi
 
 ## Oak National Academy
 
-Put `OAK_API_KEY=...` (a free key, requested from https://open-api.thenational.academy/docs) in the server's environment, such as an `EnvironmentFile` of its systemd unit, then follow a subject in a year: `tubes add oak:maths-primary-year-1`. A sync takes at most 100 new lessons a day; `tubes fetch oak` fetches and pins every lesson not here yet, so run it after the sync (on the reference server, the last step of the sync unit).
+Put `OAK_API_KEY=...` (a free key, requested from https://open-api.thenational.academy/docs) in the server's environment, such as an `EnvironmentFile` of its systemd unit, then follow a subject in a year: `tubes add oak:maths-primary-year-1`. Tubes makes at most 750 requests of Oak an hour, so a large follow takes several runs: `tubes fetch oak` carries on any programme not all here, then fetches and pins every lesson; run it hourly.

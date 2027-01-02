@@ -400,9 +400,6 @@ def sync_oak(channel_id: str, now: str | None = None, progress: Progress | None 
     with db.connect() as con:
         row = obj(db.row(con.execute("SELECT source FROM channels WHERE id = ?", (channel_id,))))
         known = {r[0] for r in con.execute("SELECT id FROM videos WHERE channel_id = ?", (channel_id,))}
-        day = (datetime.datetime.fromisoformat(now) - datetime.timedelta(days=1)).isoformat(timespec="seconds")
-        taken = con.execute("SELECT COUNT(*) FROM videos WHERE platform = 'oak' AND added > ?", (day,)).fetchone()
-    allowed = oak.PER_DAY - int(taken[0] if taken else 0)  # new lessons still to be taken today, over every programme
     name = str(row.get("source") or "")
     about = oak.programme(name)
     titles = [x["title"] for u in about["units"] for x in u["lessons"]]
@@ -417,14 +414,13 @@ def sync_oak(channel_id: str, now: str | None = None, progress: Progress | None 
             if vid in seen:
                 continue
             found = oak.held(vid)
-            if found is None and vid not in known and allowed <= added:
-                waiting += 1
-            if found is None and refused is None and (vid in known or allowed > added):
+            if found is None and refused is None:
                 try:
                     found = oak.lesson(item["slug"])
                 except oak.OakError as e:
                     refused = e
             if found is None or found.get("none"):
+                waiting += found is None and refused is not None
                 continue  # no video to give, or not asked yet
             seen.add(vid)
             # the guide finds a lesson's video by title, so one two units share says which it is
@@ -440,11 +436,13 @@ def sync_oak(channel_id: str, now: str | None = None, progress: Progress | None 
                 added += 1
                 if progress:
                     progress(added)
-    if refused:
+    if refused and not isinstance(refused, oak.Later):
         if guide:
             episodes.load(oak.guide(channel_id, guide))
         raise refused
     with db.connect() as con:
+        if refused:
+            seen |= known  # not asked is not gone
         con.executemany(
             "UPDATE videos SET gone = :now WHERE id = :id AND gone IS NULL",
             [dict(id=i, now=now) for i in known - seen],
